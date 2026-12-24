@@ -4,10 +4,11 @@ This is the record of the JetBrains tools used on Cloud9 Esports Intelligence. I
 that was actually done in each tool, with the evidence next to it.
 
 **In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
-the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. The
-other tools used, including for implementation, are listed [at the end](#other-tools-used).
+the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint.
+Junie, inside WebStorm, wrote the clutch-rate feature. The other tools used, including for
+implementation, are listed [at the end](#other-tools-used).
 
-> Status: current as of 24 December 2026. New rows are added only after the work is done.
+> Status: current as of 25 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -20,6 +21,7 @@ other tools used, including for implementation, are listed [at the end](#other-t
 | **WebStorm** | 2026.3.2 | Ran the Next.js development server against the API running in PyCharm | [webstorm-dev-server.png](screenshots/jetbrains/webstorm-dev-server.png) |
 | **WebStorm** | 2026.3.2 | Ran ESLint with the `lint` script from `package.json` (exit code 0) | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png) |
 | **WebStorm** | 2026.3.2 | Ran the TypeScript check with the `typecheck` script from `package.json` (exit code 0) | No screenshot; repeat with `npm run typecheck` |
+| **Junie** (Lite) in WebStorm | 2026.3.2 (WebStorm) | Wrote the clutch-rate feature from a written prompt: the calculation, the API field, the Clutches panel on the player page, the tests and the method notes. After a review, it changed the rates to one decimal | [Prompt](prompts/junie-clutch-rate.md), [clutch.py](../backend/app/services/clutch.py), [test_clutch.py](../backend/tests/test_clutch.py), [webstorm-junie.png](screenshots/jetbrains/webstorm-junie.png) (the one-decimal change) |
 
 ## Where JetBrains tools fit this project
 
