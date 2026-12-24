@@ -769,6 +769,18 @@ export interface components {
             /** Low Rate */
             low_rate: boolean;
         };
+        /** ClutchRate */
+        ClutchRate: {
+            /** Opponents */
+            opponents: number;
+            player: components["schemas"]["Metric"];
+            league: components["schemas"]["Metric"];
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "above" | "below" | "inconclusive" | "insufficient";
+        };
         /** CompareTeam */
         CompareTeam: {
             /** Team Id */
@@ -1805,6 +1817,8 @@ export interface components {
             abilities: components["schemas"]["AbilityUse"][];
             /** Tendencies */
             tendencies: components["schemas"]["Tendency"][];
+            /** Clutch */
+            clutch: components["schemas"]["ClutchRate"][];
         };
         /** PlayerRef */
         PlayerRef: {

@@ -4032,6 +4032,38 @@
     ],
     "title": "CastPoint"
    },
+   "ClutchRate": {
+    "properties": {
+     "opponents": {
+      "type": "integer",
+      "title": "Opponents"
+     },
+     "player": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "league": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "above",
+       "below",
+       "inconclusive",
+       "insufficient"
+      ],
+      "title": "Verdict"
+     }
+    },
+    "type": "object",
+    "required": [
+     "opponents",
+     "player",
+     "league",
+     "verdict"
+    ],
+    "title": "ClutchRate"
+   },
    "CompareTeam": {
     "properties": {
      "team_id": {
@@ -7714,6 +7746,13 @@
       },
       "type": "array",
       "title": "Tendencies"
+     },
+     "clutch": {
+      "items": {
+       "$ref": "#/components/schemas/ClutchRate"
+      },
+      "type": "array",
+      "title": "Clutch"
      }
     },
     "type": "object",
@@ -7727,7 +7766,8 @@
      "trend",
      "weapons",
      "abilities",
-     "tendencies"
+     "tendencies",
+     "clutch"
     ],
     "title": "PlayerProfile"
    },

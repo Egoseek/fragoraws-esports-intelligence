@@ -193,6 +193,40 @@ function PlayerProfile({ d }: { d: S["PlayerProfile"] }) {
             </Panel>
           </div>
 
+          <Panel
+            className="w-full"
+            title="Clutches"
+            description="Win rate when left as the last player on a team, by opponents alive at that moment"
+            info="Counted once per round, when this player becomes the last one alive. 1vX uses the opponents alive at that moment. Won means the team won the round. Compare with the league rate, not with 50%."
+          >
+            {d.clutch.every((row) => row.player.n === 0) ? (
+              <EmptyState title="No clutch situations in this scope" />
+            ) : (
+              <DataTable
+                dense
+                rows={d.clutch}
+                rowKey={(row) => String(row.opponents)}
+                columns={[
+                  { key: "situation", header: "Situation", sort: (row) => row.opponents, cell: (row) => `1v${row.opponents}` },
+                  { key: "won", header: "Won", align: "right", sort: (row) => row.player.successes, cell: (row) => `${num(row.player.successes)} of ${num(row.player.n)}` },
+                  { key: "win-rate", header: "Win rate", align: "right", sort: (row) => row.player.rate, cell: (row) => pct(row.player.rate, 1) },
+                  { key: "league-rate", header: "League rate", align: "right", sort: (row) => row.league.rate, cell: (row) => pct(row.league.rate, 1) },
+                  { key: "sample", header: "Sample", align: "right", sort: (row) => row.player.n, cell: (row) => <SampleSize n={row.player.n} unit="clutches" /> },
+                  {
+                    key: "verdict",
+                    header: "Compared with league",
+                    cell: (row) => row.opponents >= 4 ? "–" : ({
+                      above: "Above league",
+                      below: "Below league",
+                      inconclusive: "No clear difference",
+                      insufficient: "Too few",
+                    }[row.verdict]),
+                  },
+                ]}
+              />
+            )}
+          </Panel>
+
           <div className="grid gap-4 xl:grid-cols-2">
             <Panel title="Agent pool" bodyClassName="pt-2">
               <DataTable

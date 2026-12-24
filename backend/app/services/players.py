@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.errors import NotFound
 from app.scope import Scope
+from app.services.clutch import player_result as clutch_result
 from app.services.common import PLAYER_AGG, PLAYER_FROM, shape_player_stats
 from app.sql import one, ratio, rows
 
@@ -164,4 +165,5 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
         "weapons": weapons,
         "abilities": abilities,
         "tendencies": _tendencies(totals, main_role, _role_baselines_cached(scope.model_dump_json())),
+        "clutch": clutch_result(db, player_id, scope),
     }

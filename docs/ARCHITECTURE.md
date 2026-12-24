@@ -67,7 +67,7 @@ Design principles:
 │   │   ├── cache.py                   response cache keyed on the data version
 │   │   ├── errors.py                  NotFound, JSON-safe validation errors
 │   │   ├── routes/                    analytics.py (read-only), assistant.py (AI + reports)
-│   │   ├── services/                  overview, teams, players, rounds, matches, maps,
+│   │   ├── services/                  overview, teams, players, clutch, rounds, matches, maps,
 │   │   │                              utility, operator, meta, common
 │   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py
 │   ├── pipeline/

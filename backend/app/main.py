@@ -22,6 +22,7 @@ def _prewarm() -> None:
     """Fill the response cache for the heaviest default-scope views (best effort)."""
     from app.db import SessionLocal
     from app.scope import Scope
+    from app.services.clutch import league_result
 
     db = SessionLocal()
     try:
@@ -30,6 +31,7 @@ def _prewarm() -> None:
         analytics.get_operator(db=db, scope=scope, team=None, min_op_rounds=20)
         analytics.get_utility(db=db, scope=scope, team=None, player=None, agent=None, side=None)
         analytics.get_maps(db=db, scope=scope)
+        league_result(db, scope)
         log.info("response cache pre-warmed")
     except Exception as exc:  # database down or empty: the API still serves errors normally
         log.warning("cache pre-warm skipped: %s", exc)

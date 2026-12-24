@@ -20,9 +20,7 @@ number in it must come from the ingested GRID data.
 
 **Delivered beyond the MVP:** callout-named bomb sites and zones (public valorant-api.com
 callouts), free-form AI questions, matchup reports, structured reports with a per-figure
-grounding check.
-
-**Planned next:** clutch rate, split by 1v1, 1v2 and 1v3, with sample sizes.
+grounding check, clutch rate by situation.
 
 **Out of scope (stretch):** minimap art overlays, ability landing estimation, round-replay
 viewer, patch-aware meta trends, PDF export, auth.
@@ -38,7 +36,7 @@ viewer, patch-aware meta trends, PDF export, auth.
 | 5 ✅ | Maps, Operator, Utility analytics + charts | Metrics documented in `METHODOLOGY.md`; unit tests for KAST, trades, buy types, site clustering |
 | 6 ✅ | AI assistant | Tool-grounded answers; grounding check; template fallback without credentials |
 | 7 ✅ | End-to-end testing | 45 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
-| 8 🟡 | Polish + submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, first local commit, record of PyCharm and WebStorm use (`docs/JETBRAINS.md`), draft submission text (`docs/SUBMISSION.md`). Open: clutch rate, planned with JetBrains Junie; refreshed screenshots; quick start tested on a clean machine; public repository; demo video; submission |
+| 8 🟡 | Polish + submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, first local commit, record of PyCharm and WebStorm use (`docs/JETBRAINS.md`), draft submission text (`docs/SUBMISSION.md`). Open: refreshed screenshots; quick start tested on a clean machine; public repository; demo video; submission |
 
 ## Technical risks
 

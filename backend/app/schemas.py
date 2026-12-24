@@ -20,6 +20,13 @@ class Metric(Model):
     n: int
 
 
+class ClutchRate(Model):
+    opponents: int
+    player: Metric
+    league: Metric
+    verdict: Literal["above", "below", "inconclusive", "insufficient"]
+
+
 class PlayerStats(Model):
     maps: int
     maps_won: int
@@ -449,6 +456,7 @@ class PlayerProfile(Model):
     weapons: list[WeaponKills]
     abilities: list[AbilityUse]
     tendencies: list[Tendency]
+    clutch: list[ClutchRate]
 
 
 # ───────────────────────── matches ─────────────────────────

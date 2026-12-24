@@ -53,8 +53,35 @@ blow hit the head. The final-blow share averages about 61–67% for every role i
 is plausible, because rifle final blows are often headshots, but it is not comparable with
 hit-based figures elsewhere. The player profile shows both.
 
-**Not computed:** ACS (Riot's exact formula is not published), clutch rate (not implemented yet),
-damage taken per round (GRID has no per-round field).
+**Not computed:** ACS (Riot's exact formula is not published), damage taken per round (GRID has no
+per-round field).
+
+### Clutch rate
+
+`backend/app/services/clutch.py` counts a situation when a death leaves one player as the last
+alive on their team while at least one opponent remains. The number of opponents alive at that
+moment (1–5) stays fixed for the situation, and each team can have at most one situation per
+round. A situation is won when that player's team is the round winner, even if the player later
+dies. Only the player's first death counts; rounds without a winner or without two teams of five
+are skipped. Rates are compared with the league rate for the same scope, and need at least 20
+situations before a verdict is reported.
+
+Limitations:
+
+- **Revives are not in the feed.** In about 1.2% of valid rounds, the same player dies twice. Only
+  the first death counts, so a revived player is treated as dead and X can be wrong.
+- **A few deaths are missing from the kill feed.** In a sample of 41 maps, 3 of 5,900 were
+  missing. In those rounds, a situation can be missed or X can be too high.
+- **Some kills share a timestamp.** In the same sample, 42 of 5,897 kills had the same time as
+  another kill in the round. Their order is arbitrary, which can change X or who counts as last
+  alive.
+- **1v1 is not an even 50/50 group.** If one player is already alone, their situation was counted
+  earlier, often at a higher X. Only the second player to be left alone is counted as a 1v1.
+- **Context is not included:** spike state, time left, health, weapons and side. Saving a weapon
+  and giving up the round counts as a loss.
+- **Samples are small.** Many players have few situations, and with several rows tested at 90%
+  confidence, some flags will appear by chance. The numbers describe results; they do not measure
+  skill.
 
 ## 3. Team and round metrics
 

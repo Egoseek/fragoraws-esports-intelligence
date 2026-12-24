@@ -139,6 +139,44 @@ def test_player_leaderboard_and_profile(client):
             assert abs(td["relative_diff"]) < 0.15 + 1e-3
 
 
+def test_player_clutch_metrics_and_scope_partition(client):
+    board = get(client, "/players", min_rounds=20, limit=1)
+    player_id = board[0]["player_id"]
+    profiles = {
+        circuit: get(client, f"/players/{player_id}", **({} if circuit == "all" else {"circuit": circuit}))
+        for circuit in ("all", "vct", "gc")
+    }
+
+    for profile in profiles.values():
+        clutch = profile["clutch"]
+        assert len(clutch) == 5
+        assert [row["opponents"] for row in clutch] == [1, 2, 3, 4, 5]
+        assert sum(row["player"]["n"] for row in clutch) <= profile["totals"]["rounds"]
+        for row in clutch:
+            check_metric(row["player"], f"player 1v{row['opponents']}")
+            check_metric(row["league"], f"league 1v{row['opponents']}")
+            assert row["player"]["n"] <= row["league"]["n"]
+            assert row["player"]["successes"] <= row["league"]["successes"]
+            if row["player"]["n"] < 20:
+                assert row["verdict"] == "insufficient"
+
+    for all_row, vct_row, gc_row in zip(
+        profiles["all"]["clutch"], profiles["vct"]["clutch"], profiles["gc"]["clutch"], strict=True,
+    ):
+        for metric in ("player", "league"):
+            assert vct_row[metric]["n"] + gc_row[metric]["n"] == all_row[metric]["n"]
+            assert vct_row[metric]["successes"] + gc_row[metric]["successes"] == all_row[metric]["successes"]
+
+
+def test_player_clutch_empty_scope(client):
+    board = get(client, "/players", min_rounds=20, limit=1)
+    profile = get(client, f"/players/{board[0]['player_id']}", map="__no_such_map__")
+    assert len(profile["clutch"]) == 5
+    for row in profile["clutch"]:
+        assert row["player"]["n"] == 0
+        assert row["player"]["rate"] is None
+
+
 # ───────────────────────── matches ─────────────────────────
 def test_series_and_game_detail_agree(client, series):
     s = get(client, f"/matches/{series['id']}")
