@@ -13,7 +13,7 @@ Operator habits, and get an AI scouting report whose every figure is checked aga
 | Area | What a coach gets |
 |---|---|
 | **Team scouting** | Record, map pool, attack/defense split, pistols, economy, compositions, roster and recent form. Strengths and weaknesses vs the league are flagged only when statistically supported. Two-team comparison with a map matrix and head-to-head. |
-| **Player intelligence** | K/D, ADR, KAST, opening duels, final-blow and hit-based headshot rates, trades, agent pool, map and side splits, form trend, and tendencies vs players in the same role. |
+| **Player intelligence** | K/D, ADR, KAST, opening duels, final-blow and hit-based headshot rates, trades, clutch rates from 1v1 to 1v5, agent pool, map and side splits, form trend, and tendencies vs players in the same role. |
 | **Match analysis** | Filterable match history (team, opponent, map, event, dates); series view; per-map box score, round timeline (winner, win condition, buys, first blood, plant site) and kill feed with positions. |
 | **Map analytics** | Side balance, win conditions, plant sites, post-plant and retake rates, team rankings per map, agent picks, kill zones on a coordinate plot. |
 | **Utility analytics** | Casts per round by ability, buy-phase vs live vs post-plant usage, timing, usage in won vs lost rounds, recurring opening sequences, cast positions with a precision filter. |
@@ -177,8 +177,8 @@ python scripts/check_no_data.py           # run before every commit (see below)
 ## JetBrains tools
 
 PyCharm was used to run the API and the backend tests, debug a live request, and check the database
-with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. The full record,
-with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
+with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
+WebStorm, wrote the clutch-rate feature. The full record, with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 ## Documentation
 

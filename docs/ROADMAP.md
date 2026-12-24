@@ -35,8 +35,8 @@ viewer, patch-aware meta trends, PDF export, auth.
 | 4 ✅ | Frontend shell + Overview/Teams/Players/Matches | All nav items route; filters change results; loading/empty/error states |
 | 5 ✅ | Maps, Operator, Utility analytics + charts | Metrics documented in `METHODOLOGY.md`; unit tests for KAST, trades, buy types, site clustering |
 | 6 ✅ | AI assistant | Tool-grounded answers; grounding check; template fallback without credentials |
-| 7 ✅ | End-to-end testing | 45 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
-| 8 🟡 | Polish + submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, first local commit, record of PyCharm and WebStorm use (`docs/JETBRAINS.md`), draft submission text (`docs/SUBMISSION.md`). Open: refreshed screenshots; quick start tested on a clean machine; public repository; demo video; submission |
+| 7 ✅ | End-to-end testing | 58 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
+| 8 🟡 | Polish + submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, first local commit, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), draft submission text (`docs/SUBMISSION.md`). Open: refreshed screenshots; quick start tested on a clean machine; public repository; demo video; submission |
 
 ## Technical risks
 

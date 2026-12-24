@@ -20,7 +20,9 @@ that nobody can trace.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
   two-team comparison for match preparation.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot measures, and tendencies
-  compared with players in the same role.
+  compared with players in the same role. Clutch rates are split from 1v1 to 1v5 and set against the
+  league, because the league wins 60.8% of 1v1s but only 4.8% of 1v3s, so one combined rate would
+  mislead.
 - **Match and map analysis:** round timeline, kill feed with positions, plant sites, post-plant and
   retake rates, and the zones where fights happen.
 - **Utility analytics:** what is cast, when and from where, in won and lost rounds, plus a team's
@@ -33,6 +35,18 @@ that nobody can trace.
 ## Example scouting insight
 
 In the demonstrated scope, NRG won 8.5% of eco/semi-eco rounds versus 16.0% for the league (82 NRG rounds). Cloud9 can review those low-buy rounds on VOD before forming a plan. This is a descriptive flag, not proof of a cause.
+
+## Visual tactical example: NRG on Ascent
+
+With the default scope (All, all events, maps and dates, invalid games off) and NRG selected, the Operator Profiler shows an Operator in 32% of 57 Ascent team-rounds, compared with 13% of 1,026 NRG team-rounds across maps. Those 57 rounds come from only 3 maps. Presence means at least one Operator at the end of the buy phase, not a tracked hold or a prediction.
+
+![NRG Operator presence by map](screenshots/nrg-operator-ascent.png)
+
+In the Ascent kill-position view across both sides, Mid Cubby accounts for 3 of 14 displayed Operator kills (21.4%); all three were first kills. This is a small, kill-conditioned sample: it does not show every hold or prove a recurring setup.
+
+![NRG Operator kill positions on Ascent](screenshots/nrg-ascent-operator-zones.png)
+
+Cloud9 can prioritize reviewing those Ascent Operator rounds and Mid Cubby first-kill VODs, checking side, patch and timing before preparing a counter.
 
 ## How it works
 
@@ -63,6 +77,10 @@ Every definition, rule and limit is in [METHODOLOGY.md](METHODOLOGY.md).
   request in the debugger to inspect its filters, and checked the loaded row counts with SQL in the
   Database tool.
 - **WebStorm:** ran the frontend development server, the TypeScript check and ESLint.
+- **Junie, in WebStorm:** wrote the clutch-rate feature from a [written prompt](prompts/junie-clutch-rate.md):
+  the calculation, the API field, the player-page panel, the tests and the method notes. Its results
+  were then compared with a separate calculation, and all 811 players matched. The backend suite now
+  has 58 tests.
 
 The evidence, and the other tools used, including for implementation, are in
 [JETBRAINS.md](JETBRAINS.md).
@@ -82,20 +100,9 @@ No API key is needed for the offline assistant.
 
 ## What is next
 
-Clutch rate split by 1v1, 1v2 and 1v3. Later ideas are trends by game patch and a round replay view.
+Trends by game patch and a round replay view.
 
 ## Built with
 
 Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pandas, NumPy, TypeScript, Next.js, React,
-Tailwind CSS, shadcn/ui, Recharts, TanStack Query, Claude (Anthropic API), PyCharm, WebStorm
-## Visual tactical example: NRG on Ascent
-
-With the default scope (All, all events, maps and dates, invalid games off) and NRG selected, the Operator Profiler shows an Operator in 32% of 57 Ascent team-rounds, compared with 13% of 1,026 NRG team-rounds across maps. Presence means at least one Operator at the end of the buy phase, not a tracked hold or a prediction.
-
-![NRG Operator presence by map](screenshots/nrg-operator-ascent.png)
-
-In the Ascent kill-position view across both sides, Mid Cubby accounts for 3 of 14 displayed Operator kills (21.4%); all three were first kills. This is a small, kill-conditioned sample: it does not show every hold or prove a recurring setup.
-
-![NRG Operator kill positions on Ascent](screenshots/nrg-ascent-operator-zones.png)
-
-Cloud9 can prioritize reviewing those Ascent Operator rounds and Mid Cubby first-kill VODs, checking side, patch and timing before preparing a counter.
+Tailwind CSS, shadcn/ui, Recharts, TanStack Query, Claude (Anthropic API), PyCharm, WebStorm, Junie
