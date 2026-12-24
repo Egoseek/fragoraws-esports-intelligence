@@ -88,3 +88,14 @@ Clutch rate split by 1v1, 1v2 and 1v3. Later ideas are trends by game patch and 
 
 Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pandas, NumPy, TypeScript, Next.js, React,
 Tailwind CSS, shadcn/ui, Recharts, TanStack Query, Claude (Anthropic API), PyCharm, WebStorm
+## Visual tactical example: NRG on Ascent
+
+With the default scope (All, all events, maps and dates, invalid games off) and NRG selected, the Operator Profiler shows an Operator in 32% of 57 Ascent team-rounds, compared with 13% of 1,026 NRG team-rounds across maps. Presence means at least one Operator at the end of the buy phase, not a tracked hold or a prediction.
+
+![NRG Operator presence by map](screenshots/nrg-operator-ascent.png)
+
+In the Ascent kill-position view across both sides, Mid Cubby accounts for 3 of 14 displayed Operator kills (21.4%); all three were first kills. This is a small, kill-conditioned sample: it does not show every hold or prove a recurring setup.
+
+![NRG Operator kill positions on Ascent](screenshots/nrg-ascent-operator-zones.png)
+
+Cloud9 can prioritize reviewing those Ascent Operator rounds and Mid Cubby first-kill VODs, checking side, patch and timing before preparing a counter.
