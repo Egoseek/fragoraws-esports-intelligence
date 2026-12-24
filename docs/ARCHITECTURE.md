@@ -80,14 +80,16 @@ Design principles:
 │   │   ├── validate.py                reconciliation against meta/games.csv
 │   │   └── cli.py                     python -m pipeline ingest|derive|callouts|status
 │   └── tests/                         extractor on a synthetic feed, reference/k-means,
-│                                      assistant loop, grounding, template (DB)
+│                                      assistant loop, grounding, template (DB),
+│                                      API contract (DB)
 ├── frontend/
 │   ├── src/app/                       one folder per route (see §7)
 │   ├── src/components/                ui/ (shadcn), kit/, shell/, charts/, domain/, views/
 │   ├── src/lib/                       api client + generated api-types.ts, queries, scope,
 │   │                                  metrics copy, assistant SSE client
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
-├── docs/                              schema, architecture, methodology, roadmap, demo, tools
+├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
+│                                      submission text
 └── scripts/                           db.ps1, fetch_grid_data.py, check_no_data.py,
                                        export_openapi.py
 ```
@@ -212,4 +214,6 @@ Backend variables live in the git-ignored `.env` (template: `.env.example`).
 | `ASSISTANT_MODEL` | `claude-opus-5-5` | assistant |
 | `ASSISTANT_EFFORT` | `high` | assistant |
 | `CORS_ORIGINS` | `http://localhost:3000`, `http://127.0.0.1:3000` | backend |
+| `PREWARM_CACHE` | `true` | backend (computes the heaviest default views at startup) |
+| `MIN_ROUNDS_LEADERBOARD` | `200` | backend (minimum rounds for the overview's top players) |
 | `NEXT_PUBLIC_API_URL` (`frontend/.env.local`) | `http://127.0.0.1:8000/api/v1` | frontend |

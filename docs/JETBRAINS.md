@@ -1,10 +1,13 @@
 # JetBrains tools used
 
-The hackathon asks for a record of the JetBrains tools used to build the project. **List only what
-the team actually used.** Judges can check claims against the repository, and an honest short
-list is better than a long invented one.
+This is the record of the JetBrains tools used on Cloud9 Esports Intelligence. It lists only work
+that was actually done in each tool, with the evidence next to it.
 
-> Status: to be completed by the team before submission.
+**In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
+the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. The
+other tools used, including for implementation, are listed [at the end](#other-tools-used).
+
+> Status: current as of 24 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -15,11 +18,13 @@ list is better than a long invented one.
 | **PyCharm** debugger | 2026.3.2 | Paused a live team-profile request with a breakpoint in `get_team` (`backend/app/routes/analytics.py`) and inspected its scope and team id | [pycharm-debug.png](screenshots/jetbrains/pycharm-debug.png) |
 | **PyCharm** Database tool | 2026.3.2 | Connected to the local PostgreSQL and checked the ingested row counts with SQL (857 series, 2,081 games, 42,547 rounds) | [pycharm-database.png](screenshots/jetbrains/pycharm-database.png) |
 | **WebStorm** | 2026.3.2 | Ran the Next.js development server against the API running in PyCharm | [webstorm-dev-server.png](screenshots/jetbrains/webstorm-dev-server.png) |
-| **WebStorm** | 2026.3.2 | Ran the TypeScript check and ESLint from the `package.json` scripts, both without errors | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png) |
+| **WebStorm** | 2026.3.2 | Ran ESLint with the `lint` script from `package.json` (exit code 0) | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png) |
+| **WebStorm** | 2026.3.2 | Ran the TypeScript check with the `typecheck` script from `package.json` (exit code 0) | No screenshot; repeat with `npm run typecheck` |
 
-## Where each tool fits this project
+## Where JetBrains tools fit this project
 
-Use this as a checklist of genuine uses, then record what you did in the table above.
+These are suggestions for contributors, **not claims of use**. Only the record above lists work that
+was done.
 
 | Tool | Natural tasks in this repository |
 |---|---|
@@ -47,3 +52,4 @@ For completeness, the project was also developed with:
 - Visual Studio Code
 - Claude Code (Anthropic), for implementation and documentation
 - the Anthropic API, for the optional Claude mode of the AI Scouting Assistant
+- ChatGPT (Skydive), for project checks, documentation and demo editing

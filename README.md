@@ -35,9 +35,11 @@ kept in the URL, so any view can be bookmarked or shared.
 - **Unavailable means unavailable.** GRID has no utility landing spots, voice comms or bomb-site
   labels. The app states these limits instead of inventing values. Sites and zones are inferred
   from public callouts, and the UI says so.
-- **The AI cannot make up statistics.** Claude reads data only through ten read-only tools. Its
-  report is checked figure by figure against what the tools returned. Without credentials, a
-  deterministic template engine writes the same report structure offline.
+- **The AI's figures are checked.** Claude reads data only through ten read-only tools. Its report
+  is compared figure by figure with what the tools returned, and any figure that does not match is
+  listed. The check covers numbers, not the wording around them, so a coach should still read the
+  evidence. Without credentials, a deterministic template engine writes the same report structure
+  offline.
 
 Definitions of every metric: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
@@ -48,7 +50,7 @@ Definitions of every metric: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 | ![Team profile](docs/screenshots/team-profile.png) Team profile | ![Team comparison](docs/screenshots/team-compare.png) Team comparison |
 | ![Player profile](docs/screenshots/player-profile.png) Player profile | ![Match analysis](docs/screenshots/game.png) Map breakdown: round timeline and box score |
 | ![Map analytics](docs/screenshots/map-detail.png) Map analytics | ![Utility analytics](docs/screenshots/utility.png) Utility analytics |
-| ![Operator profiler](docs/screenshots/operator.png) Operator profiler | ![AI Scouting Assistant](docs/screenshots/assistant.png) AI Scouting Assistant |
+| ![Operator profiler](docs/screenshots/operator.png) Operator profiler | ![AI Scouting Assistant](docs/screenshots/assistant.png) AI Scouting Assistant (offline template mode) |
 | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings | |
 
 ## Quick start
@@ -58,10 +60,10 @@ PostgreSQL 18), and about 5 GB of free disk space (compressed data about 1 GB, d
 4 GB). Commands are shown for Windows PowerShell. On macOS or Linux, use
 `source .venv/bin/activate` and your own PostgreSQL.
 
-### 1. Get the data (outside this repository)
+### 1. Get the code and the data
 
-The GRID data is licensed for the hackathon only. It must live **next to** this project, never
-inside it:
+Clone this repository. The GRID data is not included: it is licensed for the hackathon only, and it
+must live **next to** this project, never inside it:
 
 ```
 projects/
@@ -82,6 +84,9 @@ python scripts/fetch_grid_data.py
 ./scripts/db.ps1 init     # portable PostgreSQL cluster in .local/ (git-ignored); writes .env
 ./scripts/db.ps1 start
 ```
+
+The script uses PostgreSQL programs that are already on your machine; it does not download them. If
+it cannot find `pg_ctl.exe`, set `PG_BIN` to the folder that contains it.
 
 With an existing PostgreSQL server, create a database and copy `.env.example` to `.env` with
 your `DATABASE_URL`.
@@ -143,8 +148,11 @@ three-minute walkthrough is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Tests and checks
 
+The API contract tests and one assistant test need the ingested database. Without it, they are
+skipped.
+
 ```powershell
-cd backend;  pytest                       # extractor, metrics, k-means, assistant loop, grounding
+cd backend;  pytest                       # extractor, k-means, API contract, assistant loop, grounding
 cd backend;  python -m pipeline.validate  # 9 reconciliation checks against GRID metadata
 cd frontend; npm run typecheck; npx eslint src
 python scripts/check_no_data.py           # run before every commit (see below)
@@ -158,13 +166,19 @@ python scripts/check_no_data.py           # run before every commit (see below)
 
   ```powershell
   git diff --cached --name-only
-  python scripts/check_no_data.py      # blocks data files, extracts, exported reports, secrets
+  python scripts/check_no_data.py      # blocks data files, extracts, exported reports, .env files
   ```
 
 - Code, charts, screenshots and aggregate results may be committed (per the GRID starter README).
   `docs/screenshots/` holds UI screenshots only.
 - Use of the data ends with the hackathon. Do not use it commercially or to train models that
   outlive the event.
+
+## JetBrains tools
+
+PyCharm was used to run the API and the backend tests, debug a live request, and check the database
+with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. The full record,
+with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 ## Documentation
 
@@ -174,7 +188,7 @@ python scripts/check_no_data.py           # run before every commit (see below)
 | [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference and AI grounding step |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | What the GRID feed contains and which features it can support |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Three-minute demo walkthrough |
-| [docs/JETBRAINS.md](docs/JETBRAINS.md) | JetBrains tools used in the project |
+| [docs/JETBRAINS.md](docs/JETBRAINS.md) | JetBrains tools used, with evidence, and the other tools used |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | MVP scope, phases, risks |
 
 ## Tech stack
@@ -189,6 +203,7 @@ python scripts/check_no_data.py           # run before every commit (see below)
 
 ## License
 
-Code: [MIT](LICENSE). The GRID data is **not** part of this repository and is governed by its own
-hackathon license. VALORANT is a trademark of Riot Games. This project is not affiliated with or
-endorsed by Riot Games.
+Code: [MIT](LICENSE). The match data is provided by GRID. It is **not** part of this repository and
+is governed by its own hackathon license. VALORANT is a trademark of Riot Games, Inc. This is an
+independent hackathon entry, not affiliated with or endorsed by Riot Games, Cloud9, JetBrains or
+GRID. Copyright and trademark details are in [NOTICE.md](NOTICE.md).

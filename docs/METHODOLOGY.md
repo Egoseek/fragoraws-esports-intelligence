@@ -246,6 +246,12 @@ An unmatched figure is not necessarily wrong. A model may compute a difference i
 not traceable, and the coach can see that. Template reports are built only from tool values and
 trace 100% in testing.
 
+**What the check does not cover.** It compares numbers, not sentences, so a correct figure can still
+sit in a wrong statement. In one live Claude report reviewed by hand (December 2026), 179 of 180
+figures traced to tool data, and the remaining one was a correct difference the model had
+calculated. One sentence, however, described a 20.8% opening duel win rate as the share of duels
+lost. Read the evidence under a finding before acting on it.
+
 ### Template rules (offline engine)
 
 `template.py` applies fixed, conservative rules. Examples:
@@ -273,3 +279,4 @@ database.
 - Sites and zones are inferred from geometry and public callouts.
 - About 1 Hz positions in VCT Americas 2025 make positional plots coarser for those series.
 - Statistical flags are screening tools at 90% confidence, not proof. Review the VODs.
+- The AI grounding check covers figures, not the wording around them (section 8).

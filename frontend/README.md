@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend
 
-## Getting Started
+The Next.js interface of Cloud9 Esports Intelligence. Setup for the whole project, including the
+data, database and API, is in the [main README](../README.md#quick-start).
 
-First, run the development server:
+The app expects the API at `http://127.0.0.1:8000/api/v1`. To use another address, set
+`NEXT_PUBLIC_API_URL` in `frontend/.env.local`.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Commands
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+|---|---|
+| `npm install` | Installs the dependencies |
+| `npm run dev` | Starts the development server at <http://127.0.0.1:3000> |
+| `npm run build`, then `npm run start` | Builds and serves the production version |
+| `npm run typecheck` | Generates the route types and runs the TypeScript check |
+| `npm run lint` | Runs ESLint |
+| `npm run gen:api` | Regenerates `openapi.json` and `src/lib/api-types.ts` from the FastAPI app |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Structure
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Folder | Contents |
+|---|---|
+| `src/app/` | One folder per route |
+| `src/components/` | Shared parts (`ui/`, `kit/`, `shell/`, `charts/`, `domain/`) and page views (`views/`) |
+| `src/lib/` | API client, generated types, queries, filter scope and metric descriptions |
 
-## Learn More
+## Deployment
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Do not deploy the app with the hackathon data to a public URL. The data license does not allow it.
+See [Running a demo](../README.md#running-a-demo).
