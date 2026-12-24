@@ -1,0 +1,51 @@
+# ── Sky's The Limit 2026 hackathon data: licensed, must NEVER be committed ──
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+# Decompressed copies or extracts built from the data
+*.parquet
+*.sqlite
+*.sqlite3
+*.duckdb
+*.dump
+*.sql.gz
+# Local runtime state: PostgreSQL cluster, caches, exports derived from the data
+.local/
+data/
+exports/
+
+# ── Secrets ──
+.env
+.env.*
+!.env.example
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# ── Node / Next.js ──
+node_modules/
+.next/
+out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# ── IDE / OS ──
+# JetBrains project files in any folder (backend/ and frontend/ are opened as separate projects).
+# They hold local paths and database connections (dataSources*). No slash before the name, so
+# the rule applies at every level.
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

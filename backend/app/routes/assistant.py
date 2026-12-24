@@ -1,0 +1,102 @@
+"""AI Scouting Assistant runs and saved reports."""
+from __future__ import annotations
+
+import re
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Response
+from fastapi.responses import PlainTextResponse, StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import schemas
+from app.assistant import service
+from app.assistant.report import to_markdown
+from app.db import get_db
+from app.errors import NotFound
+from app.models import Report
+
+router = APIRouter()
+DB = Annotated[Session, Depends(get_db)]
+ReportId = Annotated[int, Path(ge=1)]
+
+
+@router.get("/assistant/status", response_model=schemas.AssistantStatus, tags=["assistant"])
+def get_assistant_status():
+    return service.assistant_status()
+
+
+@router.post(
+    "/assistant/run", tags=["assistant"],
+    response_class=StreamingResponse,
+    responses={200: {"model": schemas.AssistantRunResult,
+                     "content": {"text/event-stream": {}},
+                     "description": "Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, "
+                                    "status: running|ok|error, ms?, error?}, `report` (AssistantRunResult), "
+                                    "`error` {message, retryable}, then `done`."}},
+)
+def post_assistant_run(req: service.RunRequest):
+    """Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode."""
+    return StreamingResponse(service.stream(req), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _summary(r: Report) -> dict:
+    g = r.grounding or {}
+    return {"id": r.id, "title": r.title, "kind": r.kind, "subject_id": r.subject_id, "source": r.source,
+            "model": r.model, "created_at": r.created_at, "figures_checked": g.get("figures_checked"),
+            "figures_matched": g.get("figures_matched")}
+
+
+def _full(r: Report) -> dict:
+    return {**_summary(r), "params": r.params or {}, "report": r.content, "grounding": r.grounding,
+            "content_md": r.content_md}
+
+
+def _get(db: Session, report_id: int) -> Report:
+    r = db.get(Report, report_id)
+    if r is None:
+        raise NotFound("Report", str(report_id))
+    return r
+
+
+@router.get("/reports", response_model=list[schemas.ReportSummary], tags=["reports"])
+def list_reports(db: DB):
+    return [_summary(r) for r in db.scalars(select(Report).order_by(Report.created_at.desc(), Report.id.desc()))]
+
+
+@router.post("/reports", response_model=schemas.ReportOut, status_code=201, tags=["reports"])
+def create_report(db: DB, body: schemas.ReportIn):
+    grounding = body.grounding.model_dump() if body.grounding else None
+    params = {**body.params, **({"scope_text": body.scope_text} if body.scope_text else {})}
+    r = Report(title=body.title, kind=body.kind, subject_id=body.subject_id, params=params,
+               source=body.source, model=body.model, content=body.report.model_dump(), grounding=grounding,
+               content_md="")
+    db.add(r)
+    db.flush()
+    r.content_md = to_markdown(body.report, {
+        "source": body.source, "model": body.model, "scope_text": body.scope_text or "",
+        "created_at": r.created_at.strftime("%Y-%m-%d %H:%M UTC") if r.created_at else "", "grounding": grounding})
+    db.commit()
+    db.refresh(r)
+    return _full(r)
+
+
+@router.get("/reports/{report_id}", response_model=schemas.ReportOut, tags=["reports"])
+def get_report(db: DB, report_id: ReportId):
+    return _full(_get(db, report_id))
+
+
+@router.get("/reports/{report_id}/markdown", response_class=PlainTextResponse, tags=["reports"])
+def get_report_markdown(db: DB, report_id: ReportId):
+    r = _get(db, report_id)
+    slug = re.sub(r"[^a-z0-9]+", "-", r.title.lower()).strip("-")[:60] or "report"
+    return PlainTextResponse(r.content_md, media_type="text/markdown; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{slug}-{r.id}.md"'})
+
+
+@router.delete("/reports/{report_id}", status_code=204, tags=["reports"])
+def delete_report(db: DB, report_id: ReportId):
+    db.delete(_get(db, report_id))
+    db.commit()
+    return Response(status_code=204)

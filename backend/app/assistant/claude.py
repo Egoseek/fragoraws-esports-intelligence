@@ -1,0 +1,184 @@
+"""Claude mode: a manual tool loop on the Messages API that ends in a structured scouting report.
+
+The loop is written by hand (not the SDK tool runner) because every tool call is streamed
+to the browser as a progress event, tool output is recorded for the grounding check, and
+the run stops between turns when the browser disconnects.
+
+Data handling: only the compact aggregates returned by app.assistant.tools are sent, and
+only when the user starts a run. No files, message threads or hosted agents are used.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+import anthropic
+from pydantic import ValidationError
+
+from app.assistant.report import REPORT_SCHEMA, ScoutingReport
+from app.assistant.tools import DATA_LIMITS, TOOLS, ToolContext, api_tool_definitions
+
+log = logging.getLogger("c9intel.assistant")
+
+MAX_TURNS = 10
+MAX_TOKENS = 32000
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+SYSTEM_PROMPT = """You are the scouting analyst inside Cloud9 Esports Intelligence, a VALORANT analytics tool for professional coaches. You write scouting reports from GRID match data, which you can see only through the tools.
+
+How to work:
+- Resolve names with find_teams / find_players unless the request already gives ids, then fetch what the question needs. Two to five tool calls are usually enough.
+- Every number you write must come from a tool result in this conversation; rounding is fine. Do not compute new statistics, extrapolate, or use figures from memory or general VALORANT knowledge. If a figure you want is not available, list it under data_gaps instead.
+- Mark each finding. "observation": something the data shows directly, stated with its sample size. "hypothesis": an interpretation, a likely cause or a tactical read the data suggests but does not prove; phrase it as something to confirm in VOD review.
+- Respect sample sizes: call rates on fewer than about 30 rounds or 3 maps weak evidence. Call a team rate a strength or weakness only when the tool's flag says so; otherwise say the gap is not significant.
+- Evidence entries: label = the statistic, value = the figure as the tool gave it (with % or units), sample = what it was computed on (e.g. "412 rounds", "9 maps").
+- Write for a coach preparing a match: specific, compact, no hype. 3 to 6 sections, 2 to 5 findings each, 3 to 6 review areas.
+
+Limits of this data, worth stating when relevant:
+""" + "\n".join(f"- {x}" for x in DATA_LIMITS)
+
+
+class AssistantError(Exception):
+    """A run failure with a message fit for the user."""
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+def make_client(api_key: str | None) -> anthropic.Anthropic:
+    # Without an explicit key the SDK resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
+    return anthropic.Anthropic(api_key=api_key, max_retries=2) if api_key else anthropic.Anthropic(max_retries=2)
+
+
+def _api_error(e: anthropic.APIError) -> AssistantError:
+    if isinstance(e, anthropic.AuthenticationError):
+        return AssistantError("Anthropic rejected the credentials. Run `ant auth login` or check ANTHROPIC_API_KEY.")
+    if isinstance(e, anthropic.PermissionDeniedError):
+        return AssistantError("These Anthropic credentials are not allowed to use the configured model.")
+    if isinstance(e, anthropic.NotFoundError):
+        return AssistantError("The configured assistant model was not found. Check ASSISTANT_MODEL.")
+    if isinstance(e, anthropic.RateLimitError):
+        return AssistantError("Rate limited by the Anthropic API. Try again in a minute.", retryable=True)
+    if isinstance(e, anthropic.BadRequestError):
+        return AssistantError(f"The Anthropic API rejected the request: {e.message}")
+    if isinstance(e, anthropic.APIStatusError):
+        return AssistantError(f"Anthropic API error ({e.status_code}). Try again shortly.", retryable=e.status_code >= 500)
+    if isinstance(e, anthropic.APIConnectionError):
+        return AssistantError("Could not reach the Anthropic API. Check the network connection.", retryable=True)
+    return AssistantError(f"Anthropic API error: {e}")
+
+
+def run_tool(ctx: ToolContext, name: str, raw_input: Any) -> tuple[dict | None, str | None, Any]:
+    """Validate and execute one tool call. Returns (result, error, parsed_args)."""
+    tool = TOOLS.get(name)
+    if tool is None:
+        return None, f"Unknown tool '{name}'.", None
+    try:
+        args = tool.args.model_validate(raw_input if isinstance(raw_input, dict) else {})
+    except ValidationError as e:
+        # Inputs stream eagerly, so they are validated here; send the raw input back as the API docs describe.
+        return None, json.dumps({"INVALID_JSON": json.dumps(raw_input, default=str)[:2000],
+                                 "errors": [err["msg"] for err in e.errors()][:5]}), None
+    try:
+        return tool.run(ctx, args), None, args
+    except Exception as e:  # NotFound and friends become an error result Claude can react to
+        detail = getattr(e, "detail", None) or str(e) or type(e).__name__
+        return None, f"Tool failed: {detail}", args
+
+
+def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_key: str | None,
+               emit: Callable[[str, dict], None], cancel: threading.Event, ledger: list[Any]) -> tuple[ScoutingReport, dict]:
+    client = make_client(api_key)
+    tools = api_tool_definitions()
+    messages: list[dict] = [{"role": "user", "content": prompt}]
+    usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    meta: dict[str, Any] = {"model": model, "served_by": None, "turns": 0, "tool_calls": 0, "usage": usage}
+    bad_stream_retries = 0
+
+    for turn in range(1, MAX_TURNS + 1):
+        if cancel.is_set():
+            raise AssistantError("Run cancelled.")
+        meta["turns"] = turn
+        emit("status", {"message": "Claude is reading the data" if turn > 1 else "Claude is planning the report",
+                        "turn": turn})
+        try:
+            with client.beta.messages.stream(
+                model=model,
+                max_tokens=MAX_TOKENS,
+                system=SYSTEM_PROMPT,
+                tools=tools,
+                messages=messages,
+                output_config={"effort": effort, "format": {"type": "json_schema", "schema": REPORT_SCHEMA}},
+                cache_control={"type": "ephemeral"},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            ) as stream:
+                msg = stream.get_final_message()
+        except anthropic.APIError as e:
+            raise _api_error(e) from e
+        except ValueError as e:
+            # The SDK could not parse an eagerly streamed tool input; there is no block to answer, so re-issue.
+            bad_stream_retries += 1
+            log.warning("unparseable streamed tool input (attempt %s): %s", bad_stream_retries, e)
+            if bad_stream_retries > 2:
+                raise AssistantError("Claude's tool call could not be parsed after several attempts.") from e
+            continue
+
+        for k in usage:
+            usage[k] += getattr(msg.usage, k, 0) or 0
+        if msg.model and msg.model != model:
+            meta["served_by"] = msg.model
+
+        if msg.stop_reason == "refusal":
+            raise AssistantError("Claude declined this request. Try rephrasing the question.")
+        if msg.stop_reason == "max_tokens":
+            raise AssistantError("The response ran past the output limit. Try a narrower question.", retryable=True)
+
+        messages.append({"role": "assistant", "content": msg.content})
+        if msg.stop_reason == "pause_turn":
+            continue
+
+        tool_uses = [b for b in msg.content if b.type == "tool_use"]
+        if tool_uses:
+            results = []
+            for tu in tool_uses:
+                if cancel.is_set():
+                    raise AssistantError("Run cancelled.")
+                meta["tool_calls"] += 1
+                tool = TOOLS.get(tu.name)
+                label = tu.name
+                if tool:
+                    with contextlib.suppress(ValidationError, TypeError):  # run_tool reports bad input below
+                        label = tool.label(tool.args.model_validate(tu.input))
+                emit("tool", {"id": tu.id, "name": tu.name, "label": label, "input": tu.input, "status": "running"})
+                t0 = time.perf_counter()
+                result, error, _ = run_tool(ctx, tu.name, tu.input)
+                ms = round((time.perf_counter() - t0) * 1000)
+                if error:
+                    emit("tool", {"id": tu.id, "name": tu.name, "label": label, "status": "error", "ms": ms,
+                                  "error": error[:300]})
+                    results.append({"type": "tool_result", "tool_use_id": tu.id, "content": error, "is_error": True})
+                else:
+                    ledger.append(result)
+                    emit("tool", {"id": tu.id, "name": tu.name, "label": label, "status": "ok", "ms": ms})
+                    results.append({"type": "tool_result", "tool_use_id": tu.id,
+                                    "content": json.dumps(result, default=str, separators=(",", ":"))})
+            messages.append({"role": "user", "content": results})
+            continue
+
+        text = "".join(b.text for b in msg.content if b.type == "text").strip()
+        if not text:
+            raise AssistantError("Claude finished without writing a report.", retryable=True)
+        try:
+            report = ScoutingReport.model_validate_json(text)
+        except ValidationError as e:
+            raise AssistantError("Claude's report did not match the expected format.", retryable=True) from e
+        return report, meta
+
+    raise AssistantError(f"Stopped after {MAX_TURNS} turns without a finished report.", retryable=True)

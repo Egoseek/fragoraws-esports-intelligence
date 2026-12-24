@@ -1,0 +1,49 @@
+"""Application settings, read from environment variables and the project-root .env file."""
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(PROJECT_ROOT / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8-sig",
+        extra="ignore",
+    )
+
+    database_url: str = Field(
+        default="postgresql+psycopg://c9intel:c9intel@localhost:5432/c9intel",
+        description="SQLAlchemy URL; written to .env by scripts/db.ps1 init",
+    )
+    # Licensed hackathon data: must live outside this repository.
+    stl_data_dir: Path = Field(default=PROJECT_ROOT.parent / "stl-hackathon-2026-grid-starter")
+
+    # AI Scouting Assistant. Credentials: ANTHROPIC_API_KEY here or in the environment, or an
+    # `ant auth login` profile (picked up by the SDK). Without any, the assistant runs in template mode.
+    anthropic_api_key: str | None = None
+    assistant_model: str = "claude-opus-5-5"
+    assistant_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    # Compute the heaviest default-scope views in the background at startup.
+    prewarm_cache: bool = True
+
+    # Analytics defaults (documented in docs/METHODOLOGY.md)
+    trade_window_ms: int = 5000
+    min_rounds_leaderboard: int = 200
+
+    @property
+    def psycopg_dsn(self) -> str:
+        """Plain libpq DSN for psycopg (COPY in the pipeline)."""
+        return self.database_url.replace("postgresql+psycopg://", "postgresql://")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,65 @@
+import type { components } from "./api-types";
+
+/** Response models generated from the FastAPI OpenAPI schema (npm run gen:api). */
+export type S = components["schemas"];
+
+// 127.0.0.1 rather than localhost: on Windows "localhost" tries IPv6 ::1 first and
+// uvicorn listens on IPv4 only, which costs ~2 s per new connection.
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
+
+export type Params = Record<string, string | number | boolean | null | undefined>;
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function qs(params?: Params): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (v === undefined || v === null || v === "" || v === false) continue;
+    sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+async function request<T>(method: "GET" | "POST" | "DELETE", path: string, params?: Params, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}${qs(params)}`, {
+      method,
+      signal,
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(0, "network", `Cannot reach the API at ${API_BASE}. Is the backend running?`);
+  }
+  if (!res.ok) {
+    let code = "http_error";
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const j = await res.json();
+      code = j.error ?? code;
+      message = typeof j.detail === "string" ? j.detail : Array.isArray(j.detail) ? j.detail.map((d: { msg: string }) => d.msg).join("; ") : message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, code, message);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  get: <T>(path: string, params?: Params, signal?: AbortSignal) => request<T>("GET", path, params, undefined, signal),
+  post: <T>(path: string, body: unknown, params?: Params) => request<T>("POST", path, params, body),
+  del: <T>(path: string) => request<T>("DELETE", path),
+};
