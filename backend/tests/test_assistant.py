@@ -1,14 +1,16 @@
 """Assistant tests. The Claude loop runs against a scripted fake client (no network, no credentials);
 template-mode tests use the local database and are skipped when it is not reachable."""
+import asyncio
 import json
 import threading
 from types import SimpleNamespace
 
+import anthropic
 import pytest
 
 from app.assistant import claude
 from app.assistant.claude import AssistantError, run_claude, run_tool
-from app.assistant.report import REPORT_SCHEMA, ScoutingReport, collect_numbers, ground
+from app.assistant.report import REPORT_SCHEMA, Evidence, ScoutingReport, check_evidence, collect_numbers, ground
 from app.assistant.service import RunRequest
 from app.assistant.tools import ToolContext, api_tool_definitions
 from app.scope import Scope
@@ -50,6 +52,9 @@ class _Stream:
     def __exit__(self, *exc):
         return False
 
+    def __iter__(self):
+        return iter(getattr(self.item, "events", ()))
+
     def get_final_message(self):
         return self.item
 
@@ -75,12 +80,12 @@ def fake(monkeypatch):
     return install
 
 
-def _run(events=None):
+def _run(events=None, cancel=None):
     ledger = []
     ctx = ToolContext(db=None, scope=Scope())
     report, meta = run_claude(ctx, "Scout team X", model="claude-opus-5-5", effort="high", api_key="test",
                               emit=lambda e, d: (events if events is not None else []).append((e, d)),
-                              cancel=threading.Event(), ledger=ledger)
+                              cancel=cancel or threading.Event(), ledger=ledger)
     return report, meta, ledger
 
 
@@ -109,6 +114,18 @@ def test_loop_runs_tools_then_returns_report(fake):
     assert g["figures_checked"] == 7 and g["figures_matched"] == 7
 
 
+def test_fallback_in_the_middle_of_a_turn(fake):
+    """Tool calls of the model that was stopped are neither sent back nor answered."""
+    other = SimpleNamespace(type="fallback")
+    client = fake([_msg("tool_use", _tool_use("t1", "find_teams", {"query": "a"}), _text("Looking"), other,
+                        _tool_use("t2", "find_teams", {"query": "b"})),
+                   _msg("end_turn", _text(json.dumps(REPORT)))], tool_result={"round_win_pct": 52.3, "rounds": 961})
+    _run()
+    assistant, results = client.calls[1]["messages"][-2:]
+    assert [b.type for b in assistant["content"]] == ["text", "fallback", "tool_use"]
+    assert [r["tool_use_id"] for r in results["content"]] == ["t2"]
+
+
 def test_refusal_and_truncation_stop_without_running_tools(fake):
     fake([_msg("refusal")])
     with pytest.raises(AssistantError, match="declined"):
@@ -123,6 +140,41 @@ def test_refusal_and_truncation_stop_without_running_tools(fake):
     finally:
         claude.run_tool = claude_run_tool
     assert calls == []
+
+
+def test_cancel_stops_in_the_middle_of_a_turn(fake):
+    cancel = threading.Event()
+
+    def events():
+        yield "first event"
+        cancel.set()  # the coach closes the page while Claude is writing
+        yield "second event"
+        raise AssertionError("the stream was read after the run was cancelled")
+
+    first = _msg("end_turn", _text(json.dumps(REPORT)))
+    first.events = events()
+    client = fake([first])
+    with pytest.raises(AssistantError, match="cancelled"):
+        _run(cancel=cancel)
+    assert len(client.calls) == 1
+
+
+def _status_error(cls, status, body=None):
+    import httpx
+    request = httpx.Request("POST", "https://example.invalid")
+    return cls("message", response=httpx.Response(status, request=request), body=body)
+
+
+@pytest.mark.parametrize(("make", "text", "retryable"), [
+    (lambda: _status_error(anthropic.AuthenticationError, 401), "rejected the credentials", False),
+    (lambda: _status_error(anthropic.PaymentRequiredError, 402), "no credit left", False),
+    (lambda: _status_error(anthropic.RateLimitError, 429), "Try again in a minute", True),
+    (lambda: _status_error(anthropic.InternalServerError, 500), "Try again", True),
+    (lambda: anthropic.AnthropicError("profile expired"), "ant auth login", False),
+])
+def test_api_errors_tell_the_user_what_to_do(make, text, retryable):
+    error = claude._api_error(make())
+    assert text in str(error) and error.retryable is retryable
 
 
 def test_unparseable_stream_is_retried(fake):
@@ -172,6 +224,70 @@ def test_grounding_rounding_and_signs():
     assert g["unmatched"] == ["77.7"]
 
 
+def test_dates_of_the_chosen_scope_count_as_known():
+    rep = ScoutingReport.model_validate({**REPORT, "summary": "Scope: 2025-07-15 to 2025-08-31."})
+    tools = [{"round_win_pct": 52.3, "rounds": 961}]
+    assert ground(rep, tools)["unmatched"] == ["15", "31", "2025"]
+    assert ground(rep, tools, "all circuits, 2025-07-15 to 2025-08-31")["unmatched"] == []
+
+
+def test_evidence_check_catches_a_figure_from_the_wrong_row():
+    """Both numbers exist in the tool output, but not together: the figure check alone cannot see it."""
+    tools = [{"maps": [{"map": "Haven", "win_pct": 42.9, "maps": 7}, {"map": "Lotus", "win_pct": 54.5, "maps": 11}]}]
+    right = Evidence(label="Lotus map win rate", value="54.5%", sample="11 maps")
+    swapped = Evidence(label="Lotus map win rate", value="42.9%", sample="11 maps")
+    words = Evidence(label="Trend", value="rising", sample="all maps")
+    assert check_evidence([right, words], tools) == (1, [])
+    assert check_evidence([right, swapped], tools) == (2, ["Lotus map win rate: 42.9% (11 maps)"])
+
+
+def test_a_misspelled_filter_is_rejected():
+    with pytest.raises(ValueError):
+        RunRequest(kind="team", team_id="79", scope={"mapp": "haven"})
+    assert RunRequest(kind="team", team_id="79", scope={"map": "Haven"}).scope.map == "haven"
+
+
+def test_closing_the_page_cancels_the_run(monkeypatch):
+    """Drives the real app like the web server does, and closes the connection after the first event."""
+    from app.assistant import service
+    from app.main import app
+
+    seen, cancelled = threading.Event(), threading.Event()
+
+    def execute(_db, _req, emit, cancel):
+        emit("status", {"message": "Starting"})
+        seen.set()
+        if cancel.wait(10):
+            cancelled.set()
+        raise AssistantError("Run cancelled.")
+
+    monkeypatch.setattr(service, "execute", execute)
+    monkeypatch.setattr(service, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
+    body = json.dumps({"kind": "team", "team_id": "79", "mode": "template"}).encode()
+
+    async def main():
+        requests = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            if requests:
+                return requests.pop()
+            while not seen.is_set():
+                await asyncio.sleep(0.02)
+            return {"type": "http.disconnect"}
+
+        async def send(_message):
+            pass
+
+        await app({"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
+                   "method": "POST", "path": "/api/v1/assistant/run", "raw_path": b"/api/v1/assistant/run",
+                   "query_string": b"", "scheme": "http", "root_path": "", "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 80),
+                   "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]},
+                  receive, send)
+
+    asyncio.run(asyncio.wait_for(main(), 10))
+    assert cancelled.wait(3)
+
+
 def test_run_request_validation():
     with pytest.raises(ValueError):
         RunRequest(kind="compare", team_id="79")
@@ -198,19 +314,117 @@ def db():
     s.close()
 
 
-def _first_team(db):
+def _top_teams(db, circuit: str) -> list[str]:
     from sqlalchemy import text
-    return db.execute(text("""SELECT gt.team_id FROM game_team gt JOIN game g ON g.id = gt.game_id WHERE g.valid
-                              GROUP BY gt.team_id ORDER BY count(*) DESC LIMIT 2""")).scalars().all()
+    return db.execute(text("""SELECT gt.team_id FROM game_team gt JOIN game g ON g.id = gt.game_id
+                              JOIN series s ON s.id = g.series_id WHERE g.valid AND s.circuit = :c
+                              GROUP BY gt.team_id ORDER BY count(*) DESC, gt.team_id LIMIT 2"""), {"c": circuit}).scalars().all()
+
+
+def _reports(db):
+    from sqlalchemy import text
+    player = db.execute(text("""SELECT player_id FROM game_player GROUP BY 1 ORDER BY sum(rounds) DESC, 1 LIMIT 1""")).scalar()
+    (a, b), (c, d) = _top_teams(db, "vct"), _top_teams(db, "gc")
+    recent = Scope(circuit="gc", date_from="2026-01-01", date_to="2026-12-31")
+    return [RunRequest(kind="team", team_id=a, mode="template"),
+            RunRequest(kind="team", team_id=c, mode="template", scope=recent),
+            RunRequest(kind="player", player_id=player, mode="template"),
+            RunRequest(kind="compare", team_id=a, team_b_id=b, mode="template"),
+            RunRequest(kind="compare", team_id=a, team_b_id=d, mode="template")]
 
 
 def test_template_reports_are_fully_grounded(db):
     from app.assistant.service import execute
-    a, b = _first_team(db)
-    for req in (RunRequest(kind="team", team_id=a, mode="template"),
-                RunRequest(kind="compare", team_id=a, team_b_id=b, mode="template")):
+    for req in _reports(db):
         out = execute(db, req, lambda e, d: None, threading.Event())
         g = out["grounding"]
         assert out["source"] == "template" and g["figures_checked"] > 10
         assert g["figures_matched"] == g["figures_checked"], g["unmatched"]
+        assert g["evidence_checked"] > 5 and g["evidence_confirmed"] == g["evidence_checked"], g["evidence_unconfirmed"]
         assert g["hypotheses"] >= 1 and g["observations"] >= 3
+        assert g["observations_without_evidence"] == 0
+        assert "None%" not in out["markdown"] and "null" not in out["markdown"]
+
+
+def test_nothing_stands_out_is_also_shown_with_evidence(db):
+    """Small samples lead to sentences such as "no clear difference". They need evidence like every other observation."""
+    from sqlalchemy import text
+
+    from app.assistant.service import execute
+    from app.routes.analytics import get_operator
+    small = db.execute(text("""SELECT gt.team_id FROM game_team gt JOIN game g ON g.id = gt.game_id WHERE g.valid
+                               GROUP BY gt.team_id ORDER BY count(*), gt.team_id LIMIT 4""")).scalars().all()
+    snipers = sorted(get_operator(db=db, scope=Scope(), team=None, min_op_rounds=20)["players"], key=lambda p: p["op_rounds"])
+    pairs = [(_top_teams(db, "vct")[0], _top_teams(db, "gc")[0]), (small[0], small[1])]
+    written = ""
+    for req in ([RunRequest(kind="team", team_id=t, mode="template") for t in small]
+                + [RunRequest(kind="player", player_id=p["player_id"], mode="template") for p in snipers[:4]]
+                + [RunRequest(kind="compare", team_id=a, team_b_id=b, mode="template") for a, b in pairs]):
+        out = execute(db, req, lambda e, d: None, threading.Event())
+        bare = [f["text"] for s in out["report"]["sections"] for f in s["items"] if f["kind"] == "observation" and not f["evidence"]]
+        assert not bare, bare
+        assert out["grounding"]["evidence_unconfirmed"] == []
+        written += out["markdown"]
+    for sentence in ("No round metric differs", "No single zone", "different circuits", "have not met", "cannot be judged"):
+        assert sentence in written, f"the test no longer reaches: {sentence}"
+
+
+@pytest.mark.parametrize("flagged, even, thin, text", [
+    (0, 10, 0, "None of the ten situations shows a clear edge: neither team is clearly above or below its league average in any."),
+    (0, 0, 10, "None of the ten situations can be judged, because at least one team has too few rounds in each of them."),
+    (2, 8, 0, "8 more situations show no clear edge."),
+    (0, 6, 4, "6 situations show no clear edge. 4 cannot be judged, because at least one team has too few rounds there."),
+    (8, 1, 1, "1 more situation shows no clear edge. 1 cannot be judged, because at least one team has too few rounds there."),
+    (9, 0, 1, "1 more situation cannot be judged, because at least one team has too few rounds there."),
+])
+def test_too_few_rounds_are_not_called_even(flagged, even, thin, text):
+    from app.assistant.template import _open_situations
+    finding = _open_situations({"matchups_compared": 10, "matchups_with_flag": flagged, "matchups_without_clear_edge": even,
+                                "matchups_with_too_few_rounds": thin})
+    assert finding.text == text and finding.evidence
+
+
+def test_long_counts_are_written_as_in_the_rest_of_the_app():
+    from app.assistant.template import _commas
+    assert _commas("134 of 1026 rounds, last on 2025-08-30") == "134 of 1,026 rounds, last on 2025-08-30"
+    assert _commas("1026 Operator rounds of Gold (2025), 13 of 1026.") == "1,026 Operator rounds of Gold (2025), 13 of 1,026."
+
+
+def test_a_report_without_maps_says_so(db):
+    from app.assistant.service import execute
+    team = _top_teams(db, "vct")[0]
+    with pytest.raises(AssistantError, match="no maps in this scope|No maps|no maps"):
+        execute(db, RunRequest(kind="team", team_id=team, mode="template", scope=Scope(date_from="2031-01-01")),
+                lambda e, d: None, threading.Event())
+
+
+def test_map_and_league_tools_can_look_at_one_circuit(db):
+    from app.assistant.tools import LeagueArgs, league_overview
+    ctx = ToolContext(db=db, scope=Scope())
+    every = league_overview(ctx, LeagueArgs())
+    vct = league_overview(ctx, LeagueArgs(circuit="vct"))
+    assert every["circuits"] == "all circuits" and vct["circuits"] == "VCT"
+    assert vct["totals"]["rounds"] < every["totals"]["rounds"]
+    assert {t["circuit"] for t in vct["teams"]} == {"VCT"}
+    # The user's own filter wins over the one in the tool call.
+    gc = league_overview(ToolContext(db=db, scope=Scope(circuit="gc")), LeagueArgs(circuit="vct"))
+    assert gc["circuits"] == "Game Changers"
+
+
+def test_filters_are_described_in_words():
+    from datetime import date
+
+    from app.assistant.tools import describe_scope
+    assert describe_scope(Scope()) == "all circuits, valid games only"
+    text = describe_scope(Scope(circuit="vct", map="haven", date_from=date(2025, 7, 1)))
+    assert "VCT Americas and Masters" in text and "Haven" in text and "(" not in text
+
+
+def test_every_rate_has_its_own_sample(db):
+    from app.assistant.tools import TeamArgs, team_report
+    out = team_report(ToolContext(db=db, scope=Scope()), TeamArgs(team_id=_top_teams(db, "vct")[0]))
+    for m in out["maps"]:
+        assert m["atk_rounds"] + m["def_rounds"] == m["rounds_played"], m["map"]
+        assert m["maps_won"] + m["maps_lost"] == m["maps"]
+    recent = [c["recent"] for c in out["compositions"]]
+    assert recent == sorted(recent, reverse=True)

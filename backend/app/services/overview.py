@@ -5,9 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.scope import Scope
-from app.services.common import PLAYER_AGG, PLAYER_FROM, TEAM_AGG, shape_player_stats, shape_team_stats
+from app.services.common import PLAYER_AGG, PLAYER_FROM, TEAM_AGG, latest_teams, shape_player_stats, shape_team_stats
 from app.services.matches import list_matches
+from app.services.reliability import design_effects
 from app.sql import one, ratio, rows
+from app.stats import compare_to_baseline
 
 
 def overview(db: Session, scope: Scope) -> dict:
@@ -38,27 +40,28 @@ def overview(db: Session, scope: Scope) -> dict:
     )
 
     min_rounds = get_settings().min_rounds_leaderboard
+    player_teams = latest_teams(db, scope)
     top_players = [
-        {"player_id": r["player_id"], "name": r["name"], "team_name": r["team_name"], **shape_player_stats(r)}
+        {"player_id": r["player_id"], "name": r["name"], "team_id": player_teams[r["player_id"]]["team_id"],
+         "team_name": player_teams[r["player_id"]]["team_name"], **shape_player_stats(r)}
         for r in rows(db, f"""
-            SELECT gp.player_id, pl.name, t.name AS team_name, {PLAYER_AGG}
+            SELECT gp.player_id, pl.name, {PLAYER_AGG}
             {PLAYER_FROM}
             JOIN player pl ON pl.id = gp.player_id
-            LEFT JOIN team t ON t.id = pl.latest_team_id
             WHERE {where}
-            GROUP BY gp.player_id, pl.name, t.name
+            GROUP BY gp.player_id, pl.name
             HAVING sum(gp.rounds) >= :min_rounds
             ORDER BY sum(gp.damage)::float / nullif(sum(gp.rounds), 0) DESC
             LIMIT 10""", {**p, "min_rounds": min_rounds})
     ]
 
     teams = [
-        {"team_id": r["team_id"], "name": r["name"], **shape_team_stats(r)}
+        {"team_id": r["team_id"], "name": r["name"], "circuit": r["circuit"], **shape_team_stats(r)}
         for r in rows(db, f"""
-            SELECT gt.team_id, t.name, {TEAM_AGG}
+            SELECT gt.team_id, t.name, t.circuit, {TEAM_AGG}
             FROM game_team gt JOIN game g ON g.id = gt.game_id JOIN series s ON s.id = g.series_id
             JOIN team t ON t.id = gt.team_id
-            WHERE {where} GROUP BY gt.team_id, t.name
+            WHERE {where} GROUP BY gt.team_id, t.name, t.circuit
             ORDER BY count(*) DESC LIMIT 8""", p)
     ]
 
@@ -79,39 +82,58 @@ def overview(db: Session, scope: Scope) -> dict:
         "top_players_min_rounds": min_rounds,
         "team_comparison": teams,
         "agent_meta": agent_meta,
-        "insights": _insights(kpis, map_frequency, agent_meta, teams),
+        "insights": _insights(kpis, map_frequency, agent_meta, teams, team_maps, design_effects(db)),
     }
 
 
-def _insights(kpis: dict, maps: list[dict], agents: list[dict], teams: list[dict]) -> list[dict]:
-    """Deterministic, data-backed observations. Each carries its evidence and sample size."""
+MIN_SIDED_ROUNDS = 200
+MIN_PICK_RATE = 0.10
+MIN_CHOICES = 3  # "most" and "best" need something to be compared with
+
+
+def _above_half(successes: int, n: int, design_effect: float = 1.0) -> bool:
+    return compare_to_baseline(successes, n, 0.5, design_effect=design_effect) == "above"
+
+
+def _insights(kpis: dict, maps: list[dict], agents: list[dict], teams: list[dict], team_maps: int,
+              effects: dict[str, float]) -> list[dict]:
+    """Deterministic, data-backed statements. Each carries its sample (`n` counted in `unit`).
+
+    A line is left out when the filters leave nothing to compare or when the rate is not clearly above 50%.
+    """
     out: list[dict] = []
-    if maps:
+
+    def add(title: str, detail: str, n: int, unit: str) -> None:
+        out.append({"kind": "observation", "title": title, "detail": detail, "n": n, "unit": unit})
+
+    if len(maps) >= MIN_CHOICES and maps[0]["games"] > maps[1]["games"]:
         top = maps[0]
-        out.append({"kind": "observation", "title": f"{top['map'].title()} is the most played map",
-                    "detail": f"{top['games']} of {kpis['games']} maps in scope.", "n": kpis["games"]})
-        sided = [m for m in maps if m["atk_round_win_rate"] is not None and m["rounds"] >= 200]
-        if sided:
-            extreme = max(sided, key=lambda m: abs(m["atk_round_win_rate"] - 0.5))
-            side = "attack" if extreme["atk_round_win_rate"] > 0.5 else "defense"
-            rate = extreme["atk_round_win_rate"] if side == "attack" else 1 - extreme["atk_round_win_rate"]
-            out.append({"kind": "observation", "title": f"{extreme['map'].title()} is the most {side}-sided map",
-                        "detail": f"{side.title()} wins {rate:.1%} of rounds ({extreme['rounds']} rounds).",
-                        "n": extreme["rounds"]})
-    if agents:
+        add(f"{top['map'].title()} is the most played map", f"{top['games']:,} of {kpis['games']:,} maps in the current filters.",
+            kpis["games"], "maps")
+    sided = [m for m in maps if m["rounds"] >= MIN_SIDED_ROUNDS and m["atk_round_win_rate"] is not None]
+    if len(sided) >= MIN_CHOICES:
+        extreme = max(sided, key=lambda m: abs(m["atk_round_win_rate"] - 0.5))
+        side = "attack" if extreme["atk_round_win_rate"] > 0.5 else "defense"
+        rate = extreme["atk_round_win_rate"] if side == "attack" else 1 - extreme["atk_round_win_rate"]
+        if _above_half(round(rate * extreme["rounds"]), extreme["rounds"], effects.get("atk_round_win", 1.0)):
+            add(f"{extreme['map'].title()} is the most {side}-sided map",
+                f"{side.title()} wins {rate:.1%} of {extreme['rounds']:,} rounds (maps with {MIN_SIDED_ROUNDS}+ rounds).",
+                extreme["rounds"], "rounds")
+    if agents and (len(agents) == 1 or agents[0]["picks"] > agents[1]["picks"]):
         a = agents[0]
-        out.append({"kind": "observation", "title": f"{a['name']} is the most picked agent",
-                    "detail": f"Picked in {a['pick_rate']:.0%} of team-maps ({a['picks']} picks).", "n": a["picks"]})
-        strong = [x for x in agents if x["picks"] >= 50 and x["win_rate"] is not None]
-        if strong:
-            b = max(strong, key=lambda x: x["win_rate"])
-            out.append({"kind": "hypothesis", "title": f"{b['name']} has the best map win rate among common picks",
-                        "detail": f"{b['win_rate']:.1%} over {b['picks']} picks. Correlation only: "
-                                  "stronger teams may simply favour this agent.", "n": b["picks"]})
-    pistol = [t for t in teams if t["pistols_played"] >= 20 and t["pistol_win_rate"] is not None]
-    if pistol:
+        add(f"{a['name']} is the most picked agent",
+            f"Picked in {a['pick_rate']:.0%} of team-maps ({a['picks']:,} of {team_maps:,}).", team_maps, "team-maps")
+    common = [x for x in agents if (x["pick_rate"] or 0) >= MIN_PICK_RATE and x["win_rate"] is not None]
+    if len(common) >= MIN_CHOICES:
+        b = max(common, key=lambda x: x["win_rate"])
+        if _above_half(b["wins"], b["picks"]):
+            add(f"{b['name']} has the best map win rate among common picks",
+                f"{b['win_rate']:.1%} over {b['picks']:,} picks (agents in {MIN_PICK_RATE:.0%}+ of team-maps). "
+                "Correlation only: stronger teams may simply favor this agent.", b["picks"], "picks")
+    pistol = [t for t in teams if t["pistol_win_rate"] is not None]
+    if len(pistol) >= MIN_CHOICES:
         t = max(pistol, key=lambda x: x["pistol_win_rate"])
-        out.append({"kind": "observation", "title": f"{t['name']} leads pistol rounds among the most active teams",
-                    "detail": f"{t['pistol_win_rate']:.0%} over {t['pistols_played']} pistol rounds.",
-                    "n": t["pistols_played"]})
+        if _above_half(round(t["pistol_win_rate"] * t["pistols_played"]), t["pistols_played"], effects.get("pistol_win", 1.0)):
+            add(f"{t['name']} leads pistol rounds among the most active teams",
+                f"{t['pistol_win_rate']:.0%} over {t['pistols_played']:,} pistol rounds.", t["pistols_played"], "pistol rounds")
     return out

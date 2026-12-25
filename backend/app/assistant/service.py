@@ -102,9 +102,9 @@ def build_prompt(req: RunRequest, names: dict[str, Any], scope_text: str) -> str
                 f"{pl.get('team_name') or 'unknown'}): role and agent pool, tendencies against role peers, map and side "
                 f"splits, Operator use if relevant, and how to play against them.")
     elif req.kind == "compare":
-        body = (f"Compare {names['team_id']} (team_id {req.team_id}) and {names['team_b_id']} (team_id "
-                f"{req.team_b_id}) ahead of a match between them: where each has the edge, map veto implications, "
-                f"head-to-head history, and what each staff should review.")
+        body = (f"Prepare {names['team_id']} (team_id {req.team_id}) for a match against {names['team_b_id']} (team_id "
+                f"{req.team_b_id}): the matchups that favor either side, the differences that are clear, how both "
+                f"have done on each map, head-to-head history, and what the staff should review.")
     else:
         context = []
         if req.team_id:
@@ -148,8 +148,8 @@ def execute(db: Session, req: RunRequest, emit, cancel: threading.Event) -> dict
     else:
         report = template.compare_report(ctx, req.team_id, req.team_b_id, emit, ledger, scope_text)
 
-    emit("status", {"message": "Checking every figure against the data"})
-    grounding = ground(report, ledger)
+    emit("status", {"message": "Checking the figures against the data"})
+    grounding = ground(report, ledger, scope_text)
     created = datetime.now(UTC).isoformat(timespec="seconds")
     source = "ai" if mode == "claude" else "template"
     md = to_markdown(report, {"source": source, "model": meta.get("served_by") or meta.get("model"),
@@ -168,10 +168,13 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str, separators=(',', ':'))}\n\n"
 
 
-def stream(req: RunRequest) -> Iterator[str]:
-    """Run in a worker thread and relay its events as SSE; a disconnect cancels between turns."""
+def stream(req: RunRequest, cancel: threading.Event) -> Iterator[str]:
+    """Run in a worker thread and relay its events as SSE.
+
+    The route sets `cancel` as soon as the browser disconnects; the run then stops before its next
+    step, so no further model turn starts.
+    """
     q: queue.Queue = queue.Queue()
-    cancel = threading.Event()
 
     def emit(event: str, data: dict) -> None:
         q.put((event, data))
@@ -191,10 +194,11 @@ def stream(req: RunRequest) -> Iterator[str]:
 
     threading.Thread(target=worker, name="assistant-run", daemon=True).start()
     try:
-        while True:
+        while not cancel.is_set():
             try:
-                item = q.get(timeout=10)
+                item = q.get(timeout=1)
             except queue.Empty:
+                # The server can only notice a closed page between two messages, so one is sent every second.
                 yield ": keep-alive\n\n"
                 continue
             if item is None:

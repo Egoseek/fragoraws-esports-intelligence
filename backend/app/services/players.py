@@ -1,17 +1,15 @@
 """Player intelligence: leaderboard and profile with role-relative tendencies."""
 from __future__ import annotations
 
-import json
-from functools import lru_cache
 from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from app.db import SessionLocal
 from app.errors import NotFound
-from app.scope import Scope
+from app.scope import Scope, peer_scope
 from app.services.clutch import player_result as clutch_result
-from app.services.common import PLAYER_AGG, PLAYER_FROM, shape_player_stats
+from app.services.common import PLAYER_AGG, PLAYER_FROM, latest_teams, shape_player_stats
+from app.services.tendencies import player_tendencies
 from app.sql import one, ratio, rows
 
 SortKey = Literal["adr", "kd", "kast", "fkpr", "rounds", "kills", "hs_kill_pct", "operator_kills"]
@@ -21,8 +19,7 @@ def list_players(db: Session, scope: Scope, team: str | None = None, agent: str 
                  role: str | None = None, min_rounds: int = 100, search: str | None = None,
                  sort: SortKey = "adr", limit: int = 100) -> list[dict]:
     where, p = scope.where()
-    joins = "JOIN player pl ON pl.id = gp.player_id LEFT JOIN team t ON t.id = pl.latest_team_id " \
-            "LEFT JOIN agent a ON a.id = gp.agent_id"
+    joins = "JOIN player pl ON pl.id = gp.player_id LEFT JOIN agent a ON a.id = gp.agent_id"
     if team:
         where += " AND gp.team_id = :team"
         p["team"] = team
@@ -36,63 +33,22 @@ def list_players(db: Session, scope: Scope, team: str | None = None, agent: str 
         where += " AND (pl.name ILIKE :q OR array_to_string(pl.other_names, ' ') ILIKE :q)"
         p["q"] = f"%{search}%"
     res = rows(db, f"""
-        SELECT gp.player_id, pl.name, pl.latest_team_id AS team_id, t.name AS team_name,
+        SELECT gp.player_id, pl.name,
                (array_agg(gp.agent_id ORDER BY gp.agent_id) FILTER (WHERE gp.agent_id IS NOT NULL)) AS agent_list,
                {PLAYER_AGG}
         {PLAYER_FROM} {joins}
         WHERE {where}
-        GROUP BY gp.player_id, pl.name, pl.latest_team_id, t.name
+        GROUP BY gp.player_id, pl.name
         HAVING sum(gp.rounds) >= :min_rounds""", {**p, "min_rounds": min_rounds})
+    teams = latest_teams(db, scope, team)
     out = []
     for r in res:
         agents = r.pop("agent_list") or []
         top = sorted({a: agents.count(a) for a in set(agents)}.items(), key=lambda x: -x[1])[:3]
-        out.append({"player_id": r["player_id"], "name": r["name"], "team_id": r["team_id"],
-                    "team_name": r["team_name"], "top_agents": [a for a, _ in top], **shape_player_stats(r)})
+        out.append({"player_id": r["player_id"], "name": r["name"], "team_id": teams[r["player_id"]]["team_id"],
+                    "team_name": teams[r["player_id"]]["team_name"], "top_agents": [a for a, _ in top], **shape_player_stats(r)})
     out.sort(key=lambda x: (x.get(sort) is None, -(x.get(sort) or 0)))
     return out[:limit]
-
-
-@lru_cache(maxsize=32)
-def _role_baselines_cached(scope_json: str) -> dict:
-    scope = Scope(**json.loads(scope_json))
-    where, p = scope.where()
-    db = SessionLocal()
-    try:
-        res = rows(db, f"""
-            SELECT a.role, {PLAYER_AGG} {PLAYER_FROM} JOIN agent a ON a.id = gp.agent_id
-            WHERE {where} AND a.role IS NOT NULL GROUP BY a.role""", p)
-        return {r["role"]: shape_player_stats(r) for r in res}
-    finally:
-        db.close()
-
-
-TENDENCY_METRICS = {
-    "fkpr": "First kills per round",
-    "fdpr": "First deaths per round",
-    "opening_win_rate": "Opening duel win rate",
-    "kast": "KAST",
-    "adr": "Average damage per round",
-    "traded_death_pct": "Share of deaths that were traded",
-    "casts_per_round": "Ability casts per round",
-    "hs_kill_pct": "Final-blow headshot share",
-}
-
-
-def _tendencies(stats: dict, role: str | None, baselines: dict) -> list[dict]:
-    peer = baselines.get(role or "")
-    if not peer or stats["rounds"] < 100:
-        return []
-    out = []
-    for key, label in TENDENCY_METRICS.items():
-        v, b = stats.get(key), peer.get(key)
-        if v is None or not b:
-            continue
-        rel = (v - b) / b
-        direction = "higher" if rel >= 0.15 else "lower" if rel <= -0.15 else "similar"
-        out.append({"metric": key, "label": label, "value": v, "peer_value": b, "peer_group": f"{role}s",
-                    "relative_diff": round(rel, 3), "direction": direction, "n_rounds": stats["rounds"]})
-    return sorted(out, key=lambda x: -abs(x["relative_diff"]))
 
 
 def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
@@ -105,6 +61,13 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
     pw = f"{where} AND gp.player_id = :pid"
 
     totals = shape_player_stats(one(db, f"SELECT {PLAYER_AGG} {PLAYER_FROM} WHERE {pw}", p) or {})
+    teams = rows(db, f"""
+        SELECT gp.team_id, t.name, sum(gp.rounds) AS rounds, max(s.scheduled_start) AS last_played
+        {PLAYER_FROM} JOIN team t ON t.id = gp.team_id
+        WHERE {pw} GROUP BY gp.team_id, t.name ORDER BY max(s.scheduled_start) DESC""", p)
+    # Compared with players of the circuit they played most of their rounds in.
+    circuit = one(db, f"SELECT s.circuit {PLAYER_FROM} WHERE {pw} GROUP BY s.circuit ORDER BY sum(gp.rounds) DESC LIMIT 1", p)
+    peers = peer_scope(scope, circuit["circuit"] if circuit else None)
 
     agents = [{"agent_id": r["agent_id"], "agent_name": r["agent_name"], "role": r["role"],
                "win_rate": ratio(r["maps_won"], r["maps"]), **shape_player_stats(r)}
@@ -112,8 +75,11 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
         SELECT gp.agent_id, a.name AS agent_name, a.role, {PLAYER_AGG}
         {PLAYER_FROM} LEFT JOIN agent a ON a.id = gp.agent_id
         WHERE {pw} GROUP BY gp.agent_id, a.name, a.role ORDER BY count(*) DESC""", p)]
-    main_role = max(((a["role"], a["rounds"]) for a in agents if a["role"]), key=lambda x: x[1],
-                    default=(None, 0))[0]
+    role_rounds: dict[str, int] = {}
+    for a in agents:
+        if a["role"]:
+            role_rounds[a["role"]] = role_rounds.get(a["role"], 0) + a["rounds"]
+    main_role = max(role_rounds, key=lambda r: role_rounds[r], default=None)
 
     maps = [{"map": r["map"], "win_rate": ratio(r["maps_won"], r["maps"]), **shape_player_stats(r)}
             for r in rows(db, f"""
@@ -146,9 +112,10 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
         WHERE {where} AND k.killer_id = :pid GROUP BY 1 ORDER BY count(*) DESC""", p)
 
     abilities = rows(db, f"""
-        SELECT c.ability, c.agent_id, max(c.slot) AS slot, count(*) AS casts
+        SELECT c.ability, c.agent_id, max(c.slot) AS slot, count(*) AS casts, sum((c.phase = 'buy')::int) AS buy_casts
         FROM ability_cast c JOIN game g ON g.id = c.game_id JOIN series s ON s.id = g.series_id
-        WHERE {where} AND c.player_id = :pid GROUP BY c.ability, c.agent_id ORDER BY count(*) DESC LIMIT 20""", p)
+        WHERE {where} AND c.player_id = :pid AND c.in_grid AND c.phase <> 'between'
+        GROUP BY c.ability, c.agent_id ORDER BY count(*) DESC LIMIT 20""", p)
     for a in abilities:
         agent_rounds = next((x["rounds"] for x in agents if x["agent_id"] == a["agent_id"]), None)
         a["per_round"] = ratio(a["casts"], agent_rounds, 2)
@@ -156,6 +123,7 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
     return {
         "player": {k: pl[k] for k in ("id", "name", "other_names", "latest_team_id", "latest_team_name",
                                       "first_seen", "last_seen")},
+        "teams": teams,
         "main_role": main_role,
         "totals": totals,
         "agents": agents,
@@ -164,6 +132,7 @@ def player_profile(db: Session, player_id: str, scope: Scope) -> dict:
         "trend": trend,
         "weapons": weapons,
         "abilities": abilities,
-        "tendencies": _tendencies(totals, main_role, _role_baselines_cached(scope.model_dump_json())),
-        "clutch": clutch_result(db, player_id, scope),
+        "baseline_circuit": peers.circuit,
+        "tendencies": player_tendencies(db, player_id, main_role, scope, peers),
+        "clutch": clutch_result(db, player_id, scope, peers),
     }

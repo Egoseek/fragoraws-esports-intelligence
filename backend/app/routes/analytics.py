@@ -10,12 +10,13 @@ from app import schemas
 from app.cache import cached
 from app.db import get_db
 from app.scope import Scope, scope_params
-from app.services import maps, matches, meta, operator, overview, players, teams, utility
+from app.services import maps, matches, meta, operator, overview, players, prep, reliability, rounds, teams, utility
 
 router = APIRouter()
 DB = Annotated[Session, Depends(get_db)]
 ScopeDep = Annotated[Scope, Depends(scope_params)]
 Id = Annotated[str, Query(min_length=1, max_length=64)]
+RoundMetric = Literal[tuple(rounds.METRIC_LABELS)]  # type: ignore[valid-type]
 
 
 @router.get("/status", response_model=schemas.StatusOut, tags=["meta"])
@@ -55,6 +56,27 @@ def get_team(db: DB, scope: ScopeDep, team_id: str):
     return teams.team_profile(db, team_id, scope)
 
 
+@router.get("/teams/{team_id}/rounds", response_model=schemas.RoundsBehind, tags=["teams"])
+@cached
+def get_team_rounds(db: DB, scope: ScopeDep, team_id: str, metric: Annotated[RoundMetric, Query()],
+                    outcome: Annotated[Literal["all", "success", "failure"], Query()] = "all",
+                    limit: Annotated[int, Query(ge=1, le=200)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
+    return rounds.rounds_behind(db, scope, team_id, metric, reliability.design_effects(db), outcome, limit, offset)
+
+
+# ── match preparation ──
+@router.get("/prep", response_model=schemas.PrepOut, tags=["preparation"])
+@cached
+def get_prep(db: DB, scope: ScopeDep, us: Id, them: Id):
+    return prep.match_prep(db, scope, us, them)
+
+
+@router.get("/reliability", response_model=schemas.ReliabilityOut, tags=["preparation"])
+@cached
+def get_reliability(db: DB, scope: ScopeDep):
+    return reliability.reliability(db, scope)
+
+
 # ── players ──
 @router.get("/players", response_model=list[schemas.LeaderboardPlayer], tags=["players"])
 @cached
@@ -65,7 +87,7 @@ def get_players(db: DB, scope: ScopeDep,
                 search: Annotated[str | None, Query(max_length=60)] = None,
                 min_rounds: Annotated[int, Query(ge=0, le=5000)] = 100,
                 sort: Annotated[players.SortKey, Query()] = "adr",
-                limit: Annotated[int, Query(ge=1, le=500)] = 100):
+                limit: Annotated[int, Query(ge=1, le=2000)] = 100):
     return players.list_players(db, scope, team, agent, role, min_rounds, search, sort, limit)
 
 

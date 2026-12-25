@@ -49,6 +49,10 @@ class Grounding(BaseModel):
     hypotheses: int
     evidence_items: int
     observations_without_evidence: int
+    # Added later: reports saved before this check have no values for it.
+    evidence_checked: int = 0
+    evidence_confirmed: int = 0
+    evidence_unconfirmed: list[str] = []
 
 
 def _obj(props: dict) -> dict:
@@ -111,24 +115,64 @@ def _matches(token: str, known: set[float]) -> bool:
 
 
 def report_texts(report: ScoutingReport) -> list[str]:
-    texts = [report.summary]
+    texts = [report.title, report.summary]
     for s in report.sections:
+        texts.append(s.heading)
         for f in s.items:
             texts.append(f.text)
             for e in f.evidence:
-                texts += [e.value, e.sample]
-    texts += [r.why for r in report.review_areas]
+                texts += [e.label, e.value, e.sample]
+    for r in report.review_areas:
+        texts += [r.focus, r.why]
     return texts
 
 
-def ground(report: ScoutingReport, tool_outputs: list[Any]) -> dict:
-    """Check every figure in the report against the numbers the tools returned.
+def _rows(obj: Any, out: list[set[float]] | None = None) -> list[set[float]]:
+    """One set of numbers per object in the tool output: its own fields, not those of nested objects."""
+    out = [] if out is None else out
+    if isinstance(obj, dict):
+        own: set[float] = set()
+        for v in obj.values():
+            flat = isinstance(v, (list, tuple)) and not any(isinstance(x, (dict, list)) for x in v)
+            if isinstance(v, dict) or (isinstance(v, (list, tuple)) and not flat):
+                _rows(v, out)
+            else:
+                collect_numbers(v, own)
+        out.append(own)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            _rows(v, out)
+    return out
+
+
+def check_evidence(evidence: list[Evidence], tool_outputs: list[Any]) -> tuple[int, list[str]]:
+    """Look for each evidence value next to its sample in one row of tool output.
+
+    Returns (how many entries could be checked, those that were not found). This catches a real
+    figure copied from the wrong row, which a search over all numbers cannot see. Entries without
+    a number in both the value and the sample have nothing to pair and are skipped.
+    """
+    rows = _rows(tool_outputs)
+    checked, missing = 0, []
+    for e in evidence:
+        value, sample = _numbers_in(e.value), _numbers_in(e.sample)
+        if not value or not sample:
+            continue
+        checked += 1
+        if not any(all(_matches(v, r) for v in value) and any(_matches(n, r) for n in sample) for r in rows):
+            missing.append(f"{e.label}: {e.value} ({e.sample})")
+    return checked, missing
+
+
+def ground(report: ScoutingReport, tool_outputs: list[Any], scope_text: str = "") -> dict:
+    """Check the figures in a report against the numbers the tools returned.
 
     A figure counts as matched when some tool value rounds to it at the precision written
     (so 52% matches 52.3). Integers of 10 or less are skipped. Unmatched figures are not
     necessarily wrong (a model may restate a count in words), but they are not traceable.
+    Dates of the scope the user picked count as known. `check_evidence` adds a stricter test.
     """
-    known = collect_numbers(tool_outputs)
+    known = collect_numbers([tool_outputs, scope_text])
     checked: list[str] = []
     unmatched: list[str] = []
     for text in report_texts(report):
@@ -140,6 +184,7 @@ def ground(report: ScoutingReport, tool_outputs: list[Any]) -> dict:
                 unmatched.append(tok)
     evidence = [e for s in report.sections for f in s.items for e in f.evidence]
     items = [f for s in report.sections for f in s.items]
+    evidence_checked, missing = check_evidence(evidence, tool_outputs)
     return {
         "figures_checked": len(checked),
         "figures_matched": len(checked) - len(unmatched),
@@ -148,14 +193,17 @@ def ground(report: ScoutingReport, tool_outputs: list[Any]) -> dict:
         "hypotheses": sum(f.kind == "hypothesis" for f in items),
         "evidence_items": len(evidence),
         "observations_without_evidence": sum(f.kind == "observation" and not f.evidence for f in items),
+        "evidence_checked": evidence_checked,
+        "evidence_confirmed": evidence_checked - len(missing),
+        "evidence_unconfirmed": missing[:15],
     }
 
 
 # ───────────────────────── export ─────────────────────────
 def to_markdown(report: ScoutingReport, meta: dict) -> str:
     lines = [f"# {report.title}", ""]
-    src = "Claude (" + str(meta.get("model")) + ")" if meta.get("source") == "ai" else "template (no AI)"
-    lines += [f"_Generated {meta.get('created_at', '')} · source: {src} · scope: {meta.get('scope_text', '')}_", ""]
+    src = "Claude (" + str(meta.get("model")) + ")" if meta.get("source") == "ai" else "offline rules (no AI)"
+    lines += [f"_Generated {meta.get('created_at', '')} · source: {src} · filters: {meta.get('scope_text', '')}_", ""]
     lines += [report.summary, ""]
     for s in report.sections:
         lines += [f"## {s.heading}", ""]
@@ -175,6 +223,10 @@ def to_markdown(report: ScoutingReport, meta: dict) -> str:
         lines.append("")
     g = meta.get("grounding") or {}
     if g:
-        lines.append(f"_Grounding check: {g.get('figures_matched')} of {g.get('figures_checked')} figures match the "
-                     f"tool output this report was built from._")
+        text = (f"{g.get('figures_matched')} of {g.get('figures_checked')} figures were found in the data this "
+                f"report was built from (whole numbers up to 10 are not checked)")
+        if g.get("evidence_checked"):
+            text += (f"; {g.get('evidence_confirmed')} of {g['evidence_checked']} evidence entries were found together "
+                     f"with their sample")
+        lines.append(f"_Figure check: {text}. The check covers numbers, not the wording around them._")
     return "\n".join(lines).rstrip() + "\n"

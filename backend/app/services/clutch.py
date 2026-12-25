@@ -46,7 +46,7 @@ def find_clutches(teams: dict[str, set[str]], deaths: list[str], winner_team_id:
 
 
 def load_rounds(db: Session, scope: Scope, player_id: str | None = None) -> list[dict]:
-    """Load scoped rounds with their roster and ordered kill-feed victims."""
+    """Load scoped rounds with their roster and the ordered kill-feed victims until the round was won."""
     where, params = scope.where()
     player_filter = ""
     if player_id is not None:
@@ -60,7 +60,7 @@ def load_rounds(db: Session, scope: Scope, player_id: str | None = None) -> list
 
     result = rows(db, f"""
         WITH eligible_rounds AS (
-            SELECT r.game_id, r.round_number, r.winner_team_id
+            SELECT r.game_id, r.round_number, r.winner_team_id, r.decided_ms
             FROM round r
             JOIN game g ON g.id = r.game_id
             JOIN series s ON s.id = g.series_id
@@ -77,6 +77,7 @@ def load_rounds(db: Session, scope: Scope, player_id: str | None = None) -> list
                    array_agg(k.victim_id ORDER BY k.occurred_at, k.id) AS victim_ids
             FROM eligible_rounds er
             JOIN kill k ON k.game_id = er.game_id AND k.round_number = er.round_number
+            WHERE er.decided_ms IS NULL OR k.t_ms IS NULL OR k.t_ms <= er.decided_ms
             GROUP BY er.game_id, er.round_number
         )
         SELECT er.game_id, er.round_number, er.winner_team_id,
@@ -134,13 +135,16 @@ def league_result(db: Session, scope: Scope) -> list[dict]:
     return _league_result_cached(scope.model_dump_json(), cache.data_version(db))
 
 
-def player_result(db: Session, player_id: str, scope: Scope) -> list[dict]:
-    """Player and league win rates for each clutch situation in the scope."""
+def player_result(db: Session, player_id: str, scope: Scope, league_scope: Scope | None = None) -> list[dict]:
+    """Player and league win rates for each clutch situation in the scope.
+
+    `league_scope` narrows the reference, for example to the player's own circuit.
+    """
     player_situations = []
     for round_data in load_rounds(db, scope, player_id):
         player_situations.extend(find_clutches(round_data["teams"], round_data["deaths"], round_data["winner_team_id"]))
     player_metrics = _metrics([s for s in player_situations if s["player_id"] == player_id])
-    league_metrics = league_result(db, scope)
+    league_metrics = league_result(db, league_scope or scope)
 
     result = []
     for player_metric, league_metric in zip(player_metrics, league_metrics, strict=True):
@@ -150,7 +154,8 @@ def player_result(db: Session, player_id: str, scope: Scope) -> list[dict]:
             "opponents": player_metric["opponents"],
             "player": {**player_metric, "rate": player_rate},
             "league": {**league_metric, "rate": league_rate},
-            "verdict": compare_to_baseline(
+            # Teams win about 1 in 100 1v4s and 1 in 500 1v5s, so a single win would already look like a strength.
+            "verdict": "insufficient" if player_metric["opponents"] >= 4 else compare_to_baseline(
                 player_metric["successes"], player_metric["n"], league_rate, min_n=20,
             ),
         })

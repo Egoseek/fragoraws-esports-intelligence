@@ -1,16 +1,19 @@
 """Operator profiler.
 
-"Operator round" = the player held an Operator at the end of freezetime (inventory snapshot).
-Kills with the Operator come from kill events. Deaths in Operator rounds are an upper
-bound for Operator losses: the feed has no per-death inventory, so a player may have
-dropped or swapped the weapon before dying. See docs/METHODOLOGY.md.
+"Operator round" = the player held an Operator at the end of freezetime (inventory snapshot),
+bought that round or kept from the round before. Kills with the Operator come from kill events;
+kills per Operator round leave out kills with a rifle picked up later in the round.
+Deaths in Operator rounds are an upper bound for Operator losses: the feed has no per-death
+inventory, so a player may have dropped or swapped the weapon before dying.
+See docs/METHODOLOGY.md.
 """
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
 from app.errors import NotFound
-from app.scope import Scope
+from app.scope import Scope, peer_scope
+from app.services.common import latest_teams
 from app.sql import one, ratio, rows
 
 RP_FROM = """
@@ -22,6 +25,11 @@ RP_FROM = """
 KILL_FROM = """
     FROM kill k JOIN game g ON g.id = k.game_id JOIN series s ON s.id = g.series_id
 """
+# Adds the killer's round row, to tell kills with a carried Operator from kills with a picked-up one.
+HELD_JOIN = """
+    LEFT JOIN round_player held ON held.game_id = k.game_id AND held.round_number = k.round_number
+         AND held.player_id = k.killer_id
+"""
 
 
 def _op_block(r: dict) -> dict:
@@ -29,7 +37,7 @@ def _op_block(r: dict) -> dict:
         "rounds": r["rounds"], "op_rounds": r["op_rounds"],
         "op_round_share": ratio(r["op_rounds"], r["rounds"]),
         "op_kills": r["op_kills"], "op_first_kills": r["op_first_kills"],
-        "op_kills_per_op_round": ratio(r["op_kills"], r["op_rounds"], 3),
+        "op_kills_per_op_round": ratio(r["op_held_kills"], r["op_rounds"], 3),
         "op_round_kd": ratio(r["op_round_kills"], r["op_round_deaths"], 2),
         "op_round_win_rate": ratio(r["op_rounds_won"], r["op_rounds"]),
         "op_round_deaths": r["op_round_deaths"],
@@ -49,9 +57,20 @@ OP_AGG = """
 
 def _op_kills(db: Session, where: str, p: dict, group: str) -> dict:
     res = rows(db, f"""
-        SELECT {group} AS key, count(*) AS op_kills, sum(k.is_first_kill::int) AS op_first_kills
-        {KILL_FROM} WHERE {where} AND k.weapon = 'operator' GROUP BY {group}""", p)
+        SELECT {group} AS key, count(*) AS op_kills, sum(k.is_first_kill::int) AS op_first_kills,
+               count(*) FILTER (WHERE held.has_operator) AS op_held_kills
+        {KILL_FROM} {HELD_JOIN} WHERE {where} AND k.weapon = 'operator' GROUP BY {group}""", p)
     return {r["key"]: r for r in res}
+
+
+NO_KILLS = {"op_kills": 0, "op_first_kills": 0, "op_held_kills": 0}
+
+
+def _group(rs: list[dict], key: str) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in rs:
+        out.setdefault(r[key], []).append(r)
+    return out
 
 
 def leaderboard(db: Session, scope: Scope, team: str | None = None, min_op_rounds: int = 20) -> dict:
@@ -61,35 +80,60 @@ def leaderboard(db: Session, scope: Scope, team: str | None = None, min_op_round
         tf = " AND rp.team_id = :team"
         p["team"] = team
     base = rows(db, f"""
-        SELECT rp.player_id, pl.name, t.name AS team_name, {OP_AGG}
-        {RP_FROM} JOIN player pl ON pl.id = rp.player_id LEFT JOIN team t ON t.id = pl.latest_team_id
-        WHERE {where}{tf} GROUP BY rp.player_id, pl.name, t.name
+        SELECT rp.player_id, pl.name, {OP_AGG}
+        {RP_FROM} JOIN player pl ON pl.id = rp.player_id
+        WHERE {where}{tf} GROUP BY rp.player_id, pl.name
         HAVING sum(rp.has_operator::int) >= :min_op""", {**p, "min_op": min_op_rounds})
     kills = _op_kills(db, where + (" AND k.killer_team_id = :team" if team else ""), p, "k.killer_id")
+    player_teams = latest_teams(db, scope, team)
     players = []
     for r in base:
-        k = kills.get(r["player_id"], {})
-        players.append({"player_id": r["player_id"], "name": r["name"], "team_name": r["team_name"],
-                        **_op_block({**r, "op_kills": k.get("op_kills", 0),
-                                     "op_first_kills": k.get("op_first_kills", 0)})})
+        players.append({"player_id": r["player_id"], "name": r["name"],
+                        "team_name": player_teams.get(r["player_id"], {}).get("team_name"),
+                        **_op_block({**r, **kills.get(r["player_id"], NO_KILLS)})})
     players.sort(key=lambda x: -(x["op_rounds"] or 0))
 
-    teams = rows(db, f"""
-        SELECT rp.team_id, t.name, count(DISTINCT (rp.game_id, rp.round_number)) AS team_rounds,
-               count(DISTINCT (rp.game_id, rp.round_number)) FILTER (WHERE rp.has_operator) AS rounds_with_op
-        {RP_FROM} JOIN team t ON t.id = rp.team_id
-        WHERE {where}{tf} GROUP BY rp.team_id, t.name HAVING count(DISTINCT rp.game_id) >= 5""", p)
-    for t in teams:
-        t["op_round_share"] = ratio(t["rounds_with_op"], t["team_rounds"])
+    # One pass over team-rounds, then summed per team and per map (a game is played on one map).
+    counts = rows(db, f"""
+        SELECT x.team_id, t.name, x.map, count(DISTINCT x.game_id) AS games, count(*) AS team_rounds,
+               sum(x.op::int) AS with_op
+        FROM (SELECT rp.team_id, g.map, rp.game_id, bool_or(rp.has_operator) AS op {RP_FROM}
+              WHERE {where}{tf} GROUP BY rp.team_id, g.map, rp.game_id, rp.round_number) x
+        JOIN team t ON t.id = x.team_id GROUP BY x.team_id, t.name, x.map""", p)
+
+    def total(rs: list[dict], key: str) -> int:
+        return sum(r[key] for r in rs)
+
+    teams, maps = [], []
+    for team_id, rs in _group(counts, "team_id").items():
+        if total(rs, "games") >= 5:
+            n, op = total(rs, "team_rounds"), total(rs, "with_op")
+            teams.append({"team_id": team_id, "name": rs[0]["name"], "team_rounds": n, "rounds_with_op": op,
+                          "op_round_share": ratio(op, n)})
+    for map_name, rs in sorted(_group(counts, "map").items()):
+        n, op = total(rs, "team_rounds"), total(rs, "with_op")
+        maps.append({"map": map_name, "team_rounds": n, "with_op": op, "op_round_share": ratio(op, n)})
     teams.sort(key=lambda x: -(x["op_round_share"] or 0))
 
-    maps = rows(db, f"""
-        SELECT g.map, count(DISTINCT (rp.game_id, rp.round_number, rp.team_id)) AS team_rounds,
-               count(DISTINCT (rp.game_id, rp.round_number, rp.team_id)) FILTER (WHERE rp.has_operator) AS with_op
-        {RP_FROM} WHERE {where}{tf} GROUP BY g.map ORDER BY g.map""", p)
-    for m in maps:
-        m["op_round_share"] = ratio(m["with_op"], m["team_rounds"])
-    return {"players": players, "teams": teams, "maps": maps, "min_op_rounds": min_op_rounds}
+    # One team is compared with its own circuit, the full board with every team in scope.
+    circuit = (one(db, "SELECT circuit FROM team WHERE id = :id", {"id": team}) or {}).get("circuit") if team else None
+    peers = peer_scope(scope, circuit)
+    return {"players": players, "teams": teams, "maps": maps,
+            "league": {**presence(db, peers), "circuit": peers.circuit},
+            "total_op_kills": sum(k["op_kills"] for k in kills.values()), "min_op_rounds": min_op_rounds}
+
+
+def presence(db: Session, scope: Scope, team: str | None = None) -> dict:
+    """Team-rounds with at least one Operator, for one team or for every team in scope."""
+    where, p = scope.where()
+    if team:
+        where += " AND rp.team_id = :team"
+        p["team"] = team
+    r = one(db, f"""
+        SELECT count(*) AS team_rounds, coalesce(sum(op::int), 0) AS with_op
+        FROM (SELECT bool_or(rp.has_operator) AS op {RP_FROM} WHERE {where}
+              GROUP BY rp.game_id, rp.round_number, rp.team_id) x""", p) or {"team_rounds": 0, "with_op": 0}
+    return {**r, "op_round_share": ratio(r["with_op"], r["team_rounds"])}
 
 
 def player_operator(db: Session, player_id: str, scope: Scope) -> dict:
@@ -98,9 +142,11 @@ def player_operator(db: Session, player_id: str, scope: Scope) -> dict:
         raise NotFound("Player", player_id)
     where, p = scope.where()
     p["pid"] = player_id
-    total = one(db, f"SELECT {OP_AGG} {RP_FROM} WHERE {where} AND rp.player_id = :pid", p)
-    k = one(db, f"""SELECT count(*) AS op_kills, coalesce(sum(k.is_first_kill::int), 0) AS op_first_kills
-                    {KILL_FROM} WHERE {where} AND k.killer_id = :pid AND k.weapon = 'operator'""", p)
+    total = one(db, f"SELECT {OP_AGG} {RP_FROM} WHERE {where} AND rp.player_id = :pid", p) or {}
+    total = {key: value or 0 for key, value in total.items()}  # a sum over no rounds is NULL
+    k = one(db, f"""SELECT count(*) AS op_kills, coalesce(sum(k.is_first_kill::int), 0) AS op_first_kills,
+                           count(*) FILTER (WHERE held.has_operator) AS op_held_kills
+                    {KILL_FROM} {HELD_JOIN} WHERE {where} AND k.killer_id = :pid AND k.weapon = 'operator'""", p)
     by_map_rounds = rows(db, f"SELECT g.map AS key, {OP_AGG} {RP_FROM} WHERE {where} AND rp.player_id = :pid "
                              f"GROUP BY g.map", p)
     by_map_kills = _op_kills(db, where + " AND k.killer_id = :pid", p, "g.map")
@@ -109,14 +155,17 @@ def player_operator(db: Session, player_id: str, scope: Scope) -> dict:
     by_side_kills = _op_kills(db, where + " AND k.killer_id = :pid", p, "k.killer_side")
 
     def merge(rr, kk):
-        return [{"key": r["key"], **_op_block({**r, "op_kills": kk.get(r["key"], {}).get("op_kills", 0),
-                                                "op_first_kills": kk.get(r["key"], {}).get("op_first_kills", 0)})}
-                for r in rr if r["op_rounds"]]
+        # A map without an Operator round can still have kills with an Operator picked up during a round.
+        return [{"key": r["key"], **_op_block({**r, **kk.get(r["key"], NO_KILLS)})} for r in rr
+                if r["op_rounds"] or r["key"] in kk]
 
     timing = rows(db, f"""
         SELECT (k.t_ms / 10000) * 10 AS bucket_start_s, count(*) AS kills
         {KILL_FROM} WHERE {where} AND k.killer_id = :pid AND k.weapon = 'operator' AND k.t_ms >= 0
         GROUP BY 1 ORDER BY 1""", p)
+    if timing:  # windows without a kill belong on the time axis too
+        found = {t["bucket_start_s"]: t["kills"] for t in timing}
+        timing = [{"bucket_start_s": s, "kills": found.get(s, 0)} for s in range(min(found), max(found) + 10, 10)]
     kills = rows(db, f"""
         SELECT g.map, k.killer_x, k.killer_y, k.victim_x, k.victim_y, k.killer_side, k.is_first_kill, k.t_ms,
                k.killer_zone, k.victim_zone
@@ -144,7 +193,9 @@ def player_operator(db: Session, player_id: str, scope: Scope) -> dict:
         "kills": kills,
         "zones": zones,
         "other_snipers": other_snipers,
-        "notes": ["Operator rounds are detected from the inventory at the end of the buy phase.",
+        "notes": ["Operator rounds are detected from the inventory at the end of the buy phase, so they include "
+                  "rifles kept from the round before.",
+                  "Kills per Operator round leave out kills with an Operator picked up later in the round.",
                   "Deaths in Operator rounds are an upper bound for Operator losses (no per-death inventory).",
                   "Zones are the nearest public map callout to the shooter's position: approximate near "
                   "callout boundaries."],

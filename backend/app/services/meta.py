@@ -7,6 +7,11 @@ from app.config import get_settings
 from app.sql import one, rows
 
 TABLES = ("team", "player", "series", "game", "round", "kill", "ability_cast")
+SAMPLE_PREFIX = "sample-"  # every id written by `python -m pipeline sample` starts with this
+
+
+def holds_sample_data(db: Session) -> bool:
+    return bool(one(db, "SELECT EXISTS (SELECT 1 FROM series WHERE starts_with(id, :p)) AS v", {"p": SAMPLE_PREFIX})["v"])
 
 
 def status(db: Session) -> dict:
@@ -19,12 +24,14 @@ def status(db: Session) -> dict:
                        FROM ingest_run ORDER BY id DESC LIMIT 5""")
     coverage = rows(db, """
         SELECT s.event, s.circuit, count(DISTINCT s.id) AS series, count(g.id) AS games,
-               sum(CASE WHEN g.valid THEN 0 ELSE 1 END) AS invalid_games,
+               count(*) FILTER (WHERE NOT g.valid) AS invalid_games,
                min(s.scheduled_start) AS first, max(s.scheduled_start) AS last,
-               bool_or(s.has_supplement) AS has_supplement, bool_or(s.low_rate_positions) AS low_rate_positions
+               bool_or(s.has_supplement) AS has_supplement,
+               count(DISTINCT s.id) FILTER (WHERE s.low_rate_positions) AS low_rate_series
         FROM series s LEFT JOIN game g ON g.series_id = s.id
         GROUP BY s.event, s.circuit ORDER BY min(s.scheduled_start)""")
     return {
+        "sample_data": holds_sample_data(db),
         "counts": counts,
         "ingest_runs": runs,
         "coverage": coverage,

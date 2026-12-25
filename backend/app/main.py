@@ -23,15 +23,22 @@ def _prewarm() -> None:
     from app.db import SessionLocal
     from app.scope import Scope
     from app.services.clutch import league_result
+    from app.services.reliability import design_effects
+    from app.services.rounds import baseline_metrics
 
     db = SessionLocal()
     try:
         scope = Scope()
+        design_effects(db)
+        for circuit in ("vct", "gc"):
+            baseline_metrics(db, Scope(circuit=circuit))
+            league_result(db, Scope(circuit=circuit))
         analytics.get_overview(db=db, scope=scope)
         analytics.get_operator(db=db, scope=scope, team=None, min_op_rounds=20)
         analytics.get_utility(db=db, scope=scope, team=None, player=None, agent=None, side=None)
         analytics.get_maps(db=db, scope=scope)
-        league_result(db, scope)
+        for circuit in ("vct", "gc"):  # one click away from the start page, and slow without the cache
+            analytics.get_utility(db=db, scope=Scope(circuit=circuit), team=None, player=None, agent=None, side=None)
         log.info("response cache pre-warmed")
     except Exception as exc:  # database down or empty: the API still serves errors normally
         log.warning("cache pre-warm skipped: %s", exc)

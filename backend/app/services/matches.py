@@ -9,6 +9,14 @@ from app.services.common import callouts_for, shape_player_stats
 from app.sql import one, ratio, rows
 
 
+def counts_a_replay(a: int | None, b: int | None, valid: bool) -> bool:
+    """GRID counts a round that was replayed twice, which gives scores a match cannot have, such as 14-3."""
+    if not valid or a is None or b is None:
+        return False
+    high, low = max(a, b), min(a, b)
+    return not ((high == 13 and low <= 11) or (high > 13 and high - low == 2))
+
+
 def list_matches(db: Session, scope: Scope, team: str | None = None, opponent: str | None = None,
                  limit: int = 25, offset: int = 0) -> dict:
     where, p = scope.where()
@@ -27,7 +35,7 @@ def list_matches(db: Session, scope: Scope, team: str | None = None, opponent: s
                s.team2_id, t2.name AS team2_name, s.team2_score, s.winner_team_id
         FROM series s JOIN ({sel}) sel ON sel.id = s.id
         LEFT JOIN team t1 ON t1.id = s.team1_id LEFT JOIN team t2 ON t2.id = s.team2_id
-        ORDER BY s.scheduled_start DESC LIMIT :limit OFFSET :offset""", {**p, "limit": limit, "offset": offset})
+        ORDER BY s.scheduled_start DESC, s.id DESC LIMIT :limit OFFSET :offset""", {**p, "limit": limit, "offset": offset})
     if items:
         games = rows(db, """
             SELECT g.series_id, g.id AS game_id, g.game_number, g.session, g.map, g.valid, g.winner_team_id,
@@ -41,6 +49,7 @@ def list_matches(db: Session, scope: Scope, team: str | None = None, opponent: s
             ORDER BY g.session, g.game_number""", {"ids": [i["id"] for i in items]})
         by_series: dict[str, list] = {}
         for g in games:
+            g["replay_counted"] = counts_a_replay(g["team1_score"], g["team2_score"], g["valid"])
             by_series.setdefault(g.pop("series_id"), []).append(g)
         for i in items:
             i["maps"] = by_series.get(i["id"], [])
@@ -62,11 +71,13 @@ def series_detail(db: Session, series_id: str) -> dict:
         FROM game g JOIN series s ON s.id = g.series_id LEFT JOIN game_team gt ON gt.game_id = g.id
         WHERE g.series_id = :id
         GROUP BY g.id ORDER BY g.session, g.game_number""", {"id": series_id})
+    for m in s["maps"]:
+        m["replay_counted"] = counts_a_replay(m["team1_score"], m["team2_score"], m["valid"])
     s["head_to_head"] = rows(db, """
         SELECT id, scheduled_start, event, team1_id, team1_score, team2_id, team2_score, winner_team_id
-        FROM series WHERE id <> :id AND valid
+        FROM series WHERE (valid OR id = :id)
           AND ((team1_id = :a AND team2_id = :b) OR (team1_id = :b AND team2_id = :a))
-        ORDER BY scheduled_start DESC LIMIT 10""", {"id": series_id, "a": s["team1_id"], "b": s["team2_id"]})
+        ORDER BY scheduled_start DESC, id DESC LIMIT 10""", {"id": series_id, "a": s["team1_id"], "b": s["team2_id"]})
     return s
 
 
@@ -79,6 +90,7 @@ def game_detail(db: Session, game_id: str) -> dict:
     g["teams"] = rows(db, """
         SELECT gt.*, t.name FROM game_team gt JOIN team t ON t.id = gt.team_id
         WHERE gt.game_id = :id ORDER BY gt.won DESC""", {"id": game_id})
+    g["replay_counted"] = len(g["teams"]) == 2 and counts_a_replay(*(t["score"] for t in g["teams"]), g["valid"])
     players = rows(db, """
         SELECT gp.*, pl.name, a.name AS agent_name, a.role AS agent_role, gt.won AS maps_won_flag
         FROM game_player gp JOIN player pl ON pl.id = gp.player_id

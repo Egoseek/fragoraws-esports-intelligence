@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.assistant.report import Grounding, ScoutingReport
 
+Circuit = Literal["all", "vct", "gc"]
+
 
 class Model(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -18,6 +20,27 @@ class Metric(Model):
     rate: float | None
     successes: int
     n: int
+
+
+class RateInterval(Metric):
+    """A rate with its 90% interval (see docs/METHODOLOGY.md section 4)."""
+    low: float | None
+    high: float | None
+
+
+class RateGap(Model):
+    """First team's rate minus the second's, with a 90% interval."""
+    diff: float
+    low: float
+    high: float
+    verdict: Literal["first", "second", "inconclusive", "insufficient"]
+
+
+class OpPresence(Model):
+    """Team-rounds in which at least one player held an Operator when the buy phase ended."""
+    team_rounds: int
+    with_op: int
+    op_round_share: float | None
 
 
 class ClutchRate(Model):
@@ -90,6 +113,7 @@ class Breakdown(Model):
 
 
 class MapScore(Model):
+    replay_counted: bool  # the score includes a round that was replayed, so it is not the official one
     game_id: str
     game_number: int
     session: int
@@ -145,10 +169,11 @@ class CoverageRow(Model):
     first: datetime
     last: datetime
     has_supplement: bool | None
-    low_rate_positions: bool | None
+    low_rate_series: int = Field(description="Series whose player positions were recorded only about once per second")
 
 
 class StatusOut(Model):
+    sample_data: bool = Field(description="True when the database holds the fictional sample, not GRID data")
     counts: dict[str, int]
     ingest_runs: list[IngestRunOut]
     coverage: list[CoverageRow]
@@ -255,6 +280,7 @@ class Insight(Model):
     title: str
     detail: str
     n: int
+    unit: str
 
 
 class OverviewOut(Model):
@@ -285,6 +311,8 @@ class TeamSummary(TeamStats):
 
 class MapTeamStats(TeamStats):
     map: str
+    last_played: datetime
+    in_rotation: bool = Field(description="The team's circuit still played this map in the last 45 days of the data")
 
 
 class Composition(Model):
@@ -293,12 +321,15 @@ class Composition(Model):
     played: int
     won: int
     win_rate: float | None
+    last_played: datetime | None = None
 
 
 class RosterPlayer(PlayerStats):
     player_id: str
     name: str
-    agents: list[str] | None
+    agents: list[str] | None = Field(description="Most played first")
+    last_played: datetime = Field(description="Latest map for this team, whatever the map or event filter")
+    recent_maps: int = Field(description="Maps played among the team's latest ones (see roster_recent_maps)")
 
 
 class TeamAgent(Model):
@@ -343,8 +374,9 @@ class Sites(Model):
 class TeamProfile(Model):
     team: TeamInfo
     summary: TeamSummary
-    round_metrics: dict[str, Metric]
+    round_metrics: dict[str, RateInterval]
     baseline_metrics: dict[str, Metric]
+    baseline_circuit: Circuit = Field(description="Whose average the team is compared with: its own circuit")
     strengths_weaknesses: list[StrengthWeakness]
     maps: list[MapTeamStats]
     economy: list[Breakdown]
@@ -353,6 +385,7 @@ class TeamProfile(Model):
     compositions: list[Composition]
     agents: list[TeamAgent]
     roster: list[RosterPlayer]
+    roster_recent_maps: int = Field(description="How many of the team's latest maps `recent_maps` looks at")
     form: list[FormEntry]
     recent_matches: list[MatchItem]
 
@@ -361,7 +394,9 @@ class CompareTeam(Model):
     team_id: str
     name: str
     summary: TeamStats
-    round_metrics: dict[str, Metric]
+    round_metrics: dict[str, RateInterval]
+    baseline_metrics: dict[str, Metric]
+    baseline_circuit: Circuit
     maps: dict[str, TeamStats]
     strengths_weaknesses: list[StrengthWeakness]
 
@@ -376,7 +411,176 @@ class TeamCompareOut(Model):
     teams: list[CompareTeam]
     head_to_head: list[MatchItem]
     map_matrix: list[MapMatrixRow]
-    baseline_metrics: dict[str, Metric]
+    gaps: dict[str, RateGap]
+
+
+class RoundBehind(Model):
+    """One round in the sample of a team's round metric."""
+    game_id: str
+    series_id: str
+    round_number: int
+    scheduled_start: datetime
+    event: str
+    map: str
+    opponent_id: str | None
+    opponent_name: str | None
+    side: Literal["attacker", "defender"]
+    success: bool
+    won: bool
+    buy: str | None
+    opp_buy: str | None
+    first_kill: bool | None
+    planted: bool
+    site: str | None
+    win_type: str | None
+
+
+class SideRate(RateInterval):
+    side: Literal["attacker", "defender"]
+    league: float | None = Field(description="Average of the team's own circuit on the same side")
+    verdict: Literal["above", "below", "inconclusive", "insufficient"]
+
+
+class RoundsBehind(Model):
+    team_id: str
+    team_name: str
+    metric: str
+    label: str
+    total: Metric
+    by_side: list[SideRate] = Field(description="Attack and defense; empty for a metric that exists on one side only")
+    baseline_circuit: Circuit
+    outcome: Literal["all", "success", "failure"]
+    matching: int
+    limit: int
+    offset: int
+    items: list[RoundBehind]
+
+
+# ───────────────────────── match preparation ─────────────────────────
+class PrepPlayer(PlayerStats):
+    player_id: str
+    name: str
+    agents: list[str]
+    tags: list[Literal["opener", "first_to_die", "damage", "operator"]]
+
+
+class PrepComp(Model):
+    map: str
+    composition: list[str]
+    played: int
+    won: int
+    last_played: datetime
+
+
+class PrepOperator(Model):
+    team: OpPresence
+    league: OpPresence
+
+
+class PrepTeam(Model):
+    team_id: str
+    name: str
+    circuit: str | None
+    maps: int
+    maps_won: int
+    rounds: int
+    rounds_won: int
+    last_played: datetime | None
+    baseline_circuit: Circuit
+    operator: PrepOperator
+    lineup: list[PrepPlayer]
+    comps: list[PrepComp]
+
+
+class MatchupSide(RateInterval):
+    metric: str
+    label: str
+    league: float | None
+    verdict: Literal["above", "below", "inconclusive", "insufficient"]
+    recent: Metric
+
+
+class Matchup(Model):
+    key: str
+    title: str
+    read: str | None = Field(description="Tactical read of the lean; a hypothesis, never an observation")
+    us: MatchupSide
+    them: MatchupSide
+    lean: Literal["us", "them", "clash", "even", "unknown"]
+    signals: int = Field(description="How many of the two teams' flags support the lean (0-2)")
+    combined_gap: float | None = Field(description="(our rate - league) minus (their rate - league); for sorting only")
+
+
+class PrepMapTeam(TeamStats):
+    rounds_won: int
+    last_played: datetime
+    recent_series: int
+
+
+class PrepMap(Model):
+    map: str
+    us: PrepMapTeam | None
+    them: PrepMapTeam | None
+    gap: RateGap | None
+    edge: Literal["us", "them", "even", "unknown"]
+    in_rotation: bool
+    league_last_played: datetime | None
+
+
+class PrepSite(Model):
+    map: str
+    site: str
+    their_plants: Metric
+    our_retakes: Metric
+    our_plants: Metric
+    their_retakes: Metric
+
+
+class PrepOut(Model):
+    us: PrepTeam
+    them: PrepTeam
+    matchups: list[Matchup]
+    maps: list[PrepMap]
+    sites: list[PrepSite]
+    head_to_head: list[MatchItem]
+    recent_maps: int
+    recent_series: int
+    min_maps: int
+    rotation_days: int
+
+
+class IntervalCheck(Model):
+    """Share of random half-splits of the same maps that a rule calls different; `target` is what 90% should give."""
+    checks: int
+    target: float
+    plain: float | None = Field(description="Without the correction (teams) or the 15% rule alone (players)")
+    adjusted: float | None = Field(description="The rule the app uses")
+
+
+class FlagSummary(Model):
+    n: int
+    same_direction: int
+    rate: float | None
+    gap_before: float | None
+    gap_after: float | None
+
+
+class Backtest(Model):
+    subjects: int
+    min_maps: int
+    flagged: FlagSummary
+    not_flagged: FlagSummary
+
+
+class ReliabilityCheck(Model):
+    interval_check: IntervalCheck
+    backtest: Backtest
+
+
+class ReliabilityOut(Model):
+    design_effects: dict[str, float]
+    teams: ReliabilityCheck
+    players: ReliabilityCheck
 
 
 # ───────────────────────── players ─────────────────────────
@@ -388,6 +592,13 @@ class PlayerInfo(Model):
     latest_team_name: str | None
     first_seen: datetime | None
     last_seen: datetime | None
+
+
+class PlayerTeam(Model):
+    team_id: str
+    name: str
+    rounds: int
+    last_played: datetime
 
 
 class AgentStats(PlayerStats):
@@ -431,22 +642,29 @@ class AbilityUse(Model):
     agent_id: str | None
     slot: str | None
     casts: int
+    buy_casts: int = Field(description="Uses during the buy phase; `casts` and `per_round` include them")
     per_round: float | None
 
 
 class Tendency(Model):
+    """A player's figure on their main role, next to the average of everyone in that role."""
     metric: str
     label: str
     value: float
+    low: float | None
+    high: float | None
     peer_value: float
     peer_group: str
     relative_diff: float
-    direction: Literal["higher", "lower", "similar"]
-    n_rounds: int
+    direction: Literal["higher", "lower", "unclear", "similar"]
+    n: int
+    unit: str
+    n_rounds: int = Field(description="Rounds on the main role in scope")
 
 
 class PlayerProfile(Model):
     player: PlayerInfo
+    teams: list[PlayerTeam] = Field(description="Teams these figures were played for, latest first")
     main_role: str | None
     totals: PlayerStats
     agents: list[AgentStats]
@@ -455,6 +673,7 @@ class PlayerProfile(Model):
     trend: list[TrendPoint]
     weapons: list[WeaponKills]
     abilities: list[AbilityUse]
+    baseline_circuit: Circuit = Field(description="Whose players the tendencies and clutch rates are compared with")
     tendencies: list[Tendency]
     clutch: list[ClutchRate]
 
@@ -472,6 +691,7 @@ class H2H(Model):
 
 
 class SeriesMap(Model):
+    replay_counted: bool
     game_id: str
     game_number: int
     session: int
@@ -616,6 +836,7 @@ class GameDetail(Model):
     rounds_played: int | None
     winner_team_id: str | None
     valid: bool
+    replay_counted: bool
     map_min_x: float | None
     map_min_y: float | None
     map_max_x: float | None
@@ -709,6 +930,13 @@ class Bounds(Model):
     max_y: float | None
 
 
+class MapTotals(Model):
+    """Events with a position; the plotted points are a random sample of them."""
+    deaths: int
+    first_kills: int
+    plants: int
+
+
 class MapDetail(Model):
     map: str
     summary: MapSummary | None
@@ -717,12 +945,23 @@ class MapDetail(Model):
     agents: list[MapAgent]
     compositions: list[Composition]
     kills: list[KillPoint]
+    first_kills: list[KillPoint]
     plants: list[PlantPoint]
+    totals: MapTotals
     bounds: Bounds | None
     sites_inferred: bool = True
     site_label_source: Literal["callout", "positional"] | None = None
     zones: list[ZoneKills] = []
+    zone_min_deaths: int
     callouts: list[Callout] = []
+
+
+class MapFloor(Model):
+    """Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`."""
+    x: float
+    y: float
+    size: float
+    runs: list[tuple[int, int, int]]
 
 
 class MapGeometryOut(Model):
@@ -731,6 +970,7 @@ class MapGeometryOut(Model):
     sites: list[SiteCentroid]
     bounds: Bounds | None
     site_label_source: Literal["callout", "positional"] | None
+    floor: MapFloor | None
 
 
 # ───────────────────────── operator ─────────────────────────
@@ -768,10 +1008,16 @@ class OpMap(Model):
     op_round_share: float | None
 
 
+class OpReference(OpPresence):
+    circuit: Circuit
+
+
 class OperatorBoard(Model):
     players: list[OpPlayer]
     teams: list[OpTeam]
     maps: list[OpMap]
+    league: OpReference = Field(description="All teams in scope, or the selected team's circuit")
+    total_op_kills: int = Field(description="Operator kills by every player, listed or not")
     min_op_rounds: int
 
 
@@ -876,8 +1122,17 @@ class OpeningPattern(Model):
     median_first_kill_ms: float | None
 
 
+class Ultimates(Model):
+    """Ultimates per 100 rounds, only for agents whose ultimate GRID logs as an ability use."""
+    casts: int
+    player_rounds: int
+    per_100_rounds: float | None
+    agents_not_logged: list[str]
+
+
 class UtilitySummary(Model):
     abilities: list[AbilityStats]
+    ultimates: Ultimates
     timing: list[TimingRow]
     per_series: list[SeriesUsage]
     opening_patterns: list[OpeningPattern]

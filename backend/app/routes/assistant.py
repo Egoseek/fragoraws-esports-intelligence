@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import re
+import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Response
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app import schemas
 from app.assistant import service
@@ -37,8 +39,11 @@ def get_assistant_status():
 )
 def post_assistant_run(req: service.RunRequest):
     """Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode."""
-    return StreamingResponse(service.stream(req), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    cancel = threading.Event()
+    # The background task runs when the response ends, also when the browser closed it.
+    return StreamingResponse(service.stream(req, cancel), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+                             background=BackgroundTask(cancel.set))
 
 
 def _summary(r: Report) -> dict:

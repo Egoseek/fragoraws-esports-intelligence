@@ -81,6 +81,28 @@ def test_scope_circuits_partition_the_data(client):
         assert k_vct[key] + k_gc[key] == k_all[key], key
 
 
+def test_status_tells_sample_from_real_data(client):
+    st = get(client, "/status")
+    first = get(client, "/matches", limit=1)["items"][0]
+    assert st["sample_data"] == first["id"].startswith("sample-")
+    # Every invalid map is counted once, and only maps that exist.
+    assert sum(c["games"] for c in st["coverage"]) == st["counts"]["game"]
+    assert sum(c["series"] for c in st["coverage"]) == st["counts"]["series"]
+    assert all(0 <= c["low_rate_series"] <= c["series"] for c in st["coverage"])
+    k_valid = get(client, "/overview")["kpis"]["games"]
+    assert sum(c["invalid_games"] for c in st["coverage"]) == st["counts"]["game"] - k_valid
+
+
+def test_overview_insights_need_something_to_compare(client):
+    every_map = get(client, "/overview")["insights"]
+    assert every_map
+    name = get(client, "/maps")[0]["map"]
+    one_map = get(client, "/overview", map=name)["insights"]
+    for x in every_map + one_map:
+        assert x["n"] > 0 and x["unit"]
+    assert not [x for x in one_map if "map win rate" not in x["title"] and " map" in x["title"]], "only one map in scope"
+
+
 def test_date_scope_narrows(client):
     k_all = get(client, "/overview")["kpis"]
     k_2025 = get(client, "/overview", date_from="2025-01-01", date_to="2025-12-31")["kpis"]
@@ -106,8 +128,148 @@ def test_team_compare(client, teams):
             check_metric(m, name)
 
 
+def test_team_is_compared_with_its_own_circuit(client, teams):
+    """Under "all circuits" a team's baseline is its own circuit's average, not the mixed one."""
+    t = teams[0]
+    p = get(client, f"/teams/{t['team_id']}")
+    assert p["baseline_circuit"] == t["circuit"]
+    assert p["baseline_metrics"] == get(client, f"/teams/{t['team_id']}", circuit=t["circuit"])["baseline_metrics"]
+
+
+def test_rounds_behind_match_the_metric(client, teams):
+    """The list behind a number has exactly the rounds that the number counts."""
+    team = teams[0]["team_id"]
+    metrics = get(client, f"/teams/{team}")["round_metrics"]
+    for name, m in metrics.items():
+        path = f"/teams/{team}/rounds"
+        good = get(client, path, metric=name, outcome="success", limit=200)
+        bad = get(client, path, metric=name, outcome="failure", limit=1)
+        assert good["total"] == {k: m[k] for k in ("rate", "successes", "n")}, name
+        assert (good["matching"], good["matching"] + bad["matching"]) == (m["successes"], m["n"]), name
+        assert all(r["success"] for r in good["items"]) and not any(r["success"] for r in bad["items"]), name
+    no_plant = get(client, f"/teams/{team}/rounds", metric="plant_rate", outcome="failure", limit=5)["items"]
+    assert no_plant and all(r["site"] is None and not r["planted"] for r in no_plant)
+    assert client.get(f"{API}/teams/{team}/rounds", params={"metric": "nope"}).status_code == 422
+
+
+def test_rounds_behind_are_split_by_side(client, teams):
+    """The two sides add up to the number, and each is compared with the same side of the team's own circuit."""
+    team = teams[0]["team_id"]
+    p = get(client, f"/teams/{team}")
+    split = {name: get(client, f"/teams/{team}/rounds", metric=name, limit=1) for name in p["round_metrics"]}
+    one_sided = {name for name, d in split.items() if not d["by_side"]}
+    assert one_sided == {"atk_round_win", "def_round_win", "plant_rate", "post_plant_win", "retake_win"}
+    for name in set(split) - one_sided:
+        total, sides = split[name]["total"], split[name]["by_side"]
+        assert [s["side"] for s in sides] == ["attacker", "defender"], name
+        assert [sum(s[k] for s in sides) for k in ("successes", "n")] == [total["successes"], total["n"]], name
+        assert all((s["verdict"] == "insufficient") == (s["n"] < 20) for s in sides), name
+    # "Round win rate, attack" must read the same here and on the team profile.
+    flags = {f["metric"]: {"strength": "above", "weakness": "below"}[f["verdict"]] for f in p["strengths_weaknesses"]}
+    for s, name in zip(split["round_win"]["by_side"], ("atk_round_win", "def_round_win"), strict=True):
+        assert {k: s[k] for k in ("rate", "successes", "n", "low", "high")} == p["round_metrics"][name]
+        assert s["league"] == p["baseline_metrics"][name]["rate"]
+        assert s["verdict"] == flags.get(name, "inconclusive")
+    assert split["round_win"]["baseline_circuit"] == p["baseline_circuit"]
+
+
+# ───────────────────────── match preparation ─────────────────────────
+MIRROR = {"our_attack": "our_defense", "pistols": "pistols", "first_blood": "first_blood",
+          "after_our_first_blood": "after_their_first_blood", "after_we_plant": "after_they_plant",
+          "their_low_buys": "our_low_buys"}
+MIRROR |= {b: a for a, b in MIRROR.items()}
+SWAP = {"us": "them", "them": "us"}
+
+
+def test_prep_is_the_same_match_from_both_sides(client, teams):
+    a, b = teams[0]["team_id"], teams[1]["team_id"]
+    ours, theirs = get(client, "/prep", us=a, them=b), get(client, "/prep", us=b, them=a)
+    assert ours["us"] == theirs["them"] and ours["them"] == theirs["us"]
+    assert len(ours["matchups"]) == 10
+    other = {m["key"]: m for m in theirs["matchups"]}
+    for m in ours["matchups"]:
+        o = other[MIRROR[m["key"]]]
+        assert (m["us"], m["them"], m["signals"]) == (o["them"], o["us"], o["signals"]), m["key"]
+        assert m["lean"] == SWAP.get(o["lean"], o["lean"]), m["key"]
+        assert (m["read"] is None) == (m["lean"] in ("even", "unknown")), m["key"]
+    # The same team metrics as on the team page.
+    page = get(client, f"/teams/{a}")["round_metrics"]
+    for m in ours["matchups"]:
+        assert m["us"]["n"] == page[m["us"]["metric"]]["n"] and m["us"]["rate"] == page[m["us"]["metric"]]["rate"]
+    for x in ours["maps"]:
+        if x["edge"] in ("us", "them"):
+            assert min(x["us"]["maps"], x["them"]["maps"]) >= ours["min_maps"]
+            assert x["gap"]["low"] > 0 if x["edge"] == "us" else x["gap"]["high"] < 0
+    assert all(m["team1_id"] in (a, b) and m["team2_id"] in (a, b) for m in ours["head_to_head"])
+
+
+def _latest_maps(client, team, n):
+    """(series start, place in the series) of the team's latest maps, from the match list."""
+    items = get(client, "/matches", team=team, limit=25)["items"]
+    played = [(m["scheduled_start"], x["session"], x["game_number"], x["game_id"])
+              for m in items for x in m["maps"] if x["valid"]]
+    return [x[3] for x in sorted(played, reverse=True)[:n]]
+
+
+def test_recent_figures_use_the_latest_maps(client, teams):
+    """Maps of one series share a start time, so the order inside a series must come from the map number."""
+    for t, other in ((teams[0], teams[1]), (teams[1], teams[0])):
+        prep = get(client, "/prep", us=t["team_id"], them=other["team_id"])
+        rounds = get(client, f"/teams/{t['team_id']}/rounds", metric="atk_round_win", limit=200)
+        assert rounds["matching"] > 200 or rounds["items"]
+        latest = _latest_maps(client, t["team_id"], prep["recent_maps"])
+        in_window = [r for r in rounds["items"] if r["game_id"] in latest]
+        recent = next(m for m in prep["matchups"] if m["key"] == "our_attack")["us"]["recent"]
+        assert (recent["n"], recent["successes"]) == (len(in_window), sum(r["won"] for r in in_window))
+        order = list(dict.fromkeys(r["game_id"] for r in rounds["items"]))
+        assert order[:prep["recent_maps"]] == latest  # newest first
+
+
+def test_map_filter_does_not_move_the_latest_series(client, teams):
+    """How often a map was played lately, and whether it is in rotation, are the same with a map filter."""
+    a, b = teams[0]["team_id"], teams[1]["team_id"]
+    every = {m["map"]: m for m in get(client, "/prep", us=a, them=b)["maps"]}
+    for name in list(every)[-3:]:
+        one_map = get(client, "/prep", us=a, them=b, map=name)
+        row = next(m for m in one_map["maps"] if m["map"] == name)
+        for key in ("in_rotation", "league_last_played"):
+            assert row[key] == every[name][key], (name, key)
+        for side in ("us", "them"):
+            assert (row[side] or {}).get("recent_series") == (every[name][side] or {}).get("recent_series"), name
+
+
+def test_line_up_does_not_depend_on_the_map_filter(client, teams):
+    team = teams[0]["team_id"]
+    profile = get(client, f"/teams/{team}")
+    now = {r["player_id"]: (r["recent_maps"], r["last_played"]) for r in profile["roster"]}
+    for m in profile["maps"][:3]:
+        for r in get(client, f"/teams/{team}", map=m["map"])["roster"]:
+            assert (r["recent_maps"], r["last_played"]) == now[r["player_id"]], (m["map"], r["name"])
+    five = {p["player_id"] for p in get(client, "/prep", us=team, them=teams[1]["team_id"])["us"]["lineup"]}
+    assert five == {p["player_id"] for p in get(client, "/prep", us=team, them=teams[1]["team_id"],
+                                                map=profile["maps"][-1]["map"])["us"]["lineup"]}
+
+
+def test_prep_rejects_bad_teams(client, teams):
+    a = teams[0]["team_id"]
+    assert client.get(API + "/prep", params={"us": a, "them": a}).status_code == 422
+    assert client.get(API + "/prep", params={"us": a, "them": "no-such-team"}).status_code == 404
+
+
+def test_reliability_is_measured(client):
+    r = get(client, "/reliability")
+    assert all(1 <= v < 5 for v in r["design_effects"].values())
+    for part in (r["teams"], r["players"]):
+        check, back = part["interval_check"], part["backtest"]
+        assert check["target"] == 0.1
+        if check["checks"]:
+            assert 0 <= check["adjusted"] <= check["plain"] <= 1
+        for x in (back["flagged"], back["not_flagged"]):
+            assert 0 <= x["same_direction"] <= x["n"]
+
+
 def test_unknown_ids_return_404(client):
-    for path in ("/teams/no-such-team", "/players/no-such-player", "/games/no-such-game",
+    for path in ("/teams/no-such-team", "/teams/no-such-team/rounds?metric=round_win", "/players/no-such-player", "/games/no-such-game",
                  "/matches/no-such-series", "/operator/players/no-such-player", "/reports/999999999"):
         r = client.get(API + path)
         assert r.status_code == 404, path
@@ -132,11 +294,29 @@ def test_player_leaderboard_and_profile(client):
     t = prof["totals"]
     assert t["kills"] == sum(a["kills"] for a in prof["agents"])
     assert 0 <= t["kast"] <= 1 and 0 <= t["hs_kill_pct"] <= 1
-    # Tendencies require at least 100 rounds and use a ±15% band.
+    # Tendencies need 100 rounds, a gap of 15% and an interval that excludes the role average.
     for td in prof["tendencies"]:
         assert td["n_rounds"] >= 100
-        if td["direction"] == "similar":
-            assert abs(td["relative_diff"]) < 0.15 + 1e-3
+        assert (td["direction"] == "similar") == (abs(td["relative_diff"]) < 0.15) or abs(abs(td["relative_diff"]) - 0.15) < 1e-3
+        if td["direction"] == "higher":
+            assert td["low"] >= td["peer_value"] - 1e-2
+        if td["direction"] == "lower":
+            assert td["high"] <= td["peer_value"] + 1e-2
+
+
+def test_player_teams_cover_all_rounds(client):
+    """The page and the report name the teams that the figures were played for."""
+    for p in get(client, "/players", sort="rounds", limit=5):
+        prof = get(client, f"/players/{p['player_id']}")
+        assert sum(t["rounds"] for t in prof["teams"]) == prof["totals"]["rounds"]
+        days = [t["last_played"] for t in prof["teams"]]
+        assert days == sorted(days, reverse=True)
+
+
+def test_every_player_can_be_listed(client):
+    """The table asks for all players at once, so a short list never hides part of a ranking."""
+    board = get(client, "/players", min_rounds=0, limit=2000)
+    assert len(board) == get(client, "/overview")["kpis"]["players"]
 
 
 def test_player_clutch_metrics_and_scope_partition(client):
@@ -160,12 +340,18 @@ def test_player_clutch_metrics_and_scope_partition(client):
             if row["player"]["n"] < 20:
                 assert row["verdict"] == "insufficient"
 
-    for all_row, vct_row, gc_row in zip(
-        profiles["all"]["clutch"], profiles["vct"]["clutch"], profiles["gc"]["clutch"], strict=True,
+        # One lucky win in a 1v4 or 1v5 must never look like a strength.
+        assert all(row["verdict"] == "insufficient" for row in clutch if row["opponents"] >= 4)
+
+    everything = profiles["all"]
+    own = profiles[everything["baseline_circuit"]]
+    for all_row, own_row, vct_row, gc_row in zip(
+        everything["clutch"], own["clutch"], profiles["vct"]["clutch"], profiles["gc"]["clutch"], strict=True,
     ):
-        for metric in ("player", "league"):
-            assert vct_row[metric]["n"] + gc_row[metric]["n"] == all_row[metric]["n"]
-            assert vct_row[metric]["successes"] + gc_row[metric]["successes"] == all_row[metric]["successes"]
+        assert vct_row["player"]["n"] + gc_row["player"]["n"] == all_row["player"]["n"]
+        assert vct_row["player"]["successes"] + gc_row["player"]["successes"] == all_row["player"]["successes"]
+        # The comparison is always with the player's own circuit.
+        assert all_row["league"] == own_row["league"]
 
 
 def test_player_clutch_empty_scope(client):
@@ -191,6 +377,18 @@ def test_series_and_game_detail_agree(client, series):
     # At most one first kill per round.
     firsts = [k["round_number"] for k in g["kills"] if k["is_first_kill"]]
     assert len(firsts) == len(set(firsts))
+    # The open series is part of its own head-to-head list.
+    assert series["id"] in [h["id"] for h in s["head_to_head"]]
+
+
+def test_no_series_is_missing_from_the_pages(client):
+    total, seen = None, []
+    while total is None or len(seen) < total:
+        page = get(client, "/matches", limit=100, offset=len(seen))
+        total = page["total"]
+        assert page["items"], "a page ran out before the total"
+        seen += [m["id"] for m in page["items"]]
+    assert len(seen) == len(set(seen)) == total
 
 
 def test_match_paging(client, teams):
@@ -216,6 +414,11 @@ def test_utility(client, teams):
     assert u["abilities"]
     for a in u["abilities"]:
         assert a["buy"] + a["live"] + a["post_plant"] + a["between"] == a["casts"]
+        # Uses after the round was decided are left out of the rates.
+        assert a["per_round"] == pytest.approx((a["casts"] - a["between"]) / a["agent_rounds"], abs=1e-3)
+    ult = u["ultimates"]
+    assert not {a["agent_id"] for a in u["abilities"]} & set(ult["agents_not_logged"]) or ult["player_rounds"] > 0
+    assert ult["casts"] <= sum(a["casts"] for a in u["abilities"] if a["slot"] == "ULTIMATE")
     name = get(client, "/maps")[0]["map"]
     pos = get(client, "/utility/positions", map_name=name, team=teams[0]["team_id"])
     assert pos["count"] <= pos["total"]
@@ -224,10 +427,19 @@ def test_utility(client, teams):
 def test_operator(client):
     board = get(client, "/operator")
     assert all(p["op_rounds"] >= board["min_op_rounds"] for p in board["players"])
+    # The total covers every player, listed or not, and does not move with the minimum.
+    assert board["total_op_kills"] >= sum(p["op_kills"] for p in board["players"])
+    assert board["total_op_kills"] == get(client, "/operator", min_op_rounds=100)["total_op_kills"]
     if board["players"]:
         prof = get(client, f"/operator/players/{board['players'][0]['player_id']}")
         s = prof["summary"]
         assert s["op_rounds"] <= s["rounds"]
+        for part in ("maps", "sides"):
+            assert sum(x["op_kills"] for x in prof[part]) == s["op_kills"], part
+        # A player without rounds in the filters gets an empty profile, not an error.
+        nothing = get(client, f"/operator/players/{board['players'][0]['player_id']}", date_from="2031-01-01")
+        assert nothing["summary"]["rounds"] == nothing["summary"]["op_kills"] == 0
+        assert nothing["summary"]["op_round_share"] is None
     name = get(client, "/maps")[0]["map"]
     assert isinstance(get(client, "/operator/kills", map_name=name), list)
 
@@ -268,7 +480,7 @@ def test_assistant_template_report_round_trip(client, teams):
         assert any(x["id"] == rid for x in get(client, "/reports"))
         md = client.get(f"{API}/reports/{rid}/markdown")
         assert md.status_code == 200 and "attachment" in md.headers["content-disposition"]
-        assert "_Grounding check:" in md.text
+        assert "_Figure check:" in md.text
     finally:
         assert client.delete(f"{API}/reports/{rid}").status_code == 204
     assert client.get(f"{API}/reports/{rid}").status_code == 404

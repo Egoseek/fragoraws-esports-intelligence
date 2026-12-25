@@ -1,6 +1,8 @@
 """Reusable SQL fragments and stat shaping shared by several services."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy.orm import Session
 
 from app.scope import Scope
@@ -85,6 +87,8 @@ TEAM_AGG = """
     sum(gt.pistols_won)                      AS pistols_won,
     sum(gt.pistols_played)                   AS pistols_played,
     sum(gt.first_kills)                      AS first_kills,
+    sum((SELECT count(*) FROM round fr WHERE fr.game_id = gt.game_id
+         AND fr.first_kill_team_id IS NOT NULL)) AS first_kill_rounds,
     sum(gt.plants)                           AS plants,
     sum(gt.kills)                            AS kills,
     sum(gt.deaths)                           AS deaths
@@ -104,10 +108,40 @@ def shape_team_stats(r: dict) -> dict:
         "def_rounds": r.get("def_played") or 0,
         "pistol_win_rate": ratio(r.get("pistols_won"), r.get("pistols_played")),
         "pistols_played": r.get("pistols_played") or 0,
-        "first_kill_rate": ratio(r.get("first_kills"), r.get("rounds_played")),
+        "first_kill_rate": ratio(r.get("first_kills"), r.get("first_kill_rounds")),
         "plant_rate": ratio(r.get("plants"), r.get("atk_played")),
         "kd": ratio(r.get("kills"), r.get("deaths"), 2),
     }
+
+
+ROTATION_DAYS = 45
+
+
+def map_rotation(db: Session, scope: Scope) -> dict[str, dict]:
+    """map -> when the league last played it, and whether that was in the last 45 days of the data.
+
+    A map filter does not change which maps are in rotation, so it is ignored here.
+    """
+    where, p = scope.model_copy(update={"map": None}).where()
+    last = {r["map"]: r["last"] for r in rows(db, f"""
+        SELECT g.map, max(s.scheduled_start) AS last FROM game g JOIN series s ON s.id = g.series_id
+        WHERE {where} GROUP BY g.map""", p)}
+    newest = max(last.values(), default=None)
+    return {m: {"last_played": day, "in_rotation": newest - day <= timedelta(days=ROTATION_DAYS)}
+            for m, day in last.items()}
+
+
+def latest_teams(db: Session, scope: Scope, team: str | None = None) -> dict[str, dict]:
+    """player id -> {team_id, team_name} of their latest map in scope: players change teams between seasons."""
+    where, p = scope.where()
+    if team:
+        where += " AND gp.team_id = :team"
+        p["team"] = team
+    return {r["player_id"]: r for r in rows(db, f"""
+        SELECT DISTINCT ON (gp.player_id) gp.player_id, gp.team_id, t.name AS team_name
+        FROM game_player gp JOIN game g ON g.id = gp.game_id JOIN series s ON s.id = g.series_id
+        JOIN team t ON t.id = gp.team_id
+        WHERE {where} ORDER BY gp.player_id, s.scheduled_start DESC, g.id DESC""", p)}
 
 
 def team_names(db: Session, ids: list[str]) -> dict[str, str]:

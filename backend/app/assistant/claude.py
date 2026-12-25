@@ -2,7 +2,7 @@
 
 The loop is written by hand (not the SDK tool runner) because every tool call is streamed
 to the browser as a progress event, tool output is recorded for the grounding check, and
-the run stops between turns when the browser disconnects.
+the run stops, also in the middle of a turn, when the browser disconnects.
 
 Data handling: only the compact aggregates returned by app.assistant.tools are sent, and
 only when the user starts a run. No files, message threads or hosted agents are used.
@@ -35,8 +35,13 @@ How to work:
 - Resolve names with find_teams / find_players unless the request already gives ids, then fetch what the question needs. Two to five tool calls are usually enough.
 - Every number you write must come from a tool result in this conversation; rounding is fine. Do not compute new statistics, extrapolate, or use figures from memory or general VALORANT knowledge. If a figure you want is not available, list it under data_gaps instead.
 - Mark each finding. "observation": something the data shows directly, stated with its sample size. "hypothesis": an interpretation, a likely cause or a tactical read the data suggests but does not prove; phrase it as something to confirm in VOD review.
-- Respect sample sizes: call rates on fewer than about 30 rounds or 3 maps weak evidence. Call a team rate a strength or weakness only when the tool's flag says so; otherwise say the gap is not significant.
-- Evidence entries: label = the statistic, value = the figure as the tool gave it (with % or units), sample = what it was computed on (e.g. "412 rounds", "9 maps").
+- Respect sample sizes: call rates on fewer than about 30 rounds or 3 maps weak evidence. Call a team rate a strength or weakness only when the tool's flag says so, and say that one team is better than the other on a metric only when clear_edge names it; otherwise say the gap is not clear. A player's tendency counts only when its direction is higher or lower.
+- Say whose average you compare with (the tool gives it, for example the VCT average).
+- Map and league figures differ between circuits: pass the circuit of the team you write about to get_map_overview and get_league_overview.
+- Plan around current players: a roster entry with recent_maps 0 may have left the line-up. Prefer maps in the current rotation and compositions marked recent.
+- The feed has no map picks or bans. Describe map records; never state what a team will pick or ban.
+- Copy percentages with the decimal the tool gives. Evidence entries: one figure per entry; label = the statistic, value = the figure (with % or units), sample = what it was computed on, taken from the same tool row (e.g. "412 rounds", "9 maps", "428 opening duels"). Write a record as "6 of 13"; give a gap between two teams as two entries, one per team.
+- The data does not say which pronouns a player uses: write the player's name or "they", never "he" or "she".
 - Write for a coach preparing a match: specific, compact, no hype. 3 to 6 sections, 2 to 5 findings each, 3 to 6 review areas.
 
 Limits of this data, worth stating when relevant:
@@ -56,17 +61,26 @@ def make_client(api_key: str | None) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key, max_retries=2) if api_key else anthropic.Anthropic(max_retries=2)
 
 
-def _api_error(e: anthropic.APIError) -> AssistantError:
+def _api_error(e: anthropic.AnthropicError) -> AssistantError:
+    if not isinstance(e, anthropic.APIError):  # credentials could not be loaded or refreshed
+        return AssistantError("Your Anthropic sign-in has expired or cannot be read. Run `ant auth login` again.")
     if isinstance(e, anthropic.AuthenticationError):
         return AssistantError("Anthropic rejected the credentials. Run `ant auth login` or check ANTHROPIC_API_KEY.")
+    if isinstance(e, anthropic.PaymentRequiredError):
+        return AssistantError("The Anthropic account has no credit left. Add credit, or choose 'Offline rules (no AI)'.")
     if isinstance(e, anthropic.PermissionDeniedError):
         return AssistantError("These Anthropic credentials are not allowed to use the configured model.")
     if isinstance(e, anthropic.NotFoundError):
         return AssistantError("The configured assistant model was not found. Check ASSISTANT_MODEL.")
+    if isinstance(e, (anthropic.EnforcedSpendLimitReachedError, anthropic.ContractSpendLimitReachedError)):
+        return AssistantError("The spend limit of the Anthropic account is reached. Raise it, or choose 'Offline rules (no AI)'.")
     if isinstance(e, anthropic.RateLimitError):
         return AssistantError("Rate limited by the Anthropic API. Try again in a minute.", retryable=True)
     if isinstance(e, anthropic.BadRequestError):
         return AssistantError(f"The Anthropic API rejected the request: {e.message}")
+    # An error in the middle of a stream arrives with status 200, so the type is checked before the status.
+    if getattr(e, "type", None) in ("overloaded_error", "api_error"):
+        return AssistantError("Anthropic is overloaded right now. Try again in a minute.", retryable=True)
     if isinstance(e, anthropic.APIStatusError):
         return AssistantError(f"Anthropic API error ({e.status_code}). Try again shortly.", retryable=e.status_code >= 500)
     if isinstance(e, anthropic.APIConnectionError):
@@ -90,6 +104,16 @@ def run_tool(ctx: ToolContext, name: str, raw_input: Any) -> tuple[dict | None, 
     except Exception as e:  # NotFound and friends become an error result Claude can react to
         detail = getattr(e, "detail", None) or str(e) or type(e).__name__
         return None, f"Tool failed: {detail}", args
+
+
+def _content_to_return(blocks: list[Any]) -> list[Any]:
+    """An assistant turn as the API wants it back.
+
+    When another model took over in the middle of a turn, the first model's thinking and tool calls before
+    the `fallback` block must be left out, and those tool calls must not be answered.
+    """
+    cut = max((i for i, b in enumerate(blocks) if b.type == "fallback"), default=-1)
+    return [b for i, b in enumerate(blocks) if i > cut or b.type not in ("thinking", "redacted_thinking", "tool_use")]
 
 
 def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_key: str | None,
@@ -119,8 +143,11 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
             ) as stream:
+                for _ in stream:
+                    if cancel.is_set():  # leaving the block closes the connection, so the turn ends here
+                        raise AssistantError("Run cancelled.")
                 msg = stream.get_final_message()
-        except anthropic.APIError as e:
+        except anthropic.AnthropicError as e:
             raise _api_error(e) from e
         except ValueError as e:
             # The SDK could not parse an eagerly streamed tool input; there is no block to answer, so re-issue.
@@ -140,11 +167,12 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
         if msg.stop_reason == "max_tokens":
             raise AssistantError("The response ran past the output limit. Try a narrower question.", retryable=True)
 
-        messages.append({"role": "assistant", "content": msg.content})
+        content = _content_to_return(msg.content)
+        messages.append({"role": "assistant", "content": content})
         if msg.stop_reason == "pause_turn":
             continue
 
-        tool_uses = [b for b in msg.content if b.type == "tool_use"]
+        tool_uses = [b for b in content if b.type == "tool_use"]
         if tool_uses:
             results = []
             for tu in tool_uses:

@@ -8,16 +8,23 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class Scope(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelled filter should fail, not widen the scope
+
     circuit: Literal["all", "vct", "gc"] = "all"
     date_from: date | None = None
     date_to: date | None = None
     event: str | None = None
     map: str | None = None
     include_invalid: bool = False
+
+    @field_validator("map")
+    @classmethod
+    def _lower(cls, v: str | None) -> str | None:
+        return v.lower() if v else None
 
     def where(self, g: str = "g", s: str = "s") -> tuple[str, dict]:
         """SQL predicate (without leading AND) + bind params."""
@@ -41,6 +48,22 @@ class Scope(BaseModel):
             clauses.append(f"{g}.map = :map")
             params["map"] = self.map
         return " AND ".join(clauses), params
+
+
+def peer_scope(scope: Scope, circuit: str | None) -> Scope:
+    """The scope whose average a team or player is judged against: its own circuit.
+
+    No team plays in both circuits and most rounds are Game Changers rounds, so under "all circuits"
+    one mixed average would compare a VCT team mainly with Game Changers teams.
+    """
+    if scope.circuit == "all" and circuit in ("vct", "gc"):
+        return scope.model_copy(update={"circuit": circuit})
+    return scope
+
+
+def lineup_scope(scope: Scope) -> Scope:
+    """Who plays for a team now depends on the period, not on the map or event that is looked at."""
+    return scope.model_copy(update={"map": None, "event": None})
 
 
 def scope_params(
