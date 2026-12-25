@@ -136,11 +136,19 @@ def derive_sites(conn: psycopg.Connection, label_fn: LabelFn | None = None) -> d
     return summary
 
 
-def _nearest(points: np.ndarray, anchors: np.ndarray, chunk: int = 200_000) -> np.ndarray:
-    out = np.empty(len(points), dtype=np.int64)
+# The feed logs a few positions tens of thousands of units outside the map; they belong to no zone.
+MAX_ZONE_DISTANCE = 5_000.0
+
+
+def nearest_names(points: np.ndarray, anchors: np.ndarray, names: list[str], chunk: int = 200_000) -> list[str | None]:
+    """Name of the closest anchor for each point; None for missing or far-away points."""
+    out: list[str | None] = []
     for i in range(0, len(points), chunk):
         p = points[i:i + chunk]
-        out[i:i + chunk] = np.argmin(((p[:, None, :] - anchors[None]) ** 2).sum(-1), axis=1)
+        d = ((p[:, None, :] - anchors[None]) ** 2).sum(-1)
+        best = np.argmin(np.nan_to_num(d, nan=np.inf), axis=1)
+        near = d[np.arange(len(p)), best] <= MAX_ZONE_DISTANCE ** 2
+        out.extend(names[b] if ok else None for b, ok in zip(best, near, strict=True))
     return out
 
 
@@ -168,10 +176,8 @@ def derive_zones(conn: psycopg.Connection) -> dict[str, int]:
             if kills:
                 kp = np.array([(r[1] if r[1] is not None else np.nan, r[2] if r[2] is not None else np.nan) for r in kills])
                 vp = np.array([(r[3] if r[3] is not None else np.nan, r[4] if r[4] is not None else np.nan) for r in kills])
-                kz = _nearest(np.nan_to_num(kp), pts)
-                vz = _nearest(np.nan_to_num(vp), pts)
-                for i, r in enumerate(kills):
-                    kz_rows.append((r[0], names[kz[i]] if r[1] is not None else None, names[vz[i]] if r[3] is not None else None))
+                kz, vz = nearest_names(kp, pts, names), nearest_names(vp, pts, names)
+                kz_rows = [(r[0], kz[i], vz[i]) for i, r in enumerate(kills)]
             cur.execute(
                 """SELECT c.id, c.x, c.y FROM ability_cast c JOIN game g ON g.id = c.game_id
                    WHERE g.map = %s AND c.x IS NOT NULL""",
@@ -180,8 +186,8 @@ def derive_zones(conn: psycopg.Connection) -> dict[str, int]:
             casts = cur.fetchall()
             cz_rows = []
             if casts:
-                cz = _nearest(np.array([(r[1], r[2]) for r in casts], dtype=float), pts)
-                cz_rows = [(r[0], names[cz[i]]) for i, r in enumerate(casts)]
+                cz = nearest_names(np.array([(r[1], r[2]) for r in casts], dtype=float), pts, names)
+                cz_rows = [(r[0], cz[i]) for i, r in enumerate(casts)]
             with cur.copy("COPY tmp_kz (id, kz, vz) FROM STDIN") as cp:
                 for row in kz_rows:
                     cp.write_row(row)

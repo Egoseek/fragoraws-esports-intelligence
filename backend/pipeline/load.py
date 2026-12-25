@@ -16,7 +16,7 @@ FACT_COLUMNS: dict[str, tuple[str, ...]] = {
                     "multikills_4", "multikills_5", "operator_kills", "operator_rounds", "plants", "defuses",
                     "casts", "weapon_kills"),
     "round": ("game_id", "round_number", "winner_team_id", "win_type", "attacker_team_id", "defender_team_id",
-              "started_at", "live_at", "duration_ms", "atk_loadout", "def_loadout", "atk_buy", "def_buy",
+              "started_at", "live_at", "decided_ms", "duration_ms", "atk_loadout", "def_loadout", "atk_buy", "def_buy",
               "first_kill_player_id", "first_death_player_id", "first_kill_team_id", "first_kill_ms", "planted",
               "plant_ms", "plant_x", "plant_y", "planter_id", "site"),
     "round_player": ("game_id", "round_number", "player_id", "team_id", "side", "agent_id", "loadout", "money",

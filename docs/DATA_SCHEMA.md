@@ -1,6 +1,6 @@
 # GRID Data Schema: what the hackathon dataset actually contains
 
-Phase 1 output. Everything below was verified by streaming real files from the
+Everything below was verified by streaming real files from the
 [official starter repository](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter),
 not assumed. The data itself is licensed for the hackathon only and is **never** stored
 in this repository (see [Data handling rules](#data-handling-rules)).
@@ -64,8 +64,9 @@ reverses an earlier event.
 | `player-killed-player` | 270–350 | | kills, first bloods, trades, positions, weapon |
 | `game-started-round` / `game-ended-round` | per round | ✔ | round boundaries |
 | `round-started-freezetime` / `round-ended-freezetime` | per round | ✔ | **economy + inventory snapshot** |
-| `team-won-round` | per round | | winner + `winType` |
+| `team-won-round` | per round | | winner + `winType`; comes about 7 s before `game-ended-round` |
 | `player-completed-plantBomb` | per plant | ✔ | plant position, planter |
+| `team-completed-plantBomb` | rare | | a plant whose player GRID does not know (507 plants in 96 games): no planter, no position |
 | `player-completed-defuseBomb` / `explodeBomb` | | | round outcome detail |
 | `player-completed-begin/stopDefuseBomb`, `reachDefuseBombCheckpoint` | | | defuse attempts |
 | `player-pickedUp-item` / `player-dropped-item` | | | weapon movement (not used in MVP) |
@@ -110,28 +111,38 @@ series: id, format ("best-of-3"), started, finished, valid, startedAt, duration
   2D `game.position`, remaining `charges`.
 - **`team-won-round`**: `actor.state.round.winType` ∈ `opponentEliminated | bombExploded | bombDefused | timeExpired`.
 - **`player-completed-plantBomb`**: planter id and 2D position. **No site label** is provided.
+- **Events continue after `team-won-round`**: players still plant, shoot and cast until the round is
+  over. The pipeline stores the moment the round was decided (`round.decided_ms`). Plants, first kills,
+  ability uses and clutch starts after it are not counted. Kills, deaths and damage are, as in GRID's box
+  score.
+- **Finishing a downed KAY/O** adds 850 damage, sometimes shared by several players. The pipeline takes
+  it out again.
 - **`player-damaged-player`**: deltas of `damageDealtSources` (weapon or ability) and
   `damageDealtTargets` (`head|body|leg|general`). Events are **coarse**: they do not map 1:1 to
   bullets. GRID's `headshots` counter equals the number of head-region damage events, not headshot kills.
 
 ### 3.4 Coordinates
 
-2D `{x, y}` in centimetres of world space; each game has `map.bounds`. The supplement adds `z`.
+2D `{x, y}` in centimeters of world space; each game has `map.bounds`. The supplement adds `z`.
 No minimap images or callouts are included in the dataset.
 
 ## 4. Ability supplement (`val-ability-supplements/{seriesId}.jsonl.zst`)
 
 One line per cast: `series_id, game_id, grid_event_id, in_grid, occurred_at, player_id, ability,
-slot (ABILITY_1|ABILITY_2|GRENADE|ULTIMATE), charges_consumed, frame_before, frame_after,
+slot (ABILITY_1|ABILITY_2|GRENADE|ULTIMATE|PASSIVE, the last one only for Astra's stars), charges_consumed, frame_before, frame_after,
 interpolated{position{x,y,z}, view{x,y,z}, velocity, weight}, quality`.
 
-- Join: `grid_event_id == events[].id` of `player-used-ability`. ~9% of casts are `in_grid: false`
-  (mostly buy-phase / between-round casts).
+- Join: `grid_event_id == events[].id` of `player-used-ability`. About 7.5% of the rows are
+  `in_grid: false`. Nearly all of them sit at the spawns in the last half second before the next round
+  starts, when the game resets abilities. They are stored, but not counted as casts.
 - `quality` ∈ `ok | gap_exceeded | missing_after | missing_before | missing_both`. Use `interpolated`
   only for `ok`.
-- **VCT Americas 2025 is 1 Hz** (frame gap ≈ 1000 ms); all other series are 5 Hz. Position
-  precision for VCT Americas casts is several metres; the UI flags this.
-- **Ultimates are only distinguishable via the supplement `slot`.** The GRID feed has the ability id only.
+- **VCT Americas was recorded at 1 Hz until 18 August 2025** (frame gap ≈ 1000 ms, 94 of its 106
+  series). Its last 12 series (21 to 31 August) and all other events are 5 Hz. Position precision for
+  casts at 1 Hz is several meters; the UI flags this.
+- **Ultimates are only distinguishable via the supplement `slot`.** The GRID feed has the ability id only,
+  and it logs no use at all, or almost none, for the ultimates of Astra, Chamber, Jett, Neon, Phoenix,
+  Reyna and Veto.
 
 ## 5. Data caveats handled by the pipeline
 
@@ -141,9 +152,12 @@ interpolated{position{x,y,z}, view{x,y,z}, velocity, weight}, quality`.
 | Two feed sessions in one file (2855006, 2890336) | Sessions split at `grid-started-feed`; games keyed by game id |
 | Restarted / abandoned maps (`series-!started-game`) | Events of rolled-back game ids are discarded |
 | Missing `team-won-series` / missing games | Results derived from per-game state, not the series event |
-| Team renames / duplicate names | Teams keyed by id; `other_names` kept |
+| Team renames / duplicate names | Teams keyed by id; `other_names` kept; GRID's number suffix ("(1)") removed from names |
+| Plants after a round is decided (1,602 events in valid games) | Not counted; checked by `pipeline.validate` |
+| Rounds that were played again but still counted (14 valid games, scores such as 14-3) | Kept as GRID has them, with a note on the match pages |
+| Positions far outside the map, for example inside Iso's ultimate | Stored, but get no zone |
 | Invalidated series 2855902 | No games; skipped |
-| Low-rate positions (VCT Americas 2025) | `low_rate_positions` flag on series |
+| Low-rate positions (most VCT Americas 2025 series) | `low_rate_positions` flag on series |
 
 ## 6. Feature support matrix
 
@@ -158,11 +172,12 @@ interpolated{position{x,y,z}, view{x,y,z}, velocity, weight}, quality`.
 | Historical trends | ✅ | per-series aggregation over dates |
 | Utility usage counts, timing, by side/map/round outcome | ✅ | `player-used-ability` |
 | Utility positions on map | ✅ cast position + aim | supplement (landing spot **not** available) |
-| Operator profile: buy rate, kills, opening picks, positions, map split | ✅ | inventory + kills |
+| Operator profile: rounds with an Operator, kills, opening picks, positions, map split | ✅ | inventory + kills |
+| Who bought the Operator, and who kept it from the round before | ⚠️ inferred | inventory in two rounds in a row; there are no purchase events |
 | Operator "deaths while holding" | ⚠️ approximate | inventory at round start, no per-death inventory |
 | Bomb site labels (A/B/C) | ⚠️ inferred | k-means on plant positions, named by the nearest public "Site" callout (valorant-api.com; one-to-one on all 13 maps) |
 | Callout zones for kills, casts and Operator angles | ⚠️ approximate | nearest public callout to the position (Voronoi-like) |
-| Map veto / picks & bans | ❌ not in data | marked unavailable; the assistant may only *hypothesise* about vetoes from map records |
+| Map veto / picks & bans | ❌ not in data | marked unavailable; Match Prep compares map records and predicts no veto |
 | ACS (official combat score) | ❌ not in data | ADR/KAST used instead |
 | Ability landing locations | ❌ not in data | only cast origin + aim direction |
 | Voice comms, crosshair placement, economy calls | ❌ not in data | listed under "data gaps" in every assistant report |

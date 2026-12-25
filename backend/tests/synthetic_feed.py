@@ -35,9 +35,9 @@ def game_snapshot(round_segments: list[dict], items: dict[str, list[str]], loado
         return {"id": tid, "name": tid, "side": side, "won": won, "score": score, "kills": kills, "deaths": 0,
                 "players": [
                     {**player_state(p, items, loadout),
-                     "kills": 1 if p in ("a1", "b2") else 0, "deaths": 1 if p in ("b1", "a1") else 0,
-                     "killAssistsGiven": 0, "damageDealt": 150 if p in ("a1", "b2") else 0, "damageTaken": 0,
-                     "weaponKills": {"vandal": 1} if p in ("a1", "b2") else {}}
+                     "kills": 1 if p in ("a1", "b1", "b2") else 0, "deaths": 1 if p in ("b1", "a1", "a5") else 0,
+                     "killAssistsGiven": 0, "damageDealt": {"a1": 150, "b1": 1000, "b2": 150}.get(p, 0), "damageTaken": 0,
+                     "weaponKills": {"vandal": 1} if p in ("a1", "b1", "b2") else {}}
                     for p in pids
                 ] + ([{"id": "b6", "name": "SUB", "participationStatus": "inactive", "character": {"id": ""}}]
                      if tid == TEAM_B else [])}
@@ -47,6 +47,17 @@ def game_snapshot(round_segments: list[dict], items: dict[str, list[str]], loado
             "teams": [team(TEAM_A, "attacker", A, final, 2 if final else 0, 1),
                       team(TEAM_B, "defender", B, False, 0, 1)],
             "segments": round_segments}
+
+
+def second_half_segment() -> dict:
+    """Round 4: the teams have changed sides, B plants, A defuses, and b1 finishes the downed KAY/O (a5)."""
+    def seg_players(pids):
+        return [{"id": p, "participationStatus": "active", "kills": int(p == "b1"), "deaths": int(p == "a5"),
+                 "killAssistsGiven": 0, "damageDealt": 1000 if p == "b1" else 0, "alive": p != "a5"} for p in pids]
+
+    return {"id": "round-4", "type": "round", "sequenceNumber": 4, "startedAt": ts(400), "duration": "PT1M30S",
+            "teams": [{"id": TEAM_A, "side": "defender", "won": True, "winType": "bombDefused", "players": seg_players(A)},
+                      {"id": TEAM_B, "side": "attacker", "won": False, "winType": "", "players": seg_players(B)}]}
 
 
 def round_segment(n: int) -> dict:
@@ -79,7 +90,7 @@ def pstate(pid: str, team: str, side: str, x: float, y: float) -> dict:
     return {"id": pid, "state": {"id": pid, "teamId": team, "side": side, "game": {"position": {"x": x, "y": y}}}}
 
 
-def build(path: Path) -> Path:
+def build(path: Path, with_void_round: bool = True) -> Path:
     op_items = {"a4": ["classic", "operator"], "a1": ["classic", "vandal"]}
     events: list[tuple[float, dict]] = []
     events.append((0, ev("grid-started-feed", {"id": "GRID"}, {"id": "feed1"}, full=True, game_in_delta=False)))
@@ -132,23 +143,50 @@ def build(path: Path) -> Path:
             events.append((base + 50, ev("round-ended-freezetime", {"id": f"round-{n}"}, {"id": f"freezetime-{n}"},
                                          sstate={"games": [game_snapshot([], op_items, 4000)]},
                                          full=True, eid="freeze-2-replay")))
+        events.append((base + 83, ev("team-won-round", {"id": TEAM_A}, {"id": f"round-{n}"}, eid=f"won-{n}")))
+        if n == 2:  # the round is already won: neither counts
+            events.append((base + 87, ev("player-completed-plantBomb", pstate("a5", TEAM_A, "attacker", 70, 80),
+                                         {"id": "plantBomb"}, eid="plant-late")))
+            events.append((base + 88, ev("player-used-ability", pstate("a2", TEAM_A, "attacker", 70, 70),
+                                         {"id": "paranoia"}, eid="cast-late")))
         events.append((base + 90, ev("game-ended-round", {"id": GAME}, {"id": f"round-{n}", "state": {"sequenceNumber": n}},
                                      eid=f"end-{n}")))
+    # Round 4, after the teams changed sides. GRID logs this plant on the team, without a player.
+    events.append((400, ev("game-started-round", {"id": GAME}, {"id": "round-4", "state": {"sequenceNumber": 4}}, eid="start-4")))
+    events.append((430, ev("round-ended-freezetime", {"id": "round-4"}, {"id": "freezetime-4"},
+                           sstate={"games": [game_snapshot([], op_items, 800)]}, full=True, eid="freeze-4")))
+    for sec, amount in ((440, 150), (444, 850)):  # b1 downs the KAY/O, then finishes him
+        hit = ev("player-damaged-player", pstate("b1", TEAM_B, "attacker", 60, 60), {"id": "a5"}, eid=f"dmg-{sec}")
+        hit["actor"]["stateDelta"] = {"game": {
+            "damageDealtTargets": [{"target": {"name": "body"}, "damageAmount": amount, "occurrenceCount": 1}],
+            "damageDealtSources": [{"source": {"name": "vandal"}, "damageAmount": amount, "occurrenceCount": 1}]}}
+        events.append((sec, hit))
+    k4 = ev("player-killed-player", pstate("b1", TEAM_B, "attacker", 60, 60), pstate("a5", TEAM_A, "defender", 61, 61), eid="kill-4")
+    k4["actor"]["stateDelta"] = {"round": {"weaponKills": {"vandal": 1}}}
+    events.append((445, k4))
+    events.append((450, ev("team-completed-plantBomb", {"id": TEAM_B, "state": {"id": TEAM_B, "side": "attacker"}},
+                           {"id": "plantBomb"}, eid="plant-team")))
+    events.append((475, ev("player-completed-defuseBomb", pstate("a4", TEAM_A, "defender", 70, 80), {"id": "defuseBomb"}, eid="defuse-4")))
+    events.append((475, ev("team-won-round", {"id": TEAM_A}, {"id": "round-4"}, eid="won-4")))
+    events.append((482, ev("game-ended-round", {"id": GAME}, {"id": "round-4", "state": {"sequenceNumber": 4}}, eid="end-4")))
+
     void = round_segment(3)
     for t in void["teams"]:
         t["won"] = False  # remade round: no winner
     # The void round had a kill by a3 that the game-level counters still include
     # (as in remade rounds where no reversal events were sent).
     next(p for p in void["teams"][0]["players"] if p["id"] == "a3")["kills"] = 1
-    final = game_snapshot([round_segment(1), round_segment(2), void], op_items, 4000, final=True)
-    a3 = next(p for p in final["teams"][0]["players"] if p["id"] == "a3")
-    a3.update(kills=1, damageDealt=140, weaponKills={"phantom": 1})
-    events.append((300, ev("series-ended-game", {"id": "s1"}, {"id": GAME},
+    segments = [round_segment(1), round_segment(2), *([void] if with_void_round else []), second_half_segment()]
+    final = game_snapshot(segments, op_items, 4000, final=True)
+    if with_void_round:
+        a3 = next(p for p in final["teams"][0]["players"] if p["id"] == "a3")
+        a3.update(kills=1, damageDealt=140, weaponKills={"phantom": 1})
+    events.append((500, ev("series-ended-game", {"id": "s1"}, {"id": GAME},
                            sstate={"format": "best-of-1", "games": [final]}, full=True, eid="end-game")))
     # A rolled-back game must be dropped entirely
-    events.append((301, ev("series-started-game", {"id": "s1"}, {"id": "g-abandoned"},
+    events.append((501, ev("series-started-game", {"id": "s1"}, {"id": "g-abandoned"},
                            sstate={"games": [{**final, "id": "g-abandoned"}]}, full=True, eid="abandon-start")))
-    events.append((302, ev("series-!started-game", {"id": "s1"}, {"id": "g-abandoned"}, eid="abandon-undo")))
+    events.append((502, ev("series-!started-game", {"id": "s1"}, {"id": "g-abandoned"}, eid="abandon-undo")))
 
     with zstd.open(path, "wt", encoding="utf-8") as f:
         for i, (sec, e) in enumerate(events, 1):

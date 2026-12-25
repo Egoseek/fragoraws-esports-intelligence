@@ -156,7 +156,8 @@ class Round(Base):
     defender_team_id: Mapped[str | None] = mapped_column(ForeignKey("team.id"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # end of freezetime
-    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    decided_ms: Mapped[int | None] = mapped_column(Integer)  # one team has won, ms after live_at
+    duration_ms: Mapped[int | None] = mapped_column(Integer)  # includes the ~7 s shown after the round is won
     atk_loadout: Mapped[int | None] = mapped_column(Integer)
     def_loadout: Mapped[int | None] = mapped_column(Integer)
     atk_buy: Mapped[str | None] = mapped_column(String(12))

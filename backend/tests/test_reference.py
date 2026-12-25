@@ -6,13 +6,12 @@ from pipeline.reference import buy_type, circuit_for_event, primary_weapon
 
 
 def test_buy_type_thresholds():
-    assert buy_type(25_000, 1) == "pistol"
-    assert buy_type(25_000, 13) == "pistol"
-    assert buy_type(4_999, 2) == "eco"
-    assert buy_type(5_000, 2) == "semi-eco"
-    assert buy_type(15_000, 2) == "semi-buy"
-    assert buy_type(20_000, 2) == "full-buy"
-    assert buy_type(None, 5) is None
+    assert buy_type(25_000, is_pistol=True) == "pistol"
+    assert buy_type(4_999) == "eco"
+    assert buy_type(5_000) == "semi-eco"
+    assert buy_type(15_000) == "semi-buy"
+    assert buy_type(20_000) == "full-buy"
+    assert buy_type(None) is None
 
 
 def test_primary_weapon():
@@ -65,3 +64,26 @@ def test_callout_site_labels_falls_back_when_far_or_ambiguous():
     assert source == "positional"
     # Unknown map -> positional.
     assert label("other", np.array([[0.0, 0.0], [1.0, 1.0]]))[1] == "positional"
+
+
+def test_team_names_lose_grids_number():
+    from pipeline.meta import _other_names, clean_team_name
+
+    assert clean_team_name("MIBR (1)") == "MIBR"
+    assert clean_team_name("G2 Esports") == "G2 Esports"
+    assert clean_team_name("Team (Academy)") == "Team (Academy)"
+    # The name GRID uses stays searchable.
+    assert _other_names({"name": "MIBR (1)", "other_names": "Made in Brazil"}) == ["MIBR (1)", "Made in Brazil"]
+    assert _other_names({"name": "G2 Esports", "other_names": ""}) == []
+
+
+def test_same_name_in_one_circuit_gets_the_year():
+    from datetime import datetime
+
+    from pipeline.meta import _add_year_to_same_names
+
+    teams = [{"name": "Shared", "circuit": "gc", "last_seen": datetime(2025, 11, 30)},
+             {"name": "Shared", "circuit": "gc", "last_seen": datetime(2026, 6, 5)},
+             {"name": "Shared", "circuit": "vct", "last_seen": datetime(2025, 8, 1)}]
+    _add_year_to_same_names(teams)
+    assert [t["name"] for t in teams] == ["Shared (2025)", "Shared (2026)", "Shared"]

@@ -42,8 +42,8 @@ BUY_THRESHOLDS = ((5000, "eco"), (10000, "semi-eco"), (20000, "semi-buy"))
 FULL_BUY = "full-buy"
 
 
-def buy_type(team_loadout: int | None, round_number: int) -> str | None:
-    if round_number in (1, 13):
+def buy_type(team_loadout: int | None, is_pistol: bool = False) -> str | None:
+    if is_pistol:
         return "pistol"
     if team_loadout is None:
         return None

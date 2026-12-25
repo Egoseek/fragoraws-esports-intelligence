@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +30,25 @@ def _names(v: str | None) -> list[str]:
     return [x.strip() for x in (v or "").split(";") if x.strip()]
 
 
+def clean_team_name(name: str) -> str:
+    """'MIBR (1)' -> 'MIBR'. GRID numbers teams that share a name; the app tells them apart by circuit (or year)."""
+    return re.sub(r"\s+\(\d\)$", "", name)
+
+
+def _other_names(row: dict) -> list[str]:
+    """Other names from the metadata, plus GRID's own spelling when the display name differs from it."""
+    names = _names(row["other_names"])
+    return names if clean_team_name(row["name"]) == row["name"] else [row["name"], *names]
+
+
+def _add_year_to_same_names(teams: list[dict]) -> None:
+    """GRID gave one team a second ID in its circuit: the year it last played tells the two apart."""
+    same = Counter((t["name"], t["circuit"]) for t in teams)
+    for t in teams:
+        if same[t["name"], t["circuit"]] > 1 and t["last_seen"]:
+            t["name"] += f" ({t['last_seen'].year})"
+
+
 def _upsert(conn: Connection, model, rows: list[dict], key: list[str]) -> None:
     if not rows:
         return
@@ -53,16 +73,18 @@ def load_meta(conn: Connection, data_dir: Path) -> dict[str, int]:
         for c in chars
     ], ["id"])
 
-    _upsert(conn, Team, [
+    team_rows = [
         {
-            "id": t["team_id"], "name": t["name"], "other_names": _names(t["other_names"]),
+            "id": t["team_id"], "name": clean_team_name(t["name"]), "other_names": _other_names(t),
             "circuit": Counter(circuit_for_event(e) for e in _names(t["events"])).most_common(1)[0][0]
             if t["events"] else None,
             "series_count": int(t["series_count"] or 0),
             "first_seen": _dt(t["first_seen"]), "last_seen": _dt(t["last_seen"]),
         }
         for t in teams
-    ], ["id"])
+    ]
+    _add_year_to_same_names(team_rows)
+    _upsert(conn, Team, team_rows, ["id"])
 
     _upsert(conn, Player, [
         {
