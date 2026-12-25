@@ -12,7 +12,7 @@ export default function MatchesPage() {
       <PageHeader
         eyebrow="Match analysis"
         title="Matches"
-        description="Every ingested series, filterable by team, opponent and the global scope (event, map, dates). Open a map for the round-by-round breakdown."
+        description="Find a series by team, opponent, event, map or date. Open one of its maps to go through the rounds: buys, first kills, plants and every kill on the map."
       />
       <Suspense fallback={<LoadingBlock rows={12} />}>
         <MatchesView />

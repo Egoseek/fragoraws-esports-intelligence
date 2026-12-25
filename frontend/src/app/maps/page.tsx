@@ -12,7 +12,7 @@ export default function MapsPage() {
       <PageHeader
         eyebrow="Map analytics"
         title="Map pool"
-        description="Side balance, spike plants and how rounds end on every map in scope. Open a map for its fight zones, sites, teams and agent picks."
+        description="Which side each map favors, how often the spike goes down and how rounds end, with the current filters. Open a map for its fight zones, sites, teams and agent picks."
       />
       <Suspense fallback={<LoadingBlock rows={10} />}>
         <MapsView />

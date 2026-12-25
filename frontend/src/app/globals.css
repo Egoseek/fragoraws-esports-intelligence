@@ -45,6 +45,8 @@
   --color-attack: var(--attack);
   --color-defense: var(--defense);
   --color-panel: var(--panel);
+  --color-row-hover: var(--row-hover);
+  --color-row-mark: var(--row-mark);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -64,6 +66,8 @@
   --background: oklch(0.155 0.022 255);
   --foreground: oklch(0.96 0.008 250);
   --panel: oklch(0.185 0.026 255);
+  --row-hover: oklch(0.225 0.033 253);
+  --row-mark: oklch(0.226 0.035 252);
   --card: oklch(0.195 0.028 255);
   --card-foreground: oklch(0.96 0.008 250);
   --popover: oklch(0.21 0.03 255);

@@ -12,7 +12,7 @@ export default function OperatorPage() {
       <PageHeader
         eyebrow="Operator profiler"
         title="Operator"
-        description="Who buys the Operator, on which maps, how often it converts into kills and opening picks, and where those kills are taken from."
+        description="Who uses the Operator, on which maps, how often it brings kills and opening picks, and where those kills are taken from."
       />
       <Suspense fallback={<LoadingBlock rows={12} />}>
         <OperatorView />

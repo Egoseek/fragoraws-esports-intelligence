@@ -12,7 +12,7 @@ export default function TeamsPage() {
       <PageHeader
         eyebrow="Team scouting"
         title="Teams"
-        description="Results, side balance and opening duels for every team in scope. Open a team for its full scouting profile, or compare two teams directly."
+        description="Results, attack and defense, and first kills of every team that fits the current filters. Open a team for its full scouting profile, or compare two teams directly."
       />
       <Suspense fallback={<LoadingBlock rows={10} />}>
         <TeamsView />

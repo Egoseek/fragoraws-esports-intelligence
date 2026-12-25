@@ -60,6 +60,16 @@ export function scopeQuery(sp: ReadonlyURLSearchParamsLike): string {
   return out.toString();
 }
 
+/** Adds the scope to an internal href. A filter that the href sets itself (e.g. "?map=haven") wins. */
+export function mergeScope(href: string, scope: string): string {
+  if (!scope) return href;
+  const [rest, hash] = href.split("#");
+  const [path, own] = rest.split("?");
+  const merged = new URLSearchParams(scope);
+  for (const [k, v] of new URLSearchParams(own ?? "")) merged.set(k, v);
+  return `${path}?${merged}${hash ? `#${hash}` : ""}`;
+}
+
 export function useScope() {
   const sp = useSearchParams();
   const router = useRouter();
@@ -68,7 +78,7 @@ export function useScope() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scope = useMemo(() => readScope(sp), [key]);
 
-  /** Update URL params (scope or page-local). null/"" removes a key. */
+  /** Update URL params (scope or page-local). null/"" removes a key. A new filter starts lists at page 1. */
   const setParams = useCallback(
     (patch: Record<string, string | number | boolean | null | undefined>, opts?: { push?: boolean }) => {
       const next = new URLSearchParams(sp.toString());
@@ -76,6 +86,7 @@ export function useScope() {
         if (v === null || v === undefined || v === "" || v === false) next.delete(k);
         else next.set(k, String(v));
       }
+      if (!("page" in patch) && Object.keys(patch).some((k) => (SCOPE_KEYS as readonly string[]).includes(k))) next.delete("page");
       const q = next.toString();
       const url = q ? `${pathname}?${q}` : pathname;
       if (opts?.push) router.push(url, { scroll: false });
@@ -85,14 +96,7 @@ export function useScope() {
   );
 
   /** Append the current scope to an internal href. */
-  const withScope = useCallback(
-    (href: string) => {
-      const q = scopeQuery(sp);
-      if (!q) return href;
-      return href.includes("?") ? `${href}&${q}` : `${href}?${q}`;
-    },
-    [sp],
-  );
+  const withScope = useCallback((href: string) => mergeScope(href, scopeQuery(sp)), [sp]);
 
   return { scope, params: scopeParams(scope), searchParams: sp, setParams, withScope };
 }

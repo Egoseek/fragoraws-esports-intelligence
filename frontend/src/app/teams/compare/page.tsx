@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Compare teams" };
 export default function ComparePage() {
   return (
     <>
-      <PageHeader eyebrow="Team scouting" title="Compare teams" description="Two teams side by side within the current scope. Sample sizes are shown next to every rate." />
+      <PageHeader eyebrow="Team scouting" title="Compare teams" description="Compares two teams round by round and map by map, and tests which differences are clear and which may be chance." />
       <Suspense fallback={<LoadingBlock rows={10} />}>
         <TeamCompareView />
       </Suspense>

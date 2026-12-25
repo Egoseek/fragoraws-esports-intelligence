@@ -12,6 +12,12 @@ export function num(v: number | null | undefined, digits = 0): string {
   return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** A difference between two rates in percentage points, without the unit: 0.107 is "10.7". */
+export function points(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return DASH;
+  return (v * 100).toFixed(1);
+}
+
 export function compact(v: number | null | undefined): string {
   if (v === null || v === undefined) return DASH;
   return Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);

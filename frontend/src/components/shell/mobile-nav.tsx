@@ -20,7 +20,7 @@ export function MobileNav() {
         <SheetHeader className="h-14 justify-center px-4">
           <SheetTitle asChild>
             <div>
-              <Logo />
+              <Logo onNavigate={() => setOpen(false)} />
             </div>
           </SheetTitle>
         </SheetHeader>

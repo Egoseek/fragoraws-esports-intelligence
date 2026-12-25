@@ -14,12 +14,14 @@ export function TeamPicker({
   onChange,
   placeholder = "Select team",
   exclude,
+  label = "Team",
   className,
 }: {
   value: string | undefined;
   onChange: (id: string) => void;
   placeholder?: string;
   exclude?: string;
+  label?: string;
   className?: string;
 }) {
   const { data } = useFilters();
@@ -29,7 +31,7 @@ export function TeamPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className={cn("h-8 w-56 justify-between text-xs font-normal", className)}>
+        <Button variant="outline" role="combobox" aria-expanded={open} aria-label={selected ? `${label}: ${selected.name}` : label} className={cn("h-8 w-56 justify-between text-xs font-normal", className)}>
           <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected?.name ?? placeholder}</span>
           <ChevronsUpDown className="opacity-50" />
         </Button>

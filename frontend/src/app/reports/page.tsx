@@ -9,11 +9,13 @@ export const metadata: Metadata = { title: "Reports & Settings" };
 export default function ReportsPage() {
   return (
     <>
-      <PageHeader
-        eyebrow="Workspace"
-        title="Reports & Settings"
-        description="Saved scouting reports, what the database holds, and how the AI assistant is configured."
-      />
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Workspace"
+          title="Reports & Settings"
+          description="Your saved scouting reports, which matches the numbers come from, how the app's own rules were tested, and how the assistant is set up."
+        />
+      </div>
       <Suspense fallback={<LoadingBlock rows={10} />}>
         <ReportsView />
       </Suspense>

@@ -51,7 +51,7 @@ export function LegendItem({ color, label, dashed }: { color: string; label: Rea
 /** Minimal table used as a chart's table view. */
 export function MiniTable({ head, rows }: { head: ReactNode[]; rows: ReactNode[][] }) {
   return (
-    <div className="scrollbar-thin max-h-72 overflow-auto rounded-md ring-1 ring-border">
+    <div className="relative scrollbar-thin max-h-72 overflow-auto rounded-md ring-1 ring-border">
       <table className="w-full text-xs">
         <thead className="sticky top-0 bg-panel">
           <tr>

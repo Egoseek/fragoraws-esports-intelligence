@@ -9,7 +9,7 @@ export function siteNote(source: LabelSource) {
 }
 
 export const ZONE_NOTE =
-  "Zone = the nearest public map callout (valorant-api.com) to the position. Callouts are points, not drawn areas, so a position near a boundary can land in the neighbouring zone.";
+  "Zone = the nearest public map callout (valorant-api.com) to the position. Callouts are points, not drawn areas, so a position near a boundary can land in the neighboring zone.";
 
 export function siteShort(source: LabelSource) {
   return source === "callout" ? "site named from nearest public callout" : "inferred site (positional label)";

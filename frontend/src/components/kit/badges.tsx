@@ -57,8 +57,9 @@ export function Delta({
   const good = flat || muted ? null : up === goodWhenUp;
   const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={cn("tabular inline-flex items-center gap-0.5 text-xs font-medium", good === null ? "text-muted-foreground" : good ? "text-good" : "text-bad", className)}>
-      <Icon className="size-3.5" aria-hidden />
+    // The text sets the baseline, not the icon, so the label lines up with the text beside it.
+    <span className={cn("tabular inline-flex items-baseline gap-0.5 text-xs font-medium", good === null ? "text-muted-foreground" : good ? "text-good" : "text-bad", className)}>
+      <Icon className="size-3.5 shrink-0 self-center" aria-hidden />
       {children}
     </span>
   );
@@ -71,4 +72,18 @@ export function Pill({ children, className }: { children: ReactNode; className?:
 export function SideDot({ side, className }: { side: string | null | undefined; className?: string }) {
   if (side !== "attacker" && side !== "defender") return null;
   return <span aria-hidden className={cn("inline-block size-2 rounded-full", side === "attacker" ? "bg-attack" : "bg-defense", className)} />;
+}
+
+/** Which league a team plays in. No team plays in both. */
+export function CircuitBadge({ circuit, className }: { circuit: string | null | undefined; className?: string }) {
+  if (circuit !== "vct" && circuit !== "gc") return null;
+  const vct = circuit === "vct";
+  return (
+    <span
+      title={vct ? "VALORANT Champions Tour" : "VCT Game Changers"}
+      className={cn("inline-flex shrink-0 items-center rounded px-1 py-px text-[10px] font-semibold tracking-wide ring-1", vct ? "text-primary ring-primary/30" : "text-chart-5 ring-chart-5/35", className)}
+    >
+      {vct ? "VCT" : "GC"}
+    </span>
+  );
 }

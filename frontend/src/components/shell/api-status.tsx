@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 /** Small connection + data-freshness indicator. */
 export function ApiStatus() {
   const { data, error, isPending } = useStatus();
-  const last = data?.ingest_runs.find((r) => r.status === "ok");
+  const last = data?.ingest_runs.find((r) => r.status === "ok" || r.status === "partial");
   const state = error ? "down" : isPending ? "pending" : data && data.counts.series > 0 ? "ok" : "empty";
-  const label = { down: "API offline", pending: "Connecting", ok: "Live data", empty: "No data ingested" }[state];
+  const label = { down: "API offline", pending: "Connecting", ok: data?.sample_data ? "Sample data" : "Data loaded", empty: "No data loaded" }[state];
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -25,7 +25,7 @@ export function ApiStatus() {
               state === "pending" && "animate-pulse bg-muted-foreground",
             )}
           />
-          {label}
+          <span className="sr-only sm:not-sr-only">{label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-72">
@@ -33,8 +33,8 @@ export function ApiStatus() {
           error.message
         ) : data ? (
           <span>
-            {num(data.counts.series)} series · {num(data.counts.games)} maps · {num(data.counts.rounds)} rounds.
-            {last ? ` Last ingest ${date(last.finished_at ?? last.started_at)}.` : " No completed ingest yet."}
+            {data.sample_data ? "Fictional sample data:" : "Historical match data:"} {num(data.counts.series)} series · {num(data.counts.game)} maps · {num(data.counts.round)} rounds.
+            {last ? ` Loaded on ${date(last.finished_at ?? last.started_at)}.` : ""}
           </span>
         ) : (
           "Checking the API…"

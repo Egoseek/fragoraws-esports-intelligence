@@ -12,7 +12,7 @@ export default function UtilityPage() {
       <PageHeader
         eyebrow="Utility analytics"
         title="Utility"
-        description="Ability usage rates, timing, set-up positions and recurring opening sequences. Filter to a team, player, agent or side; everything is computed from ability-use events in the GRID feed."
+        description="How often each ability is used, when in the round, and from where. Choose a team, a player, an agent or a side. Every number counts the ability uses that GRID logged in its match feed."
       />
       <Suspense fallback={<LoadingBlock rows={12} />}>
         <UtilityView />

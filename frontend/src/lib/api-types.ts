@@ -106,6 +106,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{team_id}/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Team Rounds */
+        get: operations["get_team_rounds_api_v1_teams__team_id__rounds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Prep */
+        get: operations["get_prep_api_v1_prep_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reliability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reliability */
+        get: operations["get_reliability_api_v1_reliability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/players": {
         parameters: {
             query?: never;
@@ -485,6 +536,11 @@ export interface components {
             slot: string | null;
             /** Casts */
             casts: number;
+            /**
+             * Buy Casts
+             * @description Uses during the buy phase; `casts` and `per_round` include them
+             */
+            buy_casts: number;
             /** Per Round */
             per_round: number | null;
         };
@@ -634,6 +690,15 @@ export interface components {
             refusal_fallbacks: boolean;
             /** Data Notice */
             data_notice: string;
+        };
+        /** Backtest */
+        Backtest: {
+            /** Subjects */
+            subjects: number;
+            /** Min Maps */
+            min_maps: number;
+            flagged: components["schemas"]["FlagSummary"];
+            not_flagged: components["schemas"]["FlagSummary"];
         };
         /** Bounds */
         Bounds: {
@@ -790,8 +855,17 @@ export interface components {
             summary: components["schemas"]["TeamStats"];
             /** Round Metrics */
             round_metrics: {
+                [key: string]: components["schemas"]["RateInterval"];
+            };
+            /** Baseline Metrics */
+            baseline_metrics: {
                 [key: string]: components["schemas"]["Metric"];
             };
+            /**
+             * Baseline Circuit
+             * @enum {string}
+             */
+            baseline_circuit: "all" | "vct" | "gc";
             /** Maps */
             maps: {
                 [key: string]: components["schemas"]["TeamStats"];
@@ -811,6 +885,8 @@ export interface components {
             won: number;
             /** Win Rate */
             win_rate: number | null;
+            /** Last Played */
+            last_played?: string | null;
         };
         /** CoverageRow */
         CoverageRow: {
@@ -836,8 +912,11 @@ export interface components {
             last: string;
             /** Has Supplement */
             has_supplement: boolean | null;
-            /** Low Rate Positions */
-            low_rate_positions: boolean | null;
+            /**
+             * Low Rate Series
+             * @description Series whose player positions were recorded only about once per second
+             */
+            low_rate_series: number;
         };
         /** DateRange */
         DateRange: {
@@ -905,6 +984,19 @@ export interface components {
             /** Evidence */
             evidence: components["schemas"]["Evidence"][];
         };
+        /** FlagSummary */
+        FlagSummary: {
+            /** N */
+            n: number;
+            /** Same Direction */
+            same_direction: number;
+            /** Rate */
+            rate: number | null;
+            /** Gap Before */
+            gap_before: number | null;
+            /** Gap After */
+            gap_after: number | null;
+        };
         /** FormEntry */
         FormEntry: {
             /** Game Id */
@@ -955,6 +1047,8 @@ export interface components {
             winner_team_id: string | null;
             /** Valid */
             valid: boolean;
+            /** Replay Counted */
+            replay_counted: boolean;
             /** Map Min X */
             map_min_x: number | null;
             /** Map Min Y */
@@ -1057,6 +1151,21 @@ export interface components {
             evidence_items: number;
             /** Observations Without Evidence */
             observations_without_evidence: number;
+            /**
+             * Evidence Checked
+             * @default 0
+             */
+            evidence_checked: number;
+            /**
+             * Evidence Confirmed
+             * @default 0
+             */
+            evidence_confirmed: number;
+            /**
+             * Evidence Unconfirmed
+             * @default []
+             */
+            evidence_unconfirmed: string[];
         };
         /** H2H */
         H2H: {
@@ -1116,6 +1225,28 @@ export interface components {
             detail: string;
             /** N */
             n: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * IntervalCheck
+         * @description Share of random half-splits of the same maps that a rule calls different; `target` is what 90% should give.
+         */
+        IntervalCheck: {
+            /** Checks */
+            checks: number;
+            /** Target */
+            target: number;
+            /**
+             * Plain
+             * @description Without the correction (teams) or the 15% rule alone (players)
+             */
+            plain: number | null;
+            /**
+             * Adjusted
+             * @description The rule the app uses
+             */
+            adjusted: number | null;
         };
         /** KillOut */
         KillOut: {
@@ -1296,8 +1427,11 @@ export interface components {
             compositions: components["schemas"]["Composition"][];
             /** Kills */
             kills: components["schemas"]["KillPoint"][];
+            /** First Kills */
+            first_kills: components["schemas"]["KillPoint"][];
             /** Plants */
             plants: components["schemas"]["PlantPoint"][];
+            totals: components["schemas"]["MapTotals"];
             bounds: components["schemas"]["Bounds"] | null;
             /**
              * Sites Inferred
@@ -1311,11 +1445,31 @@ export interface components {
              * @default []
              */
             zones: components["schemas"]["ZoneKills"][];
+            /** Zone Min Deaths */
+            zone_min_deaths: number;
             /**
              * Callouts
              * @default []
              */
             callouts: components["schemas"]["Callout"][];
+        };
+        /**
+         * MapFloor
+         * @description Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`.
+         */
+        MapFloor: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Size */
+            size: number;
+            /** Runs */
+            runs: [
+                number,
+                number,
+                number
+            ][];
         };
         /** MapFrequency */
         MapFrequency: {
@@ -1339,6 +1493,7 @@ export interface components {
             bounds: components["schemas"]["Bounds"] | null;
             /** Site Label Source */
             site_label_source: ("callout" | "positional") | null;
+            floor: components["schemas"]["MapFloor"] | null;
         };
         /** MapMatrixRow */
         MapMatrixRow: {
@@ -1406,6 +1561,8 @@ export interface components {
         };
         /** MapScore */
         MapScore: {
+            /** Replay Counted */
+            replay_counted: boolean;
             /** Game Id */
             game_id: string;
             /** Game Number */
@@ -1480,6 +1637,28 @@ export interface components {
             kd: number | null;
             /** Map */
             map: string;
+            /**
+             * Last Played
+             * Format: date-time
+             */
+            last_played: string;
+            /**
+             * In Rotation
+             * @description The team's circuit still played this map in the last 45 days of the data
+             */
+            in_rotation: boolean;
+        };
+        /**
+         * MapTotals
+         * @description Events with a position; the plotted points are a random sample of them.
+         */
+        MapTotals: {
+            /** Deaths */
+            deaths: number;
+            /** First Kills */
+            first_kills: number;
+            /** Plants */
+            plants: number;
         };
         /** MatchItem */
         MatchItem: {
@@ -1530,6 +1709,60 @@ export interface components {
             offset: number;
             /** Items */
             items: components["schemas"]["MatchItem"][];
+        };
+        /** Matchup */
+        Matchup: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /**
+             * Read
+             * @description Tactical read of the lean; a hypothesis, never an observation
+             */
+            read: string | null;
+            us: components["schemas"]["MatchupSide"];
+            them: components["schemas"]["MatchupSide"];
+            /**
+             * Lean
+             * @enum {string}
+             */
+            lean: "us" | "them" | "clash" | "even" | "unknown";
+            /**
+             * Signals
+             * @description How many of the two teams' flags support the lean (0-2)
+             */
+            signals: number;
+            /**
+             * Combined Gap
+             * @description (our rate - league) minus (their rate - league); for sorting only
+             */
+            combined_gap: number | null;
+        };
+        /** MatchupSide */
+        MatchupSide: {
+            /** Rate */
+            rate: number | null;
+            /** Successes */
+            successes: number;
+            /** N */
+            n: number;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+            /** Metric */
+            metric: string;
+            /** Label */
+            label: string;
+            /** League */
+            league: number | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "above" | "below" | "inconclusive" | "insufficient";
+            recent: components["schemas"]["Metric"];
         };
         /** Metric */
         Metric: {
@@ -1660,6 +1893,32 @@ export interface components {
             /** Team Name */
             team_name: string | null;
         };
+        /**
+         * OpPresence
+         * @description Team-rounds in which at least one player held an Operator when the buy phase ended.
+         */
+        OpPresence: {
+            /** Team Rounds */
+            team_rounds: number;
+            /** With Op */
+            with_op: number;
+            /** Op Round Share */
+            op_round_share: number | null;
+        };
+        /** OpReference */
+        OpReference: {
+            /** Team Rounds */
+            team_rounds: number;
+            /** With Op */
+            with_op: number;
+            /** Op Round Share */
+            op_round_share: number | null;
+            /**
+             * Circuit
+             * @enum {string}
+             */
+            circuit: "all" | "vct" | "gc";
+        };
         /** OpTeam */
         OpTeam: {
             /** Team Id */
@@ -1713,6 +1972,13 @@ export interface components {
             teams: components["schemas"]["OpTeam"][];
             /** Maps */
             maps: components["schemas"]["OpMap"][];
+            /** @description All teams in scope, or the selected team's circuit */
+            league: components["schemas"]["OpReference"];
+            /**
+             * Total Op Kills
+             * @description Operator kills by every player, listed or not
+             */
+            total_op_kills: number;
             /** Min Op Rounds */
             min_op_rounds: number;
         };
@@ -1800,6 +2066,11 @@ export interface components {
         /** PlayerProfile */
         PlayerProfile: {
             player: components["schemas"]["PlayerInfo"];
+            /**
+             * Teams
+             * @description Teams these figures were played for, latest first
+             */
+            teams: components["schemas"]["PlayerTeam"][];
             /** Main Role */
             main_role: string | null;
             totals: components["schemas"]["PlayerStats"];
@@ -1815,6 +2086,12 @@ export interface components {
             weapons: components["schemas"]["WeaponKills"][];
             /** Abilities */
             abilities: components["schemas"]["AbilityUse"][];
+            /**
+             * Baseline Circuit
+             * @description Whose players the tendencies and clutch rates are compared with
+             * @enum {string}
+             */
+            baseline_circuit: "all" | "vct" | "gc";
             /** Tendencies */
             tendencies: components["schemas"]["Tendency"][];
             /** Clutch */
@@ -1882,12 +2159,273 @@ export interface components {
             /** Defuses */
             defuses: number;
         };
+        /** PlayerTeam */
+        PlayerTeam: {
+            /** Team Id */
+            team_id: string;
+            /** Name */
+            name: string;
+            /** Rounds */
+            rounds: number;
+            /**
+             * Last Played
+             * Format: date-time
+             */
+            last_played: string;
+        };
         /** Point */
         Point: {
             /** X */
             x: number;
             /** Y */
             y: number;
+        };
+        /** PrepComp */
+        PrepComp: {
+            /** Map */
+            map: string;
+            /** Composition */
+            composition: string[];
+            /** Played */
+            played: number;
+            /** Won */
+            won: number;
+            /**
+             * Last Played
+             * Format: date-time
+             */
+            last_played: string;
+        };
+        /** PrepMap */
+        PrepMap: {
+            /** Map */
+            map: string;
+            us: components["schemas"]["PrepMapTeam"] | null;
+            them: components["schemas"]["PrepMapTeam"] | null;
+            gap: components["schemas"]["RateGap"] | null;
+            /**
+             * Edge
+             * @enum {string}
+             */
+            edge: "us" | "them" | "even" | "unknown";
+            /** In Rotation */
+            in_rotation: boolean;
+            /** League Last Played */
+            league_last_played: string | null;
+        };
+        /** PrepMapTeam */
+        PrepMapTeam: {
+            /** Maps */
+            maps: number;
+            /** Maps Won */
+            maps_won: number;
+            /** Map Win Rate */
+            map_win_rate: number | null;
+            /** Rounds Played */
+            rounds_played: number;
+            /** Round Win Rate */
+            round_win_rate: number | null;
+            /** Atk Round Win Rate */
+            atk_round_win_rate: number | null;
+            /** Def Round Win Rate */
+            def_round_win_rate: number | null;
+            /** Atk Rounds */
+            atk_rounds: number;
+            /** Def Rounds */
+            def_rounds: number;
+            /** Pistol Win Rate */
+            pistol_win_rate: number | null;
+            /** Pistols Played */
+            pistols_played: number;
+            /** First Kill Rate */
+            first_kill_rate: number | null;
+            /** Plant Rate */
+            plant_rate: number | null;
+            /** Kd */
+            kd: number | null;
+            /** Rounds Won */
+            rounds_won: number;
+            /**
+             * Last Played
+             * Format: date-time
+             */
+            last_played: string;
+            /** Recent Series */
+            recent_series: number;
+        };
+        /** PrepOperator */
+        PrepOperator: {
+            team: components["schemas"]["OpPresence"];
+            league: components["schemas"]["OpPresence"];
+        };
+        /** PrepOut */
+        PrepOut: {
+            us: components["schemas"]["PrepTeam"];
+            them: components["schemas"]["PrepTeam"];
+            /** Matchups */
+            matchups: components["schemas"]["Matchup"][];
+            /** Maps */
+            maps: components["schemas"]["PrepMap"][];
+            /** Sites */
+            sites: components["schemas"]["PrepSite"][];
+            /** Head To Head */
+            head_to_head: components["schemas"]["MatchItem"][];
+            /** Recent Maps */
+            recent_maps: number;
+            /** Recent Series */
+            recent_series: number;
+            /** Min Maps */
+            min_maps: number;
+            /** Rotation Days */
+            rotation_days: number;
+        };
+        /** PrepPlayer */
+        PrepPlayer: {
+            /** Maps */
+            maps: number;
+            /** Maps Won */
+            maps_won: number;
+            /** Rounds */
+            rounds: number;
+            /** Kills */
+            kills: number;
+            /** Deaths */
+            deaths: number;
+            /** Assists */
+            assists: number;
+            /** Kd */
+            kd: number | null;
+            /** Adr */
+            adr: number | null;
+            /** Kast */
+            kast: number | null;
+            /** Kpr */
+            kpr: number | null;
+            /** Fkpr */
+            fkpr: number | null;
+            /** Fdpr */
+            fdpr: number | null;
+            /** First Kills */
+            first_kills: number;
+            /** First Deaths */
+            first_deaths: number;
+            /** Opening Win Rate */
+            opening_win_rate: number | null;
+            /** Hs Kill Pct */
+            hs_kill_pct: number | null;
+            /** Head Hit Pct */
+            head_hit_pct: number | null;
+            /** Trade Kills */
+            trade_kills: number;
+            /** Traded Death Pct */
+            traded_death_pct: number | null;
+            /** Multikill Rounds */
+            multikill_rounds: number;
+            /** Operator Kills */
+            operator_kills: number;
+            /** Operator Rounds */
+            operator_rounds: number;
+            /** Casts Per Round */
+            casts_per_round: number | null;
+            /** Plants */
+            plants: number;
+            /** Defuses */
+            defuses: number;
+            /** Player Id */
+            player_id: string;
+            /** Name */
+            name: string;
+            /** Agents */
+            agents: string[];
+            /** Tags */
+            tags: ("opener" | "first_to_die" | "damage" | "operator")[];
+        };
+        /** PrepSite */
+        PrepSite: {
+            /** Map */
+            map: string;
+            /** Site */
+            site: string;
+            their_plants: components["schemas"]["Metric"];
+            our_retakes: components["schemas"]["Metric"];
+            our_plants: components["schemas"]["Metric"];
+            their_retakes: components["schemas"]["Metric"];
+        };
+        /** PrepTeam */
+        PrepTeam: {
+            /** Team Id */
+            team_id: string;
+            /** Name */
+            name: string;
+            /** Circuit */
+            circuit: string | null;
+            /** Maps */
+            maps: number;
+            /** Maps Won */
+            maps_won: number;
+            /** Rounds */
+            rounds: number;
+            /** Rounds Won */
+            rounds_won: number;
+            /** Last Played */
+            last_played: string | null;
+            /**
+             * Baseline Circuit
+             * @enum {string}
+             */
+            baseline_circuit: "all" | "vct" | "gc";
+            operator: components["schemas"]["PrepOperator"];
+            /** Lineup */
+            lineup: components["schemas"]["PrepPlayer"][];
+            /** Comps */
+            comps: components["schemas"]["PrepComp"][];
+        };
+        /**
+         * RateGap
+         * @description First team's rate minus the second's, with a 90% interval.
+         */
+        RateGap: {
+            /** Diff */
+            diff: number;
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "first" | "second" | "inconclusive" | "insufficient";
+        };
+        /**
+         * RateInterval
+         * @description A rate with its 90% interval (see docs/METHODOLOGY.md section 4).
+         */
+        RateInterval: {
+            /** Rate */
+            rate: number | null;
+            /** Successes */
+            successes: number;
+            /** N */
+            n: number;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+        };
+        /** ReliabilityCheck */
+        ReliabilityCheck: {
+            interval_check: components["schemas"]["IntervalCheck"];
+            backtest: components["schemas"]["Backtest"];
+        };
+        /** ReliabilityOut */
+        ReliabilityOut: {
+            /** Design Effects */
+            design_effects: {
+                [key: string]: number;
+            };
+            teams: components["schemas"]["ReliabilityCheck"];
+            players: components["schemas"]["ReliabilityCheck"];
         };
         /** ReportIn */
         ReportIn: {
@@ -2038,8 +2576,68 @@ export interface components {
             player_id: string;
             /** Name */
             name: string;
-            /** Agents */
+            /**
+             * Agents
+             * @description Most played first
+             */
             agents: string[] | null;
+            /**
+             * Last Played
+             * Format: date-time
+             * @description Latest map for this team, whatever the map or event filter
+             */
+            last_played: string;
+            /**
+             * Recent Maps
+             * @description Maps played among the team's latest ones (see roster_recent_maps)
+             */
+            recent_maps: number;
+        };
+        /**
+         * RoundBehind
+         * @description One round in the sample of a team's round metric.
+         */
+        RoundBehind: {
+            /** Game Id */
+            game_id: string;
+            /** Series Id */
+            series_id: string;
+            /** Round Number */
+            round_number: number;
+            /**
+             * Scheduled Start
+             * Format: date-time
+             */
+            scheduled_start: string;
+            /** Event */
+            event: string;
+            /** Map */
+            map: string;
+            /** Opponent Id */
+            opponent_id: string | null;
+            /** Opponent Name */
+            opponent_name: string | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "attacker" | "defender";
+            /** Success */
+            success: boolean;
+            /** Won */
+            won: boolean;
+            /** Buy */
+            buy: string | null;
+            /** Opp Buy */
+            opp_buy: string | null;
+            /** First Kill */
+            first_kill: boolean | null;
+            /** Planted */
+            planted: boolean;
+            /** Site */
+            site: string | null;
+            /** Win Type */
+            win_type: string | null;
         };
         /** RoundOut */
         RoundOut: {
@@ -2081,6 +2679,41 @@ export interface components {
             plant_x: number | null;
             /** Plant Y */
             plant_y: number | null;
+        };
+        /** RoundsBehind */
+        RoundsBehind: {
+            /** Team Id */
+            team_id: string;
+            /** Team Name */
+            team_name: string;
+            /** Metric */
+            metric: string;
+            /** Label */
+            label: string;
+            total: components["schemas"]["Metric"];
+            /**
+             * By Side
+             * @description Attack and defense; empty for a metric that exists on one side only
+             */
+            by_side: components["schemas"]["SideRate"][];
+            /**
+             * Baseline Circuit
+             * @enum {string}
+             */
+            baseline_circuit: "all" | "vct" | "gc";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "all" | "success" | "failure";
+            /** Matching */
+            matching: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["RoundBehind"][];
         };
         /** RunRequest */
         RunRequest: {
@@ -2197,6 +2830,8 @@ export interface components {
         };
         /** SeriesMap */
         SeriesMap: {
+            /** Replay Counted */
+            replay_counted: boolean;
             /** Game Id */
             game_id: string;
             /** Game Number */
@@ -2239,6 +2874,34 @@ export interface components {
             casts: number;
             /** Casts Per Player Round */
             casts_per_player_round: number | null;
+        };
+        /** SideRate */
+        SideRate: {
+            /** Rate */
+            rate: number | null;
+            /** Successes */
+            successes: number;
+            /** N */
+            n: number;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "attacker" | "defender";
+            /**
+             * League
+             * @description Average of the team's own circuit on the same side
+             */
+            league: number | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "above" | "below" | "inconclusive" | "insufficient";
         };
         /** SideSplit */
         SideSplit: {
@@ -2310,6 +2973,11 @@ export interface components {
         };
         /** StatusOut */
         StatusOut: {
+            /**
+             * Sample Data
+             * @description True when the database holds the fictional sample, not GRID data
+             */
+            sample_data: boolean;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -2366,9 +3034,9 @@ export interface components {
             head_to_head: components["schemas"]["MatchItem"][];
             /** Map Matrix */
             map_matrix: components["schemas"]["MapMatrixRow"][];
-            /** Baseline Metrics */
-            baseline_metrics: {
-                [key: string]: components["schemas"]["Metric"];
+            /** Gaps */
+            gaps: {
+                [key: string]: components["schemas"]["RateGap"];
             };
         };
         /** TeamInfo */
@@ -2401,12 +3069,18 @@ export interface components {
             summary: components["schemas"]["TeamSummary"];
             /** Round Metrics */
             round_metrics: {
-                [key: string]: components["schemas"]["Metric"];
+                [key: string]: components["schemas"]["RateInterval"];
             };
             /** Baseline Metrics */
             baseline_metrics: {
                 [key: string]: components["schemas"]["Metric"];
             };
+            /**
+             * Baseline Circuit
+             * @description Whose average the team is compared with: its own circuit
+             * @enum {string}
+             */
+            baseline_circuit: "all" | "vct" | "gc";
             /** Strengths Weaknesses */
             strengths_weaknesses: components["schemas"]["StrengthWeakness"][];
             /** Maps */
@@ -2421,6 +3095,11 @@ export interface components {
             agents: components["schemas"]["TeamAgent"][];
             /** Roster */
             roster: components["schemas"]["RosterPlayer"][];
+            /**
+             * Roster Recent Maps
+             * @description How many of the team's latest maps `recent_maps` looks at
+             */
+            roster_recent_maps: number;
             /** Form */
             form: components["schemas"]["FormEntry"][];
             /** Recent Matches */
@@ -2533,7 +3212,10 @@ export interface components {
             /** Series Lost */
             series_lost: number;
         };
-        /** Tendency */
+        /**
+         * Tendency
+         * @description A player's figure on their main role, next to the average of everyone in that role.
+         */
         Tendency: {
             /** Metric */
             metric: string;
@@ -2541,6 +3223,10 @@ export interface components {
             label: string;
             /** Value */
             value: number;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
             /** Peer Value */
             peer_value: number;
             /** Peer Group */
@@ -2551,8 +3237,15 @@ export interface components {
              * Direction
              * @enum {string}
              */
-            direction: "higher" | "lower" | "similar";
-            /** N Rounds */
+            direction: "higher" | "lower" | "unclear" | "similar";
+            /** N */
+            n: number;
+            /** Unit */
+            unit: string;
+            /**
+             * N Rounds
+             * @description Rounds on the main role in scope
+             */
             n_rounds: number;
         };
         /** TimingBucket */
@@ -2646,6 +3339,20 @@ export interface components {
             /** Opponent */
             opponent: string | null;
         };
+        /**
+         * Ultimates
+         * @description Ultimates per 100 rounds, only for agents whose ultimate GRID logs as an ability use.
+         */
+        Ultimates: {
+            /** Casts */
+            casts: number;
+            /** Player Rounds */
+            player_rounds: number;
+            /** Per 100 Rounds */
+            per_100_rounds: number | null;
+            /** Agents Not Logged */
+            agents_not_logged: string[];
+        };
         /** UtilityPositions */
         UtilityPositions: {
             /** Map */
@@ -2665,6 +3372,7 @@ export interface components {
         UtilitySummary: {
             /** Abilities */
             abilities: components["schemas"]["AbilityStats"][];
+            ultimates: components["schemas"]["Ultimates"];
             /** Timing */
             timing: components["schemas"]["TimingRow"][];
             /** Per Series */
@@ -2942,6 +3650,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_team_rounds_api_v1_teams__team_id__rounds_get: {
+        parameters: {
+            query: {
+                metric: "round_win" | "atk_round_win" | "def_round_win" | "pistol_win" | "eco_win" | "full_buy_win" | "anti_eco_win" | "first_kill_rate" | "fk_conversion" | "fd_recovery" | "plant_rate" | "post_plant_win" | "retake_win";
+                outcome?: "all" | "success" | "failure";
+                limit?: number;
+                offset?: number;
+                /** @description all | vct (VCT Americas + Masters) | gc (Game Changers) */
+                circuit?: "all" | "vct" | "gc";
+                date_from?: string | null;
+                date_to?: string | null;
+                event?: string | null;
+                map?: string | null;
+                /** @description include games GRID marked invalid */
+                include_invalid?: boolean;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundsBehind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_prep_api_v1_prep_get: {
+        parameters: {
+            query: {
+                us: string;
+                them: string;
+                /** @description all | vct (VCT Americas + Masters) | gc (Game Changers) */
+                circuit?: "all" | "vct" | "gc";
+                date_from?: string | null;
+                date_to?: string | null;
+                event?: string | null;
+                map?: string | null;
+                /** @description include games GRID marked invalid */
+                include_invalid?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reliability_api_v1_reliability_get: {
+        parameters: {
+            query?: {
+                /** @description all | vct (VCT Americas + Masters) | gc (Game Changers) */
+                circuit?: "all" | "vct" | "gc";
+                date_from?: string | null;
+                date_to?: string | null;
+                event?: string | null;
+                map?: string | null;
+                /** @description include games GRID marked invalid */
+                include_invalid?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReliabilityOut"];
                 };
             };
             /** @description Validation Error */

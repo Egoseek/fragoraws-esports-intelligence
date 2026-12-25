@@ -1,5 +1,6 @@
 import {
   Bot,
+  ClipboardList,
   Crosshair,
   FileText,
   LayoutDashboard,
@@ -19,6 +20,7 @@ export const NAV: NavItem[] = [
   { href: "/players", label: "Players", icon: UserRound, group: "analyze" },
   { href: "/matches", label: "Match Analysis", icon: Swords, group: "analyze", match: ["/games"] },
   { href: "/maps", label: "Map Analytics", icon: Map, group: "analyze" },
+  { href: "/prep", label: "Match Prep", icon: ClipboardList, group: "scout" },
   { href: "/utility", label: "Utility Analytics", icon: Sparkles, group: "scout" },
   { href: "/operator", label: "Operator Profiler", icon: Crosshair, group: "scout" },
   { href: "/assistant", label: "AI Scouting Assistant", icon: Bot, group: "scout" },

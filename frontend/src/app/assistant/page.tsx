@@ -9,11 +9,13 @@ export const metadata: Metadata = { title: "AI Scouting Assistant" };
 export default function AssistantPage() {
   return (
     <>
-      <PageHeader
-        eyebrow="AI scouting assistant"
-        title="Scouting Assistant"
-        description="Opponent reports, player tendencies, matchups and free-form questions, written from the platform's own statistics. Every finding is marked as an observation or a hypothesis, and every figure is checked against the data."
-      />
+      <div className="no-print">
+        <PageHeader
+          eyebrow="AI scouting assistant"
+          title="Scouting Assistant"
+          description="Reports on a team, a player or a matchup, and answers to your own questions, built from the statistics in this app. Every finding is marked as an observation or a hypothesis. Figures are compared with the data, except whole numbers up to 10, and any that do not match are listed."
+        />
+      </div>
       <Suspense fallback={<LoadingBlock rows={10} />}>
         <AssistantView />
       </Suspense>

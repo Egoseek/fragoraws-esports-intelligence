@@ -632,6 +632,489 @@
     }
    }
   },
+  "/api/v1/teams/{team_id}/rounds": {
+   "get": {
+    "tags": [
+     "teams"
+    ],
+    "summary": "Get Team Rounds",
+    "operationId": "get_team_rounds_api_v1_teams__team_id__rounds_get",
+    "parameters": [
+     {
+      "name": "team_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Team Id"
+      }
+     },
+     {
+      "name": "metric",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "round_win",
+        "atk_round_win",
+        "def_round_win",
+        "pistol_win",
+        "eco_win",
+        "full_buy_win",
+        "anti_eco_win",
+        "first_kill_rate",
+        "fk_conversion",
+        "fd_recovery",
+        "plant_rate",
+        "post_plant_win",
+        "retake_win"
+       ],
+       "type": "string",
+       "title": "Metric"
+      }
+     },
+     {
+      "name": "outcome",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "success",
+        "failure"
+       ],
+       "type": "string",
+       "default": "all",
+       "title": "Outcome"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     },
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoundsBehind"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/prep": {
+   "get": {
+    "tags": [
+     "preparation"
+    ],
+    "summary": "Get Prep",
+    "operationId": "get_prep_api_v1_prep_get",
+    "parameters": [
+     {
+      "name": "us",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Us"
+      }
+     },
+     {
+      "name": "them",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Them"
+      }
+     },
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrepOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/reliability": {
+   "get": {
+    "tags": [
+     "preparation"
+    ],
+    "summary": "Get Reliability",
+    "operationId": "get_reliability_api_v1_reliability_get",
+    "parameters": [
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReliabilityOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/players": {
    "get": {
     "tags": [
@@ -751,7 +1234,7 @@
       "required": false,
       "schema": {
        "type": "integer",
-       "maximum": 500,
+       "maximum": 2000,
        "minimum": 1,
        "default": 100,
        "title": "Limit"
@@ -2987,6 +3470,11 @@
       "type": "integer",
       "title": "Casts"
      },
+     "buy_casts": {
+      "type": "integer",
+      "title": "Buy Casts",
+      "description": "Uses during the buy phase; `casts` and `per_round` include them"
+     },
      "per_round": {
       "anyOf": [
        {
@@ -3005,6 +3493,7 @@
      "agent_id",
      "slot",
      "casts",
+     "buy_casts",
      "per_round"
     ],
     "title": "AbilityUse"
@@ -3525,6 +4014,32 @@
      "data_notice"
     ],
     "title": "AssistantStatus"
+   },
+   "Backtest": {
+    "properties": {
+     "subjects": {
+      "type": "integer",
+      "title": "Subjects"
+     },
+     "min_maps": {
+      "type": "integer",
+      "title": "Min Maps"
+     },
+     "flagged": {
+      "$ref": "#/components/schemas/FlagSummary"
+     },
+     "not_flagged": {
+      "$ref": "#/components/schemas/FlagSummary"
+     }
+    },
+    "type": "object",
+    "required": [
+     "subjects",
+     "min_maps",
+     "flagged",
+     "not_flagged"
+    ],
+    "title": "Backtest"
    },
    "Bounds": {
     "properties": {
@@ -4079,10 +4594,26 @@
      },
      "round_metrics": {
       "additionalProperties": {
-       "$ref": "#/components/schemas/Metric"
+       "$ref": "#/components/schemas/RateInterval"
       },
       "type": "object",
       "title": "Round Metrics"
+     },
+     "baseline_metrics": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Metric"
+      },
+      "type": "object",
+      "title": "Baseline Metrics"
+     },
+     "baseline_circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Baseline Circuit"
      },
      "maps": {
       "additionalProperties": {
@@ -4105,6 +4636,8 @@
      "name",
      "summary",
      "round_metrics",
+     "baseline_metrics",
+     "baseline_circuit",
      "maps",
      "strengths_weaknesses"
     ],
@@ -4148,6 +4681,18 @@
        }
       ],
       "title": "Win Rate"
+     },
+     "last_played": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Played"
      }
     },
     "type": "object",
@@ -4209,16 +4754,10 @@
       ],
       "title": "Has Supplement"
      },
-     "low_rate_positions": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Low Rate Positions"
+     "low_rate_series": {
+      "type": "integer",
+      "title": "Low Rate Series",
+      "description": "Series whose player positions were recorded only about once per second"
      }
     },
     "type": "object",
@@ -4231,7 +4770,7 @@
      "first",
      "last",
      "has_supplement",
-     "low_rate_positions"
+     "low_rate_series"
     ],
     "title": "CoverageRow"
    },
@@ -4419,6 +4958,60 @@
     ],
     "title": "Finding"
    },
+   "FlagSummary": {
+    "properties": {
+     "n": {
+      "type": "integer",
+      "title": "N"
+     },
+     "same_direction": {
+      "type": "integer",
+      "title": "Same Direction"
+     },
+     "rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rate"
+     },
+     "gap_before": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gap Before"
+     },
+     "gap_after": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gap After"
+     }
+    },
+    "type": "object",
+    "required": [
+     "n",
+     "same_direction",
+     "rate",
+     "gap_before",
+     "gap_after"
+    ],
+    "title": "FlagSummary"
+   },
    "FormEntry": {
     "properties": {
      "game_id": {
@@ -4560,6 +5153,10 @@
       "type": "boolean",
       "title": "Valid"
      },
+     "replay_counted": {
+      "type": "boolean",
+      "title": "Replay Counted"
+     },
      "map_min_x": {
       "anyOf": [
        {
@@ -4699,6 +5296,7 @@
      "rounds_played",
      "winner_team_id",
      "valid",
+     "replay_counted",
      "map_min_x",
      "map_min_y",
      "map_max_x",
@@ -4885,6 +5483,24 @@
      "observations_without_evidence": {
       "type": "integer",
       "title": "Observations Without Evidence"
+     },
+     "evidence_checked": {
+      "type": "integer",
+      "title": "Evidence Checked",
+      "default": 0
+     },
+     "evidence_confirmed": {
+      "type": "integer",
+      "title": "Evidence Confirmed",
+      "default": 0
+     },
+     "evidence_unconfirmed": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Evidence Unconfirmed",
+      "default": []
      }
     },
     "type": "object",
@@ -5050,6 +5666,10 @@
      "n": {
       "type": "integer",
       "title": "N"
+     },
+     "unit": {
+      "type": "string",
+      "title": "Unit"
      }
     },
     "type": "object",
@@ -5057,9 +5677,55 @@
      "kind",
      "title",
      "detail",
-     "n"
+     "n",
+     "unit"
     ],
     "title": "Insight"
+   },
+   "IntervalCheck": {
+    "properties": {
+     "checks": {
+      "type": "integer",
+      "title": "Checks"
+     },
+     "target": {
+      "type": "number",
+      "title": "Target"
+     },
+     "plain": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plain",
+      "description": "Without the correction (teams) or the 15% rule alone (players)"
+     },
+     "adjusted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adjusted",
+      "description": "The rule the app uses"
+     }
+    },
+    "type": "object",
+    "required": [
+     "checks",
+     "target",
+     "plain",
+     "adjusted"
+    ],
+    "title": "IntervalCheck",
+    "description": "Share of random half-splits of the same maps that a rule calls different; `target` is what 90% should give."
    },
    "KillOut": {
     "properties": {
@@ -5774,12 +6440,22 @@
       "type": "array",
       "title": "Kills"
      },
+     "first_kills": {
+      "items": {
+       "$ref": "#/components/schemas/KillPoint"
+      },
+      "type": "array",
+      "title": "First Kills"
+     },
      "plants": {
       "items": {
        "$ref": "#/components/schemas/PlantPoint"
       },
       "type": "array",
       "title": "Plants"
+     },
+     "totals": {
+      "$ref": "#/components/schemas/MapTotals"
      },
      "bounds": {
       "anyOf": [
@@ -5819,6 +6495,10 @@
       "title": "Zones",
       "default": []
      },
+     "zone_min_deaths": {
+      "type": "integer",
+      "title": "Zone Min Deaths"
+     },
      "callouts": {
       "items": {
        "$ref": "#/components/schemas/Callout"
@@ -5837,10 +6517,58 @@
      "agents",
      "compositions",
      "kills",
+     "first_kills",
      "plants",
-     "bounds"
+     "totals",
+     "bounds",
+     "zone_min_deaths"
     ],
     "title": "MapDetail"
+   },
+   "MapFloor": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "size": {
+      "type": "number",
+      "title": "Size"
+     },
+     "runs": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "type": "array",
+       "maxItems": 3,
+       "minItems": 3
+      },
+      "type": "array",
+      "title": "Runs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "size",
+     "runs"
+    ],
+    "title": "MapFloor",
+    "description": "Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`."
    },
    "MapFrequency": {
     "properties": {
@@ -5921,6 +6649,16 @@
        }
       ],
       "title": "Site Label Source"
+     },
+     "floor": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MapFloor"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
@@ -5929,7 +6667,8 @@
      "callouts",
      "sites",
      "bounds",
-     "site_label_source"
+     "site_label_source",
+     "floor"
     ],
     "title": "MapGeometryOut"
    },
@@ -6197,6 +6936,10 @@
    },
    "MapScore": {
     "properties": {
+     "replay_counted": {
+      "type": "boolean",
+      "title": "Replay Counted"
+     },
      "game_id": {
       "type": "string",
       "title": "Game Id"
@@ -6264,6 +7007,7 @@
     },
     "type": "object",
     "required": [
+     "replay_counted",
      "game_id",
      "game_number",
      "session",
@@ -6484,6 +7228,16 @@
      "map": {
       "type": "string",
       "title": "Map"
+     },
+     "last_played": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Last Played"
+     },
+     "in_rotation": {
+      "type": "boolean",
+      "title": "In Rotation",
+      "description": "The team's circuit still played this map in the last 45 days of the data"
      }
     },
     "type": "object",
@@ -6502,9 +7256,35 @@
      "first_kill_rate",
      "plant_rate",
      "kd",
-     "map"
+     "map",
+     "last_played",
+     "in_rotation"
     ],
     "title": "MapTeamStats"
+   },
+   "MapTotals": {
+    "properties": {
+     "deaths": {
+      "type": "integer",
+      "title": "Deaths"
+     },
+     "first_kills": {
+      "type": "integer",
+      "title": "First Kills"
+     },
+     "plants": {
+      "type": "integer",
+      "title": "Plants"
+     }
+    },
+    "type": "object",
+    "required": [
+     "deaths",
+     "first_kills",
+     "plants"
+    ],
+    "title": "MapTotals",
+    "description": "Events with a position; the plotted points are a random sample of them."
    },
    "MatchItem": {
     "properties": {
@@ -6672,6 +7452,167 @@
      "items"
     ],
     "title": "MatchPage"
+   },
+   "Matchup": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "read": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Read",
+      "description": "Tactical read of the lean; a hypothesis, never an observation"
+     },
+     "us": {
+      "$ref": "#/components/schemas/MatchupSide"
+     },
+     "them": {
+      "$ref": "#/components/schemas/MatchupSide"
+     },
+     "lean": {
+      "type": "string",
+      "enum": [
+       "us",
+       "them",
+       "clash",
+       "even",
+       "unknown"
+      ],
+      "title": "Lean"
+     },
+     "signals": {
+      "type": "integer",
+      "title": "Signals",
+      "description": "How many of the two teams' flags support the lean (0-2)"
+     },
+     "combined_gap": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Combined Gap",
+      "description": "(our rate - league) minus (their rate - league); for sorting only"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "title",
+     "read",
+     "us",
+     "them",
+     "lean",
+     "signals",
+     "combined_gap"
+    ],
+    "title": "Matchup"
+   },
+   "MatchupSide": {
+    "properties": {
+     "rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rate"
+     },
+     "successes": {
+      "type": "integer",
+      "title": "Successes"
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "metric": {
+      "type": "string",
+      "title": "Metric"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "league": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "League"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "above",
+       "below",
+       "inconclusive",
+       "insufficient"
+      ],
+      "title": "Verdict"
+     },
+     "recent": {
+      "$ref": "#/components/schemas/Metric"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rate",
+     "successes",
+     "n",
+     "low",
+     "high",
+     "metric",
+     "label",
+     "league",
+     "verdict",
+     "recent"
+    ],
+    "title": "MatchupSide"
    },
    "Metric": {
     "properties": {
@@ -7184,6 +8125,77 @@
     ],
     "title": "OpPlayer"
    },
+   "OpPresence": {
+    "properties": {
+     "team_rounds": {
+      "type": "integer",
+      "title": "Team Rounds"
+     },
+     "with_op": {
+      "type": "integer",
+      "title": "With Op"
+     },
+     "op_round_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Op Round Share"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_rounds",
+     "with_op",
+     "op_round_share"
+    ],
+    "title": "OpPresence",
+    "description": "Team-rounds in which at least one player held an Operator when the buy phase ended."
+   },
+   "OpReference": {
+    "properties": {
+     "team_rounds": {
+      "type": "integer",
+      "title": "Team Rounds"
+     },
+     "with_op": {
+      "type": "integer",
+      "title": "With Op"
+     },
+     "op_round_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Op Round Share"
+     },
+     "circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Circuit"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_rounds",
+     "with_op",
+     "op_round_share",
+     "circuit"
+    ],
+    "title": "OpReference"
+   },
    "OpTeam": {
     "properties": {
      "team_id": {
@@ -7363,6 +8375,15 @@
       "type": "array",
       "title": "Maps"
      },
+     "league": {
+      "$ref": "#/components/schemas/OpReference",
+      "description": "All teams in scope, or the selected team's circuit"
+     },
+     "total_op_kills": {
+      "type": "integer",
+      "title": "Total Op Kills",
+      "description": "Operator kills by every player, listed or not"
+     },
      "min_op_rounds": {
       "type": "integer",
       "title": "Min Op Rounds"
@@ -7373,6 +8394,8 @@
      "players",
      "teams",
      "maps",
+     "league",
+     "total_op_kills",
      "min_op_rounds"
     ],
     "title": "OperatorBoard"
@@ -7684,6 +8707,14 @@
      "player": {
       "$ref": "#/components/schemas/PlayerInfo"
      },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerTeam"
+      },
+      "type": "array",
+      "title": "Teams",
+      "description": "Teams these figures were played for, latest first"
+     },
      "main_role": {
       "anyOf": [
        {
@@ -7740,6 +8771,16 @@
       "type": "array",
       "title": "Abilities"
      },
+     "baseline_circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Baseline Circuit",
+      "description": "Whose players the tendencies and clutch rates are compared with"
+     },
      "tendencies": {
       "items": {
        "$ref": "#/components/schemas/Tendency"
@@ -7758,6 +8799,7 @@
     "type": "object",
     "required": [
      "player",
+     "teams",
      "main_role",
      "totals",
      "agents",
@@ -7766,6 +8808,7 @@
      "trend",
      "weapons",
      "abilities",
+     "baseline_circuit",
      "tendencies",
      "clutch"
     ],
@@ -8011,6 +9054,35 @@
     ],
     "title": "PlayerStats"
    },
+   "PlayerTeam": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "rounds": {
+      "type": "integer",
+      "title": "Rounds"
+     },
+     "last_played": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Last Played"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "name",
+     "rounds",
+     "last_played"
+    ],
+    "title": "PlayerTeam"
+   },
    "Point": {
     "properties": {
      "x": {
@@ -8028,6 +9100,851 @@
      "y"
     ],
     "title": "Point"
+   },
+   "PrepComp": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "composition": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Composition"
+     },
+     "played": {
+      "type": "integer",
+      "title": "Played"
+     },
+     "won": {
+      "type": "integer",
+      "title": "Won"
+     },
+     "last_played": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Last Played"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "composition",
+     "played",
+     "won",
+     "last_played"
+    ],
+    "title": "PrepComp"
+   },
+   "PrepMap": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "us": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PrepMapTeam"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "them": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PrepMapTeam"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gap": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RateGap"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "edge": {
+      "type": "string",
+      "enum": [
+       "us",
+       "them",
+       "even",
+       "unknown"
+      ],
+      "title": "Edge"
+     },
+     "in_rotation": {
+      "type": "boolean",
+      "title": "In Rotation"
+     },
+     "league_last_played": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "League Last Played"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "us",
+     "them",
+     "gap",
+     "edge",
+     "in_rotation",
+     "league_last_played"
+    ],
+    "title": "PrepMap"
+   },
+   "PrepMapTeam": {
+    "properties": {
+     "maps": {
+      "type": "integer",
+      "title": "Maps"
+     },
+     "maps_won": {
+      "type": "integer",
+      "title": "Maps Won"
+     },
+     "map_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Map Win Rate"
+     },
+     "rounds_played": {
+      "type": "integer",
+      "title": "Rounds Played"
+     },
+     "round_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round Win Rate"
+     },
+     "atk_round_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atk Round Win Rate"
+     },
+     "def_round_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Def Round Win Rate"
+     },
+     "atk_rounds": {
+      "type": "integer",
+      "title": "Atk Rounds"
+     },
+     "def_rounds": {
+      "type": "integer",
+      "title": "Def Rounds"
+     },
+     "pistol_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pistol Win Rate"
+     },
+     "pistols_played": {
+      "type": "integer",
+      "title": "Pistols Played"
+     },
+     "first_kill_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Kill Rate"
+     },
+     "plant_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plant Rate"
+     },
+     "kd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kd"
+     },
+     "rounds_won": {
+      "type": "integer",
+      "title": "Rounds Won"
+     },
+     "last_played": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Last Played"
+     },
+     "recent_series": {
+      "type": "integer",
+      "title": "Recent Series"
+     }
+    },
+    "type": "object",
+    "required": [
+     "maps",
+     "maps_won",
+     "map_win_rate",
+     "rounds_played",
+     "round_win_rate",
+     "atk_round_win_rate",
+     "def_round_win_rate",
+     "atk_rounds",
+     "def_rounds",
+     "pistol_win_rate",
+     "pistols_played",
+     "first_kill_rate",
+     "plant_rate",
+     "kd",
+     "rounds_won",
+     "last_played",
+     "recent_series"
+    ],
+    "title": "PrepMapTeam"
+   },
+   "PrepOperator": {
+    "properties": {
+     "team": {
+      "$ref": "#/components/schemas/OpPresence"
+     },
+     "league": {
+      "$ref": "#/components/schemas/OpPresence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team",
+     "league"
+    ],
+    "title": "PrepOperator"
+   },
+   "PrepOut": {
+    "properties": {
+     "us": {
+      "$ref": "#/components/schemas/PrepTeam"
+     },
+     "them": {
+      "$ref": "#/components/schemas/PrepTeam"
+     },
+     "matchups": {
+      "items": {
+       "$ref": "#/components/schemas/Matchup"
+      },
+      "type": "array",
+      "title": "Matchups"
+     },
+     "maps": {
+      "items": {
+       "$ref": "#/components/schemas/PrepMap"
+      },
+      "type": "array",
+      "title": "Maps"
+     },
+     "sites": {
+      "items": {
+       "$ref": "#/components/schemas/PrepSite"
+      },
+      "type": "array",
+      "title": "Sites"
+     },
+     "head_to_head": {
+      "items": {
+       "$ref": "#/components/schemas/MatchItem"
+      },
+      "type": "array",
+      "title": "Head To Head"
+     },
+     "recent_maps": {
+      "type": "integer",
+      "title": "Recent Maps"
+     },
+     "recent_series": {
+      "type": "integer",
+      "title": "Recent Series"
+     },
+     "min_maps": {
+      "type": "integer",
+      "title": "Min Maps"
+     },
+     "rotation_days": {
+      "type": "integer",
+      "title": "Rotation Days"
+     }
+    },
+    "type": "object",
+    "required": [
+     "us",
+     "them",
+     "matchups",
+     "maps",
+     "sites",
+     "head_to_head",
+     "recent_maps",
+     "recent_series",
+     "min_maps",
+     "rotation_days"
+    ],
+    "title": "PrepOut"
+   },
+   "PrepPlayer": {
+    "properties": {
+     "maps": {
+      "type": "integer",
+      "title": "Maps"
+     },
+     "maps_won": {
+      "type": "integer",
+      "title": "Maps Won"
+     },
+     "rounds": {
+      "type": "integer",
+      "title": "Rounds"
+     },
+     "kills": {
+      "type": "integer",
+      "title": "Kills"
+     },
+     "deaths": {
+      "type": "integer",
+      "title": "Deaths"
+     },
+     "assists": {
+      "type": "integer",
+      "title": "Assists"
+     },
+     "kd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kd"
+     },
+     "adr": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adr"
+     },
+     "kast": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kast"
+     },
+     "kpr": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kpr"
+     },
+     "fkpr": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fkpr"
+     },
+     "fdpr": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fdpr"
+     },
+     "first_kills": {
+      "type": "integer",
+      "title": "First Kills"
+     },
+     "first_deaths": {
+      "type": "integer",
+      "title": "First Deaths"
+     },
+     "opening_win_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opening Win Rate"
+     },
+     "hs_kill_pct": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hs Kill Pct"
+     },
+     "head_hit_pct": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Head Hit Pct"
+     },
+     "trade_kills": {
+      "type": "integer",
+      "title": "Trade Kills"
+     },
+     "traded_death_pct": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Traded Death Pct"
+     },
+     "multikill_rounds": {
+      "type": "integer",
+      "title": "Multikill Rounds"
+     },
+     "operator_kills": {
+      "type": "integer",
+      "title": "Operator Kills"
+     },
+     "operator_rounds": {
+      "type": "integer",
+      "title": "Operator Rounds"
+     },
+     "casts_per_round": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Casts Per Round"
+     },
+     "plants": {
+      "type": "integer",
+      "title": "Plants"
+     },
+     "defuses": {
+      "type": "integer",
+      "title": "Defuses"
+     },
+     "player_id": {
+      "type": "string",
+      "title": "Player Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "agents": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Agents"
+     },
+     "tags": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "opener",
+        "first_to_die",
+        "damage",
+        "operator"
+       ]
+      },
+      "type": "array",
+      "title": "Tags"
+     }
+    },
+    "type": "object",
+    "required": [
+     "maps",
+     "maps_won",
+     "rounds",
+     "kills",
+     "deaths",
+     "assists",
+     "kd",
+     "adr",
+     "kast",
+     "kpr",
+     "fkpr",
+     "fdpr",
+     "first_kills",
+     "first_deaths",
+     "opening_win_rate",
+     "hs_kill_pct",
+     "head_hit_pct",
+     "trade_kills",
+     "traded_death_pct",
+     "multikill_rounds",
+     "operator_kills",
+     "operator_rounds",
+     "casts_per_round",
+     "plants",
+     "defuses",
+     "player_id",
+     "name",
+     "agents",
+     "tags"
+    ],
+    "title": "PrepPlayer"
+   },
+   "PrepSite": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "site": {
+      "type": "string",
+      "title": "Site"
+     },
+     "their_plants": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "our_retakes": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "our_plants": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "their_retakes": {
+      "$ref": "#/components/schemas/Metric"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "site",
+     "their_plants",
+     "our_retakes",
+     "our_plants",
+     "their_retakes"
+    ],
+    "title": "PrepSite"
+   },
+   "PrepTeam": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "circuit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Circuit"
+     },
+     "maps": {
+      "type": "integer",
+      "title": "Maps"
+     },
+     "maps_won": {
+      "type": "integer",
+      "title": "Maps Won"
+     },
+     "rounds": {
+      "type": "integer",
+      "title": "Rounds"
+     },
+     "rounds_won": {
+      "type": "integer",
+      "title": "Rounds Won"
+     },
+     "last_played": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Played"
+     },
+     "baseline_circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Baseline Circuit"
+     },
+     "operator": {
+      "$ref": "#/components/schemas/PrepOperator"
+     },
+     "lineup": {
+      "items": {
+       "$ref": "#/components/schemas/PrepPlayer"
+      },
+      "type": "array",
+      "title": "Lineup"
+     },
+     "comps": {
+      "items": {
+       "$ref": "#/components/schemas/PrepComp"
+      },
+      "type": "array",
+      "title": "Comps"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "name",
+     "circuit",
+     "maps",
+     "maps_won",
+     "rounds",
+     "rounds_won",
+     "last_played",
+     "baseline_circuit",
+     "operator",
+     "lineup",
+     "comps"
+    ],
+    "title": "PrepTeam"
+   },
+   "RateGap": {
+    "properties": {
+     "diff": {
+      "type": "number",
+      "title": "Diff"
+     },
+     "low": {
+      "type": "number",
+      "title": "Low"
+     },
+     "high": {
+      "type": "number",
+      "title": "High"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "first",
+       "second",
+       "inconclusive",
+       "insufficient"
+      ],
+      "title": "Verdict"
+     }
+    },
+    "type": "object",
+    "required": [
+     "diff",
+     "low",
+     "high",
+     "verdict"
+    ],
+    "title": "RateGap",
+    "description": "First team's rate minus the second's, with a 90% interval."
+   },
+   "RateInterval": {
+    "properties": {
+     "rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rate"
+     },
+     "successes": {
+      "type": "integer",
+      "title": "Successes"
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rate",
+     "successes",
+     "n",
+     "low",
+     "high"
+    ],
+    "title": "RateInterval",
+    "description": "A rate with its 90% interval (see docs/METHODOLOGY.md section 4)."
+   },
+   "ReliabilityCheck": {
+    "properties": {
+     "interval_check": {
+      "$ref": "#/components/schemas/IntervalCheck"
+     },
+     "backtest": {
+      "$ref": "#/components/schemas/Backtest"
+     }
+    },
+    "type": "object",
+    "required": [
+     "interval_check",
+     "backtest"
+    ],
+    "title": "ReliabilityCheck"
+   },
+   "ReliabilityOut": {
+    "properties": {
+     "design_effects": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Design Effects"
+     },
+     "teams": {
+      "$ref": "#/components/schemas/ReliabilityCheck"
+     },
+     "players": {
+      "$ref": "#/components/schemas/ReliabilityCheck"
+     }
+    },
+    "type": "object",
+    "required": [
+     "design_effects",
+     "teams",
+     "players"
+    ],
+    "title": "ReliabilityOut"
    },
    "ReportIn": {
     "properties": {
@@ -8532,7 +10449,19 @@
         "type": "null"
        }
       ],
-      "title": "Agents"
+      "title": "Agents",
+      "description": "Most played first"
+     },
+     "last_played": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Last Played",
+      "description": "Latest map for this team, whatever the map or event filter"
+     },
+     "recent_maps": {
+      "type": "integer",
+      "title": "Recent Maps",
+      "description": "Maps played among the team's latest ones (see roster_recent_maps)"
      }
     },
     "type": "object",
@@ -8564,9 +10493,159 @@
      "defuses",
      "player_id",
      "name",
-     "agents"
+     "agents",
+     "last_played",
+     "recent_maps"
     ],
     "title": "RosterPlayer"
+   },
+   "RoundBehind": {
+    "properties": {
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     },
+     "series_id": {
+      "type": "string",
+      "title": "Series Id"
+     },
+     "round_number": {
+      "type": "integer",
+      "title": "Round Number"
+     },
+     "scheduled_start": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled Start"
+     },
+     "event": {
+      "type": "string",
+      "title": "Event"
+     },
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "opponent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent Id"
+     },
+     "opponent_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent Name"
+     },
+     "side": {
+      "type": "string",
+      "enum": [
+       "attacker",
+       "defender"
+      ],
+      "title": "Side"
+     },
+     "success": {
+      "type": "boolean",
+      "title": "Success"
+     },
+     "won": {
+      "type": "boolean",
+      "title": "Won"
+     },
+     "buy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Buy"
+     },
+     "opp_buy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opp Buy"
+     },
+     "first_kill": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Kill"
+     },
+     "planted": {
+      "type": "boolean",
+      "title": "Planted"
+     },
+     "site": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Site"
+     },
+     "win_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Win Type"
+     }
+    },
+    "type": "object",
+    "required": [
+     "game_id",
+     "series_id",
+     "round_number",
+     "scheduled_start",
+     "event",
+     "map",
+     "opponent_id",
+     "opponent_name",
+     "side",
+     "success",
+     "won",
+     "buy",
+     "opp_buy",
+     "first_kill",
+     "planted",
+     "site",
+     "win_type"
+    ],
+    "title": "RoundBehind",
+    "description": "One round in the sample of a team's round metric."
    },
    "RoundOut": {
     "properties": {
@@ -8790,6 +10869,90 @@
     ],
     "title": "RoundOut"
    },
+   "RoundsBehind": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "team_name": {
+      "type": "string",
+      "title": "Team Name"
+     },
+     "metric": {
+      "type": "string",
+      "title": "Metric"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "total": {
+      "$ref": "#/components/schemas/Metric"
+     },
+     "by_side": {
+      "items": {
+       "$ref": "#/components/schemas/SideRate"
+      },
+      "type": "array",
+      "title": "By Side",
+      "description": "Attack and defense; empty for a metric that exists on one side only"
+     },
+     "baseline_circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Baseline Circuit"
+     },
+     "outcome": {
+      "type": "string",
+      "enum": [
+       "all",
+       "success",
+       "failure"
+      ],
+      "title": "Outcome"
+     },
+     "matching": {
+      "type": "integer",
+      "title": "Matching"
+     },
+     "limit": {
+      "type": "integer",
+      "title": "Limit"
+     },
+     "offset": {
+      "type": "integer",
+      "title": "Offset"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/RoundBehind"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "team_name",
+     "metric",
+     "label",
+     "total",
+     "by_side",
+     "baseline_circuit",
+     "outcome",
+     "matching",
+     "limit",
+     "offset",
+     "items"
+    ],
+    "title": "RoundsBehind"
+   },
    "RunRequest": {
     "properties": {
      "kind": {
@@ -8939,6 +11102,7 @@
       "default": false
      }
     },
+    "additionalProperties": false,
     "type": "object",
     "title": "Scope"
    },
@@ -9170,6 +11334,10 @@
    },
    "SeriesMap": {
     "properties": {
+     "replay_counted": {
+      "type": "boolean",
+      "title": "Replay Counted"
+     },
      "game_id": {
       "type": "string",
       "title": "Game Id"
@@ -9271,6 +11439,7 @@
     },
     "type": "object",
     "required": [
+     "replay_counted",
      "game_id",
      "game_number",
      "session",
@@ -9331,6 +11500,93 @@
      "casts_per_player_round"
     ],
     "title": "SeriesUsage"
+   },
+   "SideRate": {
+    "properties": {
+     "rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rate"
+     },
+     "successes": {
+      "type": "integer",
+      "title": "Successes"
+     },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "side": {
+      "type": "string",
+      "enum": [
+       "attacker",
+       "defender"
+      ],
+      "title": "Side"
+     },
+     "league": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "League",
+      "description": "Average of the team's own circuit on the same side"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "above",
+       "below",
+       "inconclusive",
+       "insufficient"
+      ],
+      "title": "Verdict"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rate",
+     "successes",
+     "n",
+     "low",
+     "high",
+     "side",
+     "league",
+     "verdict"
+    ],
+    "title": "SideRate"
    },
    "SideSplit": {
     "properties": {
@@ -9578,6 +11834,11 @@
    },
    "StatusOut": {
     "properties": {
+     "sample_data": {
+      "type": "boolean",
+      "title": "Sample Data",
+      "description": "True when the database holds the fictional sample, not GRID data"
+     },
      "counts": {
       "additionalProperties": {
        "type": "integer"
@@ -9621,6 +11882,7 @@
     },
     "type": "object",
     "required": [
+     "sample_data",
      "counts",
      "ingest_runs",
      "coverage",
@@ -9740,12 +12002,12 @@
       "type": "array",
       "title": "Map Matrix"
      },
-     "baseline_metrics": {
+     "gaps": {
       "additionalProperties": {
-       "$ref": "#/components/schemas/Metric"
+       "$ref": "#/components/schemas/RateGap"
       },
       "type": "object",
-      "title": "Baseline Metrics"
+      "title": "Gaps"
      }
     },
     "type": "object",
@@ -9753,7 +12015,7 @@
      "teams",
      "head_to_head",
      "map_matrix",
-     "baseline_metrics"
+     "gaps"
     ],
     "title": "TeamCompareOut"
    },
@@ -9861,7 +12123,7 @@
      },
      "round_metrics": {
       "additionalProperties": {
-       "$ref": "#/components/schemas/Metric"
+       "$ref": "#/components/schemas/RateInterval"
       },
       "type": "object",
       "title": "Round Metrics"
@@ -9872,6 +12134,16 @@
       },
       "type": "object",
       "title": "Baseline Metrics"
+     },
+     "baseline_circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Baseline Circuit",
+      "description": "Whose average the team is compared with: its own circuit"
      },
      "strengths_weaknesses": {
       "items": {
@@ -9921,6 +12193,11 @@
       "type": "array",
       "title": "Roster"
      },
+     "roster_recent_maps": {
+      "type": "integer",
+      "title": "Roster Recent Maps",
+      "description": "How many of the team's latest maps `recent_maps` looks at"
+     },
      "form": {
       "items": {
        "$ref": "#/components/schemas/FormEntry"
@@ -9942,6 +12219,7 @@
      "summary",
      "round_metrics",
      "baseline_metrics",
+     "baseline_circuit",
      "strengths_weaknesses",
      "maps",
      "economy",
@@ -9950,6 +12228,7 @@
      "compositions",
      "agents",
      "roster",
+     "roster_recent_maps",
      "form",
      "recent_matches"
     ],
@@ -10425,6 +12704,28 @@
       "type": "number",
       "title": "Value"
      },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low"
+     },
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
      "peer_value": {
       "type": "number",
       "title": "Peer Value"
@@ -10442,13 +12743,23 @@
       "enum": [
        "higher",
        "lower",
+       "unclear",
        "similar"
       ],
       "title": "Direction"
      },
+     "n": {
+      "type": "integer",
+      "title": "N"
+     },
+     "unit": {
+      "type": "string",
+      "title": "Unit"
+     },
      "n_rounds": {
       "type": "integer",
-      "title": "N Rounds"
+      "title": "N Rounds",
+      "description": "Rounds on the main role in scope"
      }
     },
     "type": "object",
@@ -10456,13 +12767,18 @@
      "metric",
      "label",
      "value",
+     "low",
+     "high",
      "peer_value",
      "peer_group",
      "relative_diff",
      "direction",
+     "n",
+     "unit",
      "n_rounds"
     ],
-    "title": "Tendency"
+    "title": "Tendency",
+    "description": "A player's figure on their main role, next to the average of everyone in that role."
    },
    "TimingBucket": {
     "properties": {
@@ -10771,6 +13087,45 @@
     ],
     "title": "TrendPoint"
    },
+   "Ultimates": {
+    "properties": {
+     "casts": {
+      "type": "integer",
+      "title": "Casts"
+     },
+     "player_rounds": {
+      "type": "integer",
+      "title": "Player Rounds"
+     },
+     "per_100_rounds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per 100 Rounds"
+     },
+     "agents_not_logged": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Agents Not Logged"
+     }
+    },
+    "type": "object",
+    "required": [
+     "casts",
+     "player_rounds",
+     "per_100_rounds",
+     "agents_not_logged"
+    ],
+    "title": "Ultimates",
+    "description": "Ultimates per 100 rounds, only for agents whose ultimate GRID logs as an ability use."
+   },
    "UtilityPositions": {
     "properties": {
      "map": {
@@ -10831,6 +13186,9 @@
       "type": "array",
       "title": "Abilities"
      },
+     "ultimates": {
+      "$ref": "#/components/schemas/Ultimates"
+     },
      "timing": {
       "items": {
        "$ref": "#/components/schemas/TimingRow"
@@ -10870,6 +13228,7 @@
     "type": "object",
     "required": [
      "abilities",
+     "ultimates",
      "timing",
      "per_series",
      "opening_patterns",

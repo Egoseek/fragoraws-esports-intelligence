@@ -1,0 +1,75 @@
+/* Paper: light colors, no navigation, and panels that are not cut in half. */
+@media print {
+  :root,
+  .dark {
+    --background: #ffffff;
+    --foreground: #14181f;
+    --panel: #ffffff;
+    --card: #ffffff;
+    --card-foreground: #14181f;
+    --popover: #ffffff;
+    --popover-foreground: #14181f;
+    --row-hover: transparent;
+    --row-mark: #eef4fb;
+    --muted: #eceff3;
+    --muted-foreground: #4b5563;
+    --accent: #eceff3;
+    --accent-foreground: #14181f;
+    --secondary: #eceff3;
+    --secondary-foreground: #14181f;
+    --primary: #0b66a8;
+    --primary-foreground: #ffffff;
+    --border: #cfd6df;
+    --input: #cfd6df;
+    --good: #0d7a47;
+    --bad: #b4262a;
+    --warn: #8a5a00;
+    color-scheme: light;
+  }
+  @page {
+    margin: 12mm;
+  }
+  html {
+    font-size: 13px;
+  }
+  body {
+    background: none !important;
+    /* At 80% the widest tables fit an A4 page, and a match plan takes about four pages. */
+    zoom: 0.8;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .fade-in {
+    animation: none !important;
+  }
+  .avoid-break,
+  tr,
+  li {
+    break-inside: avoid;
+  }
+  /* Frames as outlines inside the box: a ring is a shadow, which is cut off at the edge of the paper. */
+  .ring-1:not(.print\:ring-0) {
+    box-shadow: none !important;
+    outline: 1px solid var(--tw-ring-color, currentcolor);
+    outline-offset: -1px;
+  }
+  /* Scroll boxes show everything on paper, and nothing stays in place while scrolling. */
+  .scrollbar-thin {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  thead,
+  th,
+  td {
+    position: static !important;
+  }
+}

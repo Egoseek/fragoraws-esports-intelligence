@@ -68,7 +68,7 @@ export function QueryView<T>({
 }) {
   if (query.error && !query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} className={className} />;
   if (query.data === undefined) return <>{loading ?? <LoadingBlock className={className} />}</>;
-  if (isEmpty?.(query.data)) return <>{empty ?? <EmptyState className={className}>No data matches the current scope. Try widening the filters.</EmptyState>}</>;
+  if (isEmpty?.(query.data)) return <>{empty ?? <EmptyState className={className}>Nothing matches the current filters. Try widening them.</EmptyState>}</>;
   return (
     <div className={cn("transition-opacity duration-200", query.isPlaceholderData && "pointer-events-none opacity-55", className)} aria-busy={query.isFetching}>
       {children(query.data)}
