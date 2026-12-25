@@ -34,6 +34,12 @@ export function date(v: string | null | undefined): string {
   return new Date(v).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+/** The day on which something was done in this app (a report, a data import), in the time zone of the reader. */
+export function localDate(v: string | null | undefined): string {
+  if (!v) return DASH;
+  return new Date(v).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
 export function shortDate(v: string | null | undefined): string {
   if (!v) return DASH;
   return new Date(v).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

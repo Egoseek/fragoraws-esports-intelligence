@@ -6,7 +6,7 @@ import { EvidenceBadge } from "@/components/kit/badges";
 import { Button } from "@/components/ui/button";
 import type { S } from "@/lib/api";
 import { downloadText, slugify } from "@/lib/assistant";
-import { date, num } from "@/lib/format";
+import { localDate, num } from "@/lib/format";
 import { useStatus } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +54,7 @@ export function ScoutingReportView({ report, meta, grounding, className }: { rep
         <div className="mb-2 hidden text-[11px] font-semibold tracking-[0.14em] text-primary uppercase print:block">Cloud9 Esports Intelligence</div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
           <SourceBadge source={meta.source} />
-          {meta.createdAt && <span>{date(meta.createdAt)}</span>}
+          {meta.createdAt && <span>{localDate(meta.createdAt)}</span>}
           {meta.scopeText && <span>· Filters: {meta.scopeText}</span>}
         </div>
         <h2 className="mt-2.5 text-xl font-semibold tracking-tight text-balance">{report.title}</h2>

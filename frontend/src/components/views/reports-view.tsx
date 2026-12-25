@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api, type S } from "@/lib/api";
 import { KIND_LABEL, useAssistantStatus, type ReportKind } from "@/lib/assistant";
-import { DASH, date, num, pct, plural, points, shortDate } from "@/lib/format";
+import { DASH, date, localDate, num, pct, plural, points, shortDate } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useApi, useStatus } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
@@ -111,7 +111,7 @@ function SavedReports() {
                 cell: (r) => (r.figures_checked ? <span className={r.figures_matched === r.figures_checked ? undefined : "text-warn"}>{`${num(r.figures_matched)} of ${num(r.figures_checked)}`}</span> : DASH),
                 sort: (r) => (r.figures_checked ? (r.figures_matched ?? 0) / r.figures_checked : null),
               },
-              { key: "created", header: "Saved", align: "right", cell: (r) => date(r.created_at), sort: (r) => r.created_at },
+              { key: "created", header: "Saved", align: "right", cell: (r) => localDate(r.created_at), sort: (r) => r.created_at },
             ]}
           />
         )}
@@ -286,7 +286,7 @@ function Totals({ s }: { s: S["StatusOut"] }) {
           <StatTile label="Teams" value={num(k.teams)} sub={plural(k.players, "player")} />
           <StatTile
             label="Data loaded"
-            value={<span className="text-lg">{load ? date(load.finished_at ?? load.started_at) : DASH}</span>}
+            value={<span className="text-lg">{load ? localDate(load.finished_at ?? load.started_at) : DASH}</span>}
             sub={load && `${num(load.series_ok)} series, ${load.series_failed ? `${num(load.series_failed)} failed` : "none failed"}`}
           />
         </StatGrid>

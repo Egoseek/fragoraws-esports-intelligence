@@ -1,7 +1,7 @@
 "use client";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { date, num } from "@/lib/format";
+import { localDate, num } from "@/lib/format";
 import { useStatus } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ export function ApiStatus() {
         ) : data ? (
           <span>
             {data.sample_data ? "Fictional sample data:" : "Historical match data:"} {num(data.counts.series)} series · {num(data.counts.game)} maps · {num(data.counts.round)} rounds.
-            {last ? ` Loaded on ${date(last.finished_at ?? last.started_at)}.` : ""}
+            {last ? ` Loaded on ${localDate(last.finished_at ?? last.started_at)}.` : ""}
           </span>
         ) : (
           "Checking the API…"
