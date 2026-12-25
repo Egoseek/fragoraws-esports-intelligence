@@ -26,7 +26,6 @@ import { ScopedLink } from "@/components/domain/links";
 import { PlayerPicker } from "@/components/domain/player-picker";
 import { GROUNDING_INFO, GroundingSummary, OFFLINE_RULES, ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
 import { TeamPicker } from "@/components/domain/team-picker";
-import { Pill } from "@/components/kit/badges";
 import { Panel } from "@/components/kit/panel";
 import { Segmented } from "@/components/kit/segmented";
 import { ErrorState } from "@/components/kit/states";
@@ -55,7 +54,7 @@ const SUGGESTED = [
 
 type Engine = "claude" | "template";
 const ENGINE: Record<Engine, { name: string; icon: LucideIcon }> = {
-  claude: { name: "Claude", icon: Bot },
+  claude: { name: "AI", icon: Bot },
   template: { name: OFFLINE_RULES, icon: Cpu },
 };
 
@@ -68,7 +67,6 @@ type Run = {
   choice: Params;
   key: string;
   engine: Engine;
-  model?: string | null;
   phase: "running" | "done" | "error" | "cancelled";
   steps: Step[];
   startedAt: number;
@@ -86,7 +84,7 @@ function reduce(r: Run, e: RunEvent): Run {
   switch (e.type) {
     case "status": {
       const step: Step = { key: `s${r.steps.length}`, kind: "status", label: e.data.message, status: "info" };
-      return { ...r, engine: e.data.mode ?? r.engine, model: e.data.model ?? r.model, steps: [...r.steps, step] };
+      return { ...r, engine: e.data.mode ?? r.engine, steps: [...r.steps, step] };
     }
     case "tool": {
       const t = e.data;
@@ -121,7 +119,7 @@ function whatIsMissing(kind: ReportKind, engine: Engine, c: { team?: string; opp
   if (kind === "team") return c.team ? null : "Choose a team.";
   if (kind === "player") return c.player ? null : "Choose a player.";
   if (kind === "compare") return !c.opponent ? "Choose the opponent." : !c.team ? "Choose our team." : c.team === c.opponent ? "Choose two different teams." : null;
-  if (engine !== "claude") return "Questions need Claude.";
+  if (engine !== "claude") return "Questions need the AI.";
   return c.question.trim().length < MIN_QUESTION ? `Write at least ${MIN_QUESTION} characters.` : null;
 }
 
@@ -302,7 +300,7 @@ export function AssistantView() {
                   onChange={setPreferred}
                   className="h-8 items-center"
                   options={[
-                    ["claude", <><Bot className="size-3.5" aria-hidden /> Claude</>],
+                    ["claude", <><Bot className="size-3.5" aria-hidden /> {ENGINE.claude.name}</>],
                     ["template", <><Cpu className="size-3.5" aria-hidden /> {OFFLINE_RULES}</>],
                   ]}
                 />
@@ -324,7 +322,7 @@ export function AssistantView() {
           )}
           {kind === "question" && engine !== "claude" && status.data && (
             <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
-              Your own questions need Claude. The offline rules can only put together team, player and matchup reports.
+              Your own questions need the AI. The offline rules can only put together team, player and matchup reports.
             </p>
           )}
           {kind !== "question" && engine === "claude" && (
@@ -400,7 +398,6 @@ function TextField({ label, value, onChange, rows, placeholder, describedBy }: {
   );
 }
 
-const code = "rounded bg-muted px-1 py-px text-[11px]";
 
 function ModeBanner({ query }: { query: UseQueryResult<S["AssistantStatus"], Error> }) {
   const status = query.data;
@@ -413,19 +410,11 @@ function ModeBanner({ query }: { query: UseQueryResult<S["AssistantStatus"], Err
         <Icon className="size-5" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          {claude ? "Claude is connected" : name}
-          {claude && <Pill>{status.model}</Pill>}
-        </div>
+        <div className="text-sm font-medium">{claude ? "The AI is connected" : name}</div>
         <p className="mt-1 max-w-4xl text-xs text-pretty text-muted-foreground">
-          {claude ? (
-            status.data_notice
-          ) : (
-            <>
-              Claude is not connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. To connect Claude, run <code className={code}>ant auth login</code> or set{" "}
-              <code className={code}>ANTHROPIC_API_KEY</code> in <code className={code}>.env</code>, then restart the API.
-            </>
-          )}
+          {claude
+            ? status.data_notice
+            : "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."}
         </p>
       </div>
     </div>
@@ -496,7 +485,7 @@ function RunView({ run, onRetry, onSave }: { run: Run; onRetry: () => void; onSa
           <ScoutingReportView
             report={r.report}
             grounding={r.grounding}
-            meta={{ source: r.source, model: r.model, servedBy: r.served_by, createdAt: r.created_at, scopeText: r.scope_text, question: r.params.question as string | null }}
+            meta={{ source: r.source, createdAt: r.created_at, scopeText: r.scope_text, question: r.params.question as string | null }}
           />
         ) : run.phase === "running" ? (
           <ReportSkeleton engine={run.engine} />
@@ -567,10 +556,10 @@ function RunLog({ run }: { run: Run }) {
     return () => clearInterval(t);
   }, [run.phase]);
   const elapsed = Math.max(0, (run.finishedAt ?? now) - run.startedAt) / 1000;
-  // Claude repeats a message when it starts another round of reading.
+  // The AI repeats a message when it starts another round of reading.
   const steps = run.steps.filter((s, i, all) => s.kind === "tool" || s.label !== all[i + 1]?.label);
   return (
-    <Panel title="Run log" action={<span className="tabular text-[11px] text-muted-foreground">{elapsed.toFixed(1)} s</span>} description={run.model ? `${ENGINE[run.engine].name} · ${run.model}` : ENGINE[run.engine].name}>
+    <Panel title="Run log" action={<span className="tabular text-[11px] text-muted-foreground">{elapsed.toFixed(1)} s</span>} description={ENGINE[run.engine].name}>
       <ol className="flex flex-col gap-1.5 text-xs">
         {steps.map((s, i) => {
           const { icon: Icon, className, text } = STEP[stepState(s, i === steps.length - 1, run.phase)];
@@ -597,7 +586,7 @@ function RunLog({ run }: { run: Run }) {
 function Usage({ usage, turns, toolCalls }: { usage: S["TokenUsage"]; turns: number; toolCalls: number }) {
   const { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: output } = usage;
   return (
-    <Panel title="Claude usage" description="For this report, all steps together">
+    <Panel title="AI usage" description="For this report, all steps together">
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Steps / data requests</dt>
         <dd className="tabular text-right">
@@ -622,7 +611,7 @@ function ReportSkeleton({ engine }: { engine: Engine }) {
     <div className="flex flex-col gap-4" aria-busy="true">
       <p className="text-xs text-pretty text-muted-foreground">
         {engine === "claude"
-          ? "Claude is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
+          ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
           : "The rules are putting the report together. This takes a few seconds."}
       </p>
       <Skeleton className="h-6 w-2/3" />

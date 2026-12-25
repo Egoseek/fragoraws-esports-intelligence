@@ -345,15 +345,15 @@ Code: `backend/app/assistant/`.
 
 ### Two engines, one contract
 
-| | Claude | Offline rules (no AI) |
+| | AI | Offline rules (no AI) |
 |---|---|---|
 | When | Anthropic credentials are configured (`ant auth login` or `ANTHROPIC_API_KEY`) | always available, offline |
-| How it works | `claude-opus-5-5` chooses which tools to call and writes the report | fixed rules over the same tool outputs (`template.py`) |
+| How it works | Claude (`claude-opus-5-5`) chooses which tools to call and writes the report | fixed rules over the same tool outputs (`template.py`) |
 | Report kinds | team, player, matchup, free-form question | team, player, matchup |
 
-Both engines produce the same structured `ScoutingReport`: a summary, sections of **findings** (Claude
-is asked for 3 to 6 sections, the offline team report has more), review areas, and data gaps. Each
-finding is labeled:
+The app uses the two names in the table heading. Both engines produce the same structured
+`ScoutingReport`: a summary, sections of **findings** (the AI is asked for 3 to 6 sections, the offline
+team report has more), review areas, and data gaps. Each finding is labeled:
 
 - **Observation:** a statement read directly from the statistics, with **evidence** attached
   (label, value, sample size).
@@ -376,7 +376,7 @@ are referred to by name or as "they", because the data does not say which pronou
 The Claude response is constrained to the report's JSON schema (structured outputs), and tool
 inputs are validated before they run. Server-side refusal fallbacks are enabled
 (`server-side-fallback-2026-07-01`, `fallbacks: "default"`). If the model declines, another model
-answers and the report records which model served it.
+answers. The app shows only "AI", and the database keeps the name of the model with each saved report.
 
 ### Two checks after every report
 

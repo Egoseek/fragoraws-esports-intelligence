@@ -2,6 +2,7 @@
 template-mode tests use the local database and are skipped when it is not reachable."""
 import asyncio
 import json
+import re
 import threading
 from types import SimpleNamespace
 
@@ -170,11 +171,12 @@ def _status_error(cls, status, body=None):
     (lambda: _status_error(anthropic.PaymentRequiredError, 402), "no credit left", False),
     (lambda: _status_error(anthropic.RateLimitError, 429), "Try again in a minute", True),
     (lambda: _status_error(anthropic.InternalServerError, 500), "Try again", True),
-    (lambda: anthropic.AnthropicError("profile expired"), "ant auth login", False),
+    (lambda: anthropic.AnthropicError("profile expired"), "Sign in again", False),
 ])
 def test_api_errors_tell_the_user_what_to_do(make, text, retryable):
     error = claude._api_error(make())
     assert text in str(error) and error.retryable is retryable
+    assert not re.search("claude|anthropic", str(error), re.IGNORECASE)  # the app only says "AI"
 
 
 def test_unparseable_stream_is_retried(fake):

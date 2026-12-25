@@ -14,20 +14,19 @@ type Report = S["ScoutingReport"];
 type Finding = S["Finding"];
 type Grounding = S["Grounding"];
 
-/** The engine that works without Claude, by the same name everywhere. */
+/** The engine that works without AI, by the same name everywhere. */
 export const OFFLINE_RULES = "Offline rules (no AI)";
 
 export type ReportMeta = {
   source: "ai" | "template" | string;
-  model?: string | null;
-  servedBy?: string | null;
   createdAt?: string | null;
   scopeText?: string | null;
   /** The coach's question, or the focus given for a team, player or matchup report. */
   question?: string | null;
 };
 
-export function SourceBadge({ source, model, servedBy }: Pick<ReportMeta, "source" | "model" | "servedBy">) {
+/** Says whether AI wrote the report. The README names the service, the app does not. */
+export function SourceBadge({ source }: Pick<ReportMeta, "source">) {
   const ai = source === "ai";
   const Icon = ai ? Bot : Cpu;
   return (
@@ -36,10 +35,9 @@ export function SourceBadge({ source, model, servedBy }: Pick<ReportMeta, "sourc
         "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tracking-wide ring-1",
         ai ? "bg-primary/10 text-primary ring-primary/25" : "bg-muted text-muted-foreground ring-border",
       )}
-      title={servedBy ? `Requested ${model}, answered by ${servedBy}` : undefined}
     >
       <Icon className="size-3" aria-hidden />
-      {ai ? `Claude · ${servedBy ?? model ?? "model"}` : OFFLINE_RULES}
+      {ai ? "AI" : OFFLINE_RULES}
     </span>
   );
 }
@@ -55,7 +53,7 @@ export function ScoutingReportView({ report, meta, grounding, className }: { rep
       <div>
         <div className="mb-2 hidden text-[11px] font-semibold tracking-[0.14em] text-primary uppercase print:block">Cloud9 Esports Intelligence</div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-          <SourceBadge source={meta.source} model={meta.model} servedBy={meta.servedBy} />
+          <SourceBadge source={meta.source} />
           {meta.createdAt && <span>{date(meta.createdAt)}</span>}
           {meta.scopeText && <span>· Filters: {meta.scopeText}</span>}
         </div>
@@ -144,10 +142,9 @@ function FindingRow({ f }: { f: Finding }) {
 /** Who wrote the report and what was checked. It belongs to the report, so it is printed with it. */
 function Origin({ meta, grounding }: { meta: ReportMeta; grounding?: Grounding | null }) {
   const status = useStatus().data;
-  const model = meta.servedBy ?? meta.model;
   return (
     <footer className="avoid-break flex flex-col gap-1 border-t border-border pt-3 text-[11px] leading-relaxed text-pretty text-muted-foreground">
-      <p>{meta.source === "ai" ? `Written by Claude${model ? ` (${model})` : ""} from the statistics in this app.` : "Put together by fixed rules from the statistics in this app. No AI was used."} A hypothesis is an interpretation to check on video.</p>
+      <p>{meta.source === "ai" ? "Written by AI from the statistics in this app." : "Put together by fixed rules from the statistics in this app. No AI was used."} A hypothesis is an interpretation to check on video.</p>
       {grounding && <p>{checkText(grounding)}</p>}
       {status && <p>{status.sample_data ? "Teams, players and results are fictional sample data." : "Contains figures from GRID match data, licensed for the hackathon only. Keep this report inside the team."}</p>}
     </footer>

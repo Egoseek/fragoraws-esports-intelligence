@@ -102,7 +102,7 @@ function SavedReports() {
                 sort: (r) => r.title,
               },
               { key: "kind", header: "Type", cell: (r) => KIND_LABEL[r.kind as ReportKind] ?? r.kind, sort: (r) => r.kind },
-              { key: "source", header: "Written by", cell: (r) => <SourceBadge source={r.source} model={r.model} />, sort: (r) => r.source },
+              { key: "source", header: "Written by", cell: (r) => <SourceBadge source={r.source} />, sort: (r) => r.source },
               {
                 key: "check",
                 header: "Figure check",
@@ -147,7 +147,7 @@ function SavedReport({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 <ScoutingReportView
                   report={r.report}
                   grounding={r.grounding}
-                  meta={{ source: r.source, model: r.model, createdAt: r.created_at, scopeText: text(r.params.scope_text), question: text(r.params.question) }}
+                  meta={{ source: r.source, createdAt: r.created_at, scopeText: text(r.params.scope_text), question: text(r.params.question) }}
                 />
               ) : (
                 <pre className="text-xs whitespace-pre-wrap">{r.content_md}</pre>
@@ -476,27 +476,21 @@ function AssistantSettings() {
     <Panel title="AI assistant">
       <QueryView query={st} loading={<LoadingBlock rows={4} />}>
         {(a) => {
-          const claude = a.mode === "claude";
+          const ai = a.mode === "claude";
           return (
             <div className="flex flex-col gap-3 text-xs">
               <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5">
                 <dt className="text-muted-foreground">Reports written by</dt>
-                <dd>{claude ? "Claude" : OFFLINE_RULES}</dd>
+                <dd>{ai ? "AI" : OFFLINE_RULES}</dd>
                 <dt className="text-muted-foreground">Connection</dt>
-                <dd>{a.credential_source === "api_key" ? "Anthropic API key" : a.credential_source === "profile" ? "Anthropic login (ant auth login)" : "Claude is not connected"}</dd>
-                <dt className="text-muted-foreground">Claude model</dt>
-                <dd>
-                  <code className={code}>{a.model}</code>, effort {a.effort}
-                </dd>
-                <dt className="text-muted-foreground">If Claude declines</dt>
-                <dd>{a.refusal_fallbacks ? "Another Claude model may answer. The report then names that model." : "The run ends with a message."}</dd>
+                <dd>{a.credential_source === "api_key" ? "API key" : a.credential_source === "profile" ? "Signed in on this computer" : "No AI is connected"}</dd>
+                <dt className="text-muted-foreground">AI effort</dt>
+                <dd>{a.effort}</dd>
+                <dt className="text-muted-foreground">If the AI declines</dt>
+                <dd>{a.refusal_fallbacks ? "Another model of the same service may answer." : "The run ends with a message."}</dd>
               </dl>
               <p className="rounded-lg bg-muted/40 px-3 py-2 text-pretty text-muted-foreground ring-1 ring-border">
-                {!claude && (
-                  <>
-                    To connect Claude, run <code className={code}>ant auth login</code> or set <code className={code}>ANTHROPIC_API_KEY</code>.{" "}
-                  </>
-                )}
+                {!ai && "The README explains how to connect an AI. "}
                 Model and effort are set with <code className={code}>ASSISTANT_MODEL</code> and <code className={code}>ASSISTANT_EFFORT</code> in <code className={code}>.env</code>. Restart the API after a change.
               </p>
             </div>
@@ -518,7 +512,7 @@ const RULES: { icon: LucideIcon; body: string }[] = [
   },
   {
     icon: Bot,
-    body: "Claude gets only statistics (rates, counts, names) and your question, and only when you start a run. Raw match files are never sent. Anthropic does not train on API inputs by default. Check your organization's data retention settings in the Claude Console.",
+    body: "The AI is an outside service. The README names it. It gets only statistics (rates, counts, names) and your question, and only when you start a run. Raw match files are never sent. If the service has a switch against training on your inputs or keeping them, the data license requires you to use it.",
   },
 ];
 

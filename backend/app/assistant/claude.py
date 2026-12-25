@@ -63,29 +63,29 @@ def make_client(api_key: str | None) -> anthropic.Anthropic:
 
 def _api_error(e: anthropic.AnthropicError) -> AssistantError:
     if not isinstance(e, anthropic.APIError):  # credentials could not be loaded or refreshed
-        return AssistantError("Your Anthropic sign-in has expired or cannot be read. Run `ant auth login` again.")
+        return AssistantError("Your sign-in to the AI service has expired or cannot be read. Sign in again as the README explains.")
     if isinstance(e, anthropic.AuthenticationError):
-        return AssistantError("Anthropic rejected the credentials. Run `ant auth login` or check ANTHROPIC_API_KEY.")
+        return AssistantError("The AI service rejected the credentials. Check the API key in .env or sign in again.")
     if isinstance(e, anthropic.PaymentRequiredError):
-        return AssistantError("The Anthropic account has no credit left. Add credit, or choose 'Offline rules (no AI)'.")
+        return AssistantError("The account at the AI service has no credit left. Add credit, or choose 'Offline rules (no AI)'.")
     if isinstance(e, anthropic.PermissionDeniedError):
-        return AssistantError("These Anthropic credentials are not allowed to use the configured model.")
+        return AssistantError("These credentials are not allowed to use the configured AI model.")
     if isinstance(e, anthropic.NotFoundError):
         return AssistantError("The configured assistant model was not found. Check ASSISTANT_MODEL.")
     if isinstance(e, (anthropic.EnforcedSpendLimitReachedError, anthropic.ContractSpendLimitReachedError)):
-        return AssistantError("The spend limit of the Anthropic account is reached. Raise it, or choose 'Offline rules (no AI)'.")
+        return AssistantError("The spend limit at the AI service is reached. Raise it, or choose 'Offline rules (no AI)'.")
     if isinstance(e, anthropic.RateLimitError):
-        return AssistantError("Rate limited by the Anthropic API. Try again in a minute.", retryable=True)
+        return AssistantError("The AI service got too many requests. Try again in a minute.", retryable=True)
     if isinstance(e, anthropic.BadRequestError):
-        return AssistantError(f"The Anthropic API rejected the request: {e.message}")
+        return AssistantError(f"The AI service rejected the request: {e.message}")
     # An error in the middle of a stream arrives with status 200, so the type is checked before the status.
     if getattr(e, "type", None) in ("overloaded_error", "api_error"):
-        return AssistantError("Anthropic is overloaded right now. Try again in a minute.", retryable=True)
+        return AssistantError("The AI service is overloaded right now. Try again in a minute.", retryable=True)
     if isinstance(e, anthropic.APIStatusError):
-        return AssistantError(f"Anthropic API error ({e.status_code}). Try again shortly.", retryable=e.status_code >= 500)
+        return AssistantError(f"The AI service reported an error ({e.status_code}). Try again shortly.", retryable=e.status_code >= 500)
     if isinstance(e, anthropic.APIConnectionError):
-        return AssistantError("Could not reach the Anthropic API. Check the network connection.", retryable=True)
-    return AssistantError(f"Anthropic API error: {e}")
+        return AssistantError("Could not reach the AI service. Check the network connection.", retryable=True)
+    return AssistantError(f"The AI service reported an error: {e}")
 
 
 def run_tool(ctx: ToolContext, name: str, raw_input: Any) -> tuple[dict | None, str | None, Any]:
@@ -129,7 +129,7 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
         if cancel.is_set():
             raise AssistantError("Run cancelled.")
         meta["turns"] = turn
-        emit("status", {"message": "Claude is reading the data" if turn > 1 else "Claude is planning the report",
+        emit("status", {"message": "The AI is reading the data" if turn > 1 else "The AI is planning the report",
                         "turn": turn})
         try:
             with client.beta.messages.stream(
@@ -154,7 +154,7 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
             bad_stream_retries += 1
             log.warning("unparseable streamed tool input (attempt %s): %s", bad_stream_retries, e)
             if bad_stream_retries > 2:
-                raise AssistantError("Claude's tool call could not be parsed after several attempts.") from e
+                raise AssistantError("The AI's data request could not be read after several attempts.") from e
             continue
 
         for k in usage:
@@ -163,7 +163,7 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
             meta["served_by"] = msg.model
 
         if msg.stop_reason == "refusal":
-            raise AssistantError("Claude declined this request. Try rephrasing the question.")
+            raise AssistantError("The AI declined this request. Try rephrasing the question.")
         if msg.stop_reason == "max_tokens":
             raise AssistantError("The response ran past the output limit. Try a narrower question.", retryable=True)
 
@@ -202,11 +202,11 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
 
         text = "".join(b.text for b in msg.content if b.type == "text").strip()
         if not text:
-            raise AssistantError("Claude finished without writing a report.", retryable=True)
+            raise AssistantError("The AI finished without writing a report.", retryable=True)
         try:
             report = ScoutingReport.model_validate_json(text)
         except ValidationError as e:
-            raise AssistantError("Claude's report did not match the expected format.", retryable=True) from e
+            raise AssistantError("The AI's report did not match the expected format.", retryable=True) from e
         return report, meta
 
     raise AssistantError(f"Stopped after {MAX_TURNS} turns without a finished report.", retryable=True)

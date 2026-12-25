@@ -65,7 +65,7 @@ address, so any view can be bookmarked or sent to a colleague.
 - **Unavailable means unavailable.** The feed has no map picks and bans, no utility landing spots, no
   voice comms and no bomb-site labels. The app says so. Sites and zones are inferred from public
   callouts, and the pages say that too.
-- **The AI's figures are checked.** Claude reads the data only through ten read-only tools. After each
+- **The AI's figures are checked.** The AI reads the data only through ten read-only tools. After each
   report, every figure except whole numbers up to 10 is compared with what the tools returned, and every
   evidence value with a sample size must stand next to it there. What does not match is listed. The check
   covers numbers, not the wording around them, so read the evidence before you act on a finding. Without
@@ -155,17 +155,17 @@ For development, use `npm run dev` instead of the last two commands.
 
 ### 5. AI assistant (optional)
 
-Without credentials, the assistant runs offline with fixed rules. To use Claude (`claude-opus-5-5`),
-sign in and restart the API:
+Without credentials, the assistant runs offline with fixed rules. The app calls the other engine just
+"AI". Behind it is Claude (`claude-opus-5-5`) from Anthropic. To connect it, sign in and restart the API:
 
 ```powershell
 ant auth login   # or set ANTHROPIC_API_KEY in .env
 ```
 
-`ASSISTANT_MODEL` and `ASSISTANT_EFFORT` in `.env` tune the model. Claude mode sends only the
-aggregated statistics returned by the tools (rates, counts, names), never raw data files. The data
-license requires that, where an AI provider offers an option to exclude your inputs from training or
-retention, you enable it. Check your account settings before using Claude mode.
+`ASSISTANT_MODEL` and `ASSISTANT_EFFORT` in `.env` tune the model. A run with AI sends Anthropic your
+question and the aggregated statistics returned by the tools (rates, counts, names), never raw data
+files. The data license requires that, where an AI provider offers an option to exclude your inputs from
+training or retention, you enable it. Check your account settings before the first run.
 
 ## Tests and checks
 

@@ -202,7 +202,7 @@ def ground(report: ScoutingReport, tool_outputs: list[Any], scope_text: str = ""
 # ───────────────────────── export ─────────────────────────
 def to_markdown(report: ScoutingReport, meta: dict) -> str:
     lines = [f"# {report.title}", ""]
-    src = "Claude (" + str(meta.get("model")) + ")" if meta.get("source") == "ai" else "offline rules (no AI)"
+    src = "AI" if meta.get("source") == "ai" else "offline rules (no AI)"
     lines += [f"_Generated {meta.get('created_at', '')} · source: {src} · filters: {meta.get('scope_text', '')}_", ""]
     lines += [report.summary, ""]
     for s in report.sections:

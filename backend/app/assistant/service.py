@@ -24,9 +24,9 @@ from app.scope import Scope
 log = logging.getLogger("c9intel.assistant")
 Kind = Literal["team", "player", "compare", "question"]
 
-DATA_NOTICE = ("Claude mode sends the aggregated statistics returned by the assistant's tools (rates, counts, "
-               "names) and your question to the Anthropic API when you start a run. Raw match files and event "
-               "logs are never sent.")
+# The app says "AI" and leaves the name of the service to the README.
+DATA_NOTICE = ("The AI is an outside service. When you start a run, it gets your question and the statistics that "
+               "the assistant looks up (rates, counts, names). Raw match files and event logs are never sent.")
 
 
 class RunRequest(BaseModel):
@@ -126,12 +126,11 @@ def execute(db: Session, req: RunRequest, emit, cancel: threading.Event) -> dict
     scope_text = describe_scope(req.scope)
     src = credential_source()
     if req.mode == "claude" and not src:
-        raise AssistantError("No Anthropic credentials found. Run `ant auth login` or set ANTHROPIC_API_KEY, "
-                             "then restart the API.")
+        raise AssistantError("No AI is connected. The README explains how to connect one.")
     mode = "claude" if (req.mode == "claude" or (req.mode == "auto" and src)) else "template"
     if mode == "template" and req.kind == "question":
-        raise AssistantError("Free-form questions need Claude. Sign in with `ant auth login` (or set "
-                             "ANTHROPIC_API_KEY), or pick a team, player or matchup report.")
+        raise AssistantError("Your own questions need the AI. Connect one as the README explains, or pick a team, "
+                             "player or matchup report.")
     names = _names(db, req)
     emit("status", {"message": "Starting", "mode": mode, "model": settings.assistant_model if mode == "claude" else None,
                     "scope_text": scope_text})
