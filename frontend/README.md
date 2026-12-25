@@ -28,4 +28,4 @@ The app expects the API at `http://127.0.0.1:8000/api/v1`. To use another addres
 ## Deployment
 
 Do not deploy the app with the hackathon data to a public URL. The data license does not allow it.
-See [Running a demo](../README.md#running-a-demo).
+See [Data license and repository safety](../README.md#data-license-and-repository-safety).
