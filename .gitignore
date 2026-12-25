@@ -8,7 +8,13 @@ stl-hackathon-2026-grid-starter/
 *.sqlite3
 *.duckdb
 *.dump
+*.sql
 *.sql.gz
+*.backup
+*.csv
+*.tsv
+*.xlsx
+*.pdf
 # Local runtime state: PostgreSQL cluster, caches, exports derived from the data
 .local/
 data/

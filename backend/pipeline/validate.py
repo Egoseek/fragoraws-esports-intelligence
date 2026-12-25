@@ -1,7 +1,8 @@
 """Reconcile the database against meta/games.csv and internal invariants.
 
     python -m pipeline.validate
-Exits non-zero if any check fails, so it can run in CI or after every ingest.
+Exits non-zero if any check fails, so it can run in CI or after every ingest. The fictional sample
+has no games.csv of GRID to compare with, so only the invariants are checked there.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import sys
 import psycopg
 
 from app.config import get_settings
+from pipeline.sample import stored_kinds
 
 CHECKS = {
     "every game has exactly 2 team rows":
@@ -28,6 +30,11 @@ CHECKS = {
     "atk + def rounds == rounds_played":
         """SELECT count(*) FROM game_team gt JOIN game g ON g.id = gt.game_id
            WHERE gt.atk_rounds_played + gt.def_rounds_played <> g.rounds_played""",
+    "every defused or detonated spike was planted (valid games)":
+        """SELECT count(*) FROM round r JOIN game g ON g.id = r.game_id
+           WHERE g.valid AND NOT r.planted AND r.win_type IN ('bombDefused', 'bombExploded')""",
+    "no plant after the round was won":
+        "SELECT count(*) FROM round WHERE planted AND (decided_ms IS NULL OR plant_ms > decided_ms)",
     "every valid round has a winner":
         "SELECT count(*) FROM round r JOIN game g ON g.id = r.game_id WHERE g.valid AND r.winner_team_id IS NULL",
 }
@@ -43,6 +50,9 @@ def main() -> int:
             failures += bad > 0
             print(f"{'OK  ' if bad == 0 else 'FAIL'} {name}" + (f"  ({bad} violations)" if bad else ""))
 
+        if "sample" in stored_kinds(conn):
+            print("skipped: comparison with meta/games.csv (this is the fictional sample)")
+            return 1 if failures else 0
         with open(s.stl_data_dir / "meta" / "games.csv", newline="", encoding="utf-8") as f:
             meta = {r["game_id"]: r for r in csv.DictReader(f) if r["title"] == "val"}
         cur.execute("""SELECT g.id, g.winner_team_id, gt.team_id, gt.score, gt.won

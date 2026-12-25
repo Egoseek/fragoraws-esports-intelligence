@@ -1,0 +1,82 @@
+# The licensed GRID data is not in this repository. The backend tests run on a small fictional
+# data set instead, which `python -m pipeline sample` writes into an empty database.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/c9intel
+      PREWARM_CACHE: "false"
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: c9intel
+          # No password: only this job can reach the server, and it holds invented matches.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14" # the oldest supported version
+          cache: pip
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/constraints.txt
+      - name: Install
+        run: pip install -e ".[dev]" -c constraints.txt
+      - name: Lint
+        run: ruff check app pipeline tests
+      - name: No licensed data in the repository
+        run: python ../scripts/check_no_data.py --all
+      - name: Create the tables
+        run: alembic upgrade head
+      - name: Fill the database with fictional matches
+        run: python -m pipeline sample
+      - name: Check the stored rows
+        run: python -m pipeline.validate
+      - name: Test
+        run: pytest -ra
+
+  frontend:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Check types
+        run: npm run typecheck
+      - name: Build
+        run: npm run build

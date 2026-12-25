@@ -23,14 +23,16 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", ".next", "__pycache__", ".
              ".local", "out", ".idea"}
 MAX_BYTES = 5 * 1024 * 1024
 
-DATA_EXT = (".zst", ".jsonl", ".parquet", ".sqlite", ".sqlite3", ".duckdb", ".dump", ".sql.gz", ".backup")
+# .pdf: reports and match plans saved from the app hold figures and names from the data.
+DATA_EXT = (".zst", ".jsonl", ".parquet", ".sqlite", ".sqlite3", ".duckdb", ".dump", ".sql", ".sql.gz", ".backup",
+            ".csv", ".tsv", ".xlsx", ".pdf")
 DATA_PATHS = re.compile(r"(^|/)(stl-hackathon-2026-grid-starter|val-ability-supplements|val|meta|data|exports)/",
                         re.IGNORECASE)
 DATA_NAMES = {"series.csv", "games.csv", "teams.csv", "players.csv", "tournaments.csv"}
 # A raw feed line: one long JSON object carrying a series state.
 FEED_LINE = re.compile(r'^\{.{2000,}"seriesState"')
-# A report exported from the app (Markdown with a filled-in grounding line).
-EXPORTED_REPORT = re.compile(r"_Grounding check: \d+ of \d+ figures")
+# A report exported from the app (Markdown with a filled-in line about the figure check).
+EXPORTED_REPORT = re.compile(r"_(Figure|Grounding) check: \d+ of \d+ figures")
 TEXT_SNIFF_EXT = {".json", ".txt", ".log", ".csv", ".tsv", ".md", ".ndjson", ".out"}
 
 

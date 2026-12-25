@@ -4,6 +4,7 @@
     python -m pipeline ingest --series 2748746 2972877
     python -m pipeline derive                 # bomb-site clustering + callout zones
     python -m pipeline callouts               # fetch public callouts, then derive
+    python -m pipeline sample                 # fictional matches for an empty database, no GRID data needed
     python -m pipeline status
 """
 from __future__ import annotations
@@ -40,6 +41,22 @@ def _series_index(data_dir: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _refuses(kind: str, reason: str) -> bool:
+    """True, with a message, if the database holds this kind of data: real and sample rows are never mixed."""
+    from pipeline.sample import stored_kinds
+
+    try:
+        with psycopg.connect(get_settings().psycopg_dsn) as conn:
+            if kind not in stored_kinds(conn):
+                return False
+    except psycopg.errors.UndefinedTable:
+        print("The database has no tables yet. Create them first: alembic upgrade head", file=sys.stderr)
+        return True
+    print(f"{reason} Nothing was changed.\nUse another database, or empty this one first: "
+          "alembic downgrade base, then alembic upgrade head. That deletes everything in it.", file=sys.stderr)
+    return True
+
+
 def cmd_ingest(args: argparse.Namespace) -> int:
     from sqlalchemy import create_engine
 
@@ -49,8 +66,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     settings = get_settings()
     data_dir = settings.stl_data_dir
     if not (data_dir / "val" / "series.csv").exists():
-        print(f"GRID data not found at {data_dir}. Set STL_DATA_DIR or run scripts/fetch_grid_data.py.",
+        print(f"GRID data not found at {data_dir}. Set STL_DATA_DIR or run scripts/fetch_grid_data.py.\n"
+              "Without the data: python -m pipeline sample fills an empty database with fictional matches.",
               file=sys.stderr)
+        return 2
+    if _refuses("sample", "This database holds the fictional sample."):
         return 2
 
     engine = create_engine(settings.database_url)
@@ -144,6 +164,8 @@ def cmd_derive(_args: argparse.Namespace) -> int:
 def cmd_callouts(args: argparse.Namespace) -> int:
     from pipeline import callouts
 
+    if _refuses("sample", "This database holds the fictional sample, and its maps have their own callouts."):
+        return 2
     if not args.offline:
         print("downloading public map callouts from", callouts.URL)
         callouts.fetch()
@@ -153,6 +175,18 @@ def cmd_callouts(args: argparse.Namespace) -> int:
     with psycopg.connect(get_settings().psycopg_dsn) as conn:
         print("callouts:", callouts.load(conn))
     return 0 if args.skip_derive else cmd_derive(args)
+
+
+def cmd_sample(args: argparse.Namespace) -> int:
+    from pipeline.sample import write_sample
+
+    if _refuses("real", "This database holds real matches. The fictional sample needs an empty database."):
+        return 2
+    settings = get_settings()
+    t0 = time.perf_counter()
+    print("rows:", write_sample(settings.database_url, args.seed, settings.trade_window_ms))
+    print(f"fictional sample written in {time.perf_counter() - t0:.0f}s: teams, players, events and maps are invented")
+    return 0
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
@@ -182,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--offline", action="store_true", help="reuse the cached .local/valorant_api_maps.json")
     p.add_argument("--skip-derive", action="store_true")
     p.set_defaults(func=cmd_callouts)
+    p = sub.add_parser("sample", help="fill an empty database with fictional matches (no GRID data needed)")
+    p.add_argument("--seed", type=int, default=7, help="another number gives other matches (default: 7)")
+    p.set_defaults(func=cmd_sample)
     sub.add_parser("status", help="row counts and recent runs").set_defaults(func=cmd_status)
     args = ap.parse_args(argv)
     return args.func(args)
