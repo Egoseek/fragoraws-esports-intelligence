@@ -25,7 +25,7 @@
 │ Anthropic API (Claude)   │◀───▶│ backend/app  FastAPI + Pydantic              │
 │ optional; aggregates via │     │ routes → services (SQL + pandas) → schemas   │
 │ tool results only        │     │ assistant/: tools, Claude loop, template,    │
-└──────────────────────────┘     │             grounding check                  │
+└──────────────────────────┘     │             figure check                     │
                                  └───────────────────────┬──────────────────────┘
                                                          ▼  JSON / SSE  (/api/v1)
                                  ┌──────────────────────────────────────────────┐
@@ -44,10 +44,10 @@ Design principles:
    per-round economy, plus per-round flags such as KAST, traded and has-operator. Rates and
    comparisons are computed in `app/services`. Every definition is documented in
    [METHODOLOGY.md](METHODOLOGY.md).
-3. **Honesty is a feature.** Rates travel with their sample size (`{rate, successes, n}`,
-   `rounds`, `maps`). Unsupported features say so instead of showing estimated numbers.
+3. **Honesty is a feature.** Rates travel with their sample size and interval (`{rate, successes, n,
+   low, high}`, `rounds`, `maps`). Unsupported features say so instead of showing estimated numbers.
 4. **The data never leaves the machine**, except aggregated tool results sent to the Anthropic API
-   when the user runs the assistant in Claude mode.
+   when the user runs the assistant with Claude.
 
 ## 2. Repository layout
 
@@ -55,7 +55,7 @@ Design principles:
 .
 ├── backend/
 │   ├── pyproject.toml
-│   ├── alembic.ini, migrations/       schema migrations (3 revisions)
+│   ├── alembic.ini, migrations/       schema migrations (4 revisions)
 │   ├── app/
 │   │   ├── main.py                    FastAPI app, CORS, GZip, error handlers, /health
 │   │   ├── config.py                  pydantic-settings (.env)
@@ -63,12 +63,12 @@ Design principles:
 │   │   ├── models.py                  ORM tables
 │   │   ├── schemas.py                 Pydantic response models (drive the OpenAPI types)
 │   │   ├── scope.py                   shared filter: circuit, dates, event, map, validity
-│   │   ├── stats.py                   Wilson interval, baseline comparison
+│   │   ├── stats.py                   intervals, comparison with an average and between two teams
 │   │   ├── cache.py                   response cache keyed on the data version
 │   │   ├── errors.py                  NotFound, JSON-safe validation errors
 │   │   ├── routes/                    analytics.py (read-only), assistant.py (AI + reports)
-│   │   ├── services/                  overview, teams, players, clutch, rounds, matches, maps,
-│   │   │                              utility, operator, meta, common
+│   │   ├── services/                  overview, prep, teams, players, tendencies, clutch, rounds,
+│   │   │                              reliability, matches, maps, utility, operator, meta, common
 │   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py
 │   ├── pipeline/
 │   │   ├── feed.py                    zstd streaming, session split, rollback filtering
@@ -77,11 +77,12 @@ Design principles:
 │   │   ├── meta.py, load.py           meta CSVs; COPY with per-series idempotency
 │   │   ├── callouts.py                public callouts and minimap transforms
 │   │   ├── derive.py                  k-means site clustering, nearest-callout zones
-│   │   ├── validate.py                reconciliation against meta/games.csv
-│   │   └── cli.py                     python -m pipeline ingest|derive|callouts|status
-│   └── tests/                         extractor on a synthetic feed, reference/k-means,
-│                                      assistant loop, grounding, template (DB),
-│                                      API contract (DB)
+│   │   ├── validate.py                consistency checks, reconciliation with meta/games.csv
+│   │   ├── sample.py                  fictional data set for a first look and for CI
+│   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|status
+│   └── tests/                         extractor on a synthetic feed, reference/k-means, clutch,
+│                                      statistics, prep and tendency rules, assistant loop and
+│                                      checks, template (DB), API contract (DB), sample data (DB)
 ├── frontend/
 │   ├── src/app/                       one folder per route (see §7)
 │   ├── src/components/                ui/ (shadcn), kit/, shell/, charts/, domain/, views/
@@ -89,7 +90,7 @@ Design principles:
 │   │                                  metrics copy, assistant SSE client
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
 ├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
-│                                      submission text
+│                                      AI workflow, submission text
 └── scripts/                           db.ps1, fetch_grid_data.py, check_no_data.py,
                                        export_openapi.py
 ```
@@ -107,30 +108,35 @@ IDs are GRID string IDs. Timestamps are `timestamptz` (UTC). Positions are GRID 
 | `game` | `id` | series_id, game_number, map, started_at, winner_team_id, rounds_played, valid |
 | `game_team` | (game_id, team_id) | opponent_id, won, score, starting_side, atk/def rounds won/played, pistols, first_kills, plants, kills, deaths, composition[] |
 | `game_player` | (game_id, player_id) | team_id, agent_id, kills, deaths, assists, damage, rounds, first kills/deaths, kast_rounds, hs_kills, head/body/leg hits, trade_kills, traded_deaths, multikills, operator_kills, operator_rounds, plants, defuses, casts |
-| `round` | (game_id, round_number) | winner_team_id, win_type, attacker/defender_team_id, atk/def_loadout, atk/def_buy, first kill player/team/ms, planted, plant_ms, plant_x/y, site |
+| `round` | (game_id, round_number) | winner_team_id, win_type, attacker/defender_team_id, live_at, decided_ms (when one team had won), duration_ms, atk/def_loadout, atk/def_buy, first kill player/team/ms, planted, plant_ms, plant_x/y, planter_id, site |
 | `round_player` | (game_id, round_number, player_id) | team_id, side, agent_id, loadout, money, primary_weapon, has_operator, kills, deaths, assists, damage, survived, traded, kast |
 | `kill` | `id` (GRID event id) | game_id, round_number, t_ms, killer/victim id and team, killer_side, weapon, is_first_kill, headshot, traded, is_trade, after_plant, killer/victim x/y, killer_zone, victim_zone |
 | `ability_cast` | `id` | game_id, round_number, t_ms, phase (buy/live/post_plant/between), player, team, side, agent, ability, slot, in_grid, x/y/z, view_x/y/z, pos_source, pos_quality, zone |
 | `map_site` | (map, site) | centroid_x/y, n_plants, label_source (callout/positional) |
 | `map_callout` | (map, super_region, region) | x, y (public callout points, same frame as GRID) |
 | `map_geometry` | `map` | display_name, minimap transform (multipliers and offsets) |
-| `ingest_run` | `id` | started/finished, series_ok/failed, status (ok/partial/derived/aborted), notes |
+| `ingest_run` | `id` | started/finished, series_ok/failed, status (running/ok/partial/derived/meta/aborted), notes |
 | `report` | `id` | title, kind, params jsonb, content_md, content jsonb, grounding jsonb, source (ai/template), model, created_at |
 
 Row counts after a full ingest of the 857 series: 2,081 games, 42,547 rounds, 425,470
-round-player rows, 297,506 kills and 1,517,162 ability casts. PostgreSQL handles this without
-partitioning. A full ingest took about 9 minutes on the development laptop (12 logical cores).
+round-player rows, 297,506 kills and 1,517,162 ability rows (1,403,495 of them casts that GRID's feed
+logged). The database is about 1.4 GB, which PostgreSQL handles without partitioning. A full ingest took
+about 10 minutes on the development laptop (12 logical cores).
 
 ## 4. Pipeline details
 
 - **Streaming:** each `.jsonl.zst` file is decompressed and read line by line, never fully into
-  memory. One worker process per series (`ProcessPoolExecutor`) returns records. The parent loads
+  memory. A pool of worker processes (`ProcessPoolExecutor`, one series per task) returns records. The
+  parent loads
   them with `COPY` inside one transaction per series, so a re-run deletes that series' rows and
   inserts them again.
 - **Source of truth for box scores:** the last full `seriesState` of each game.
 - **Event replay** is used only for what snapshots do not hold: kill order, timing and positions,
-  first bloods, trades, cast timing, plant position and time, and the economy snapshot at the end
+  first kills, trades, cast timing, plant position and time, and the economy snapshot at the end
   of freezetime.
+- **After a round is decided** (`decided_ms`), a plant is dropped, an ability use is stored with the
+  phase `between` and is in no rate, and a kill is never a first kill and never starts a clutch. Kills,
+  deaths and damage stay in the box score, as GRID counts them.
 - **Edge cases:** session split at `grid-started-feed`; events of games rolled back by
   `series-!started-game` are dropped; void rounds are dropped and totals rebuilt; `valid=false`
   series are kept but flagged; game results come from game state, not `team-won-series`.
@@ -147,15 +153,18 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /health` (no prefix), `GET /status` | liveness; data coverage, ingest runs, assistant status |
 | `GET /filters` | values for filter controls and pickers (events, maps, patches, teams, agents, players) |
 | `GET /overview` | KPI tiles, map frequency, recent matches, top players, insights |
-| `GET /teams`, `GET /teams/{id}` | team list; profile with record, maps, sides, round metrics vs league, economy, comps, roster, form |
-| `GET /teams/compare?a=&b=` | side-by-side metrics, map matrix, head-to-head |
+| `GET /prep?us=&them=` | Match Prep: ten situations, maps, sites, line-ups, compositions, Operator use, earlier meetings |
+| `GET /teams`, `GET /teams/{id}` | team list; profile with record, maps, sides, round metrics vs the circuit average, economy, comps, roster, form |
+| `GET /teams/{id}/rounds?metric=&outcome=` | the rounds behind a team percentage, newest first, paged; the same rate split by side |
+| `GET /teams/compare?a=&b=` | side-by-side metrics with the interval of each gap, map matrix, head-to-head |
+| `GET /reliability` | design effects, interval check and backtest of the flags |
 | `GET /players`, `GET /players/{id}` | leaderboard; profile with stats, agents, maps, sides, trend, role tendencies |
 | `GET /matches`, `GET /matches/{series_id}` | filtered, paged history; series detail |
 | `GET /games/{game_id}` | box score, round timeline, kill feed with positions |
-| `GET /maps`, `GET /maps/{map}`, `GET /maps/{map}/geometry` | map pool; side balance, sites, win types, teams, agents, zones; plot bounds and callouts |
+| `GET /maps`, `GET /maps/{map}`, `GET /maps/{map}/geometry` | map pool; side balance, sites, win types, teams, agents, zones; floor shape, sites, callouts and plot bounds |
 | `GET /utility`, `GET /utility/positions` | ability usage, timing, won/lost rates, opening sequences; cast points |
 | `GET /operator`, `GET /operator/players/{id}`, `GET /operator/kills` | Operator leaderboard, player profile, kill positions |
-| `GET /assistant/status` | engine (claude/template), credential source, model, effort, data notice |
+| `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice |
 | `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`status`, `tool`, `report`, `error`, `done`) |
 | `GET /reports`, `POST /reports` | saved reports list; save a generated report |
 | `GET /reports/{id}`, `GET /reports/{id}/markdown`, `DELETE /reports/{id}` | detail, Markdown download, delete |
@@ -166,7 +175,7 @@ excluded from GZip so they stream without buffering.
 
 ## 6. AI Scouting Assistant
 
-Full detail in [METHODOLOGY.md §8](METHODOLOGY.md#8-ai-scouting-assistant).
+Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
 
 - **Tool use, not data dumps.** The model gets ten read-only tools that call the same cached
   service functions the UI uses: `find_teams`, `find_players`, `get_team_report`,
@@ -177,29 +186,32 @@ Full detail in [METHODOLOGY.md §8](METHODOLOGY.md#8-ai-scouting-assistant).
   adaptive thinking, configurable effort, prompt caching, and structured outputs (the report JSON
   schema). It handles refusal, max-token and pause stop reasons and has server-side refusal
   fallbacks. The loop stops after 10 turns at most.
-- **Report contract:** sections of findings labelled **observation** (with evidence: value and
+- **Report contract:** sections of findings labeled **observation** (with evidence: value and
   sample) or **hypothesis** (for VOD review), plus review areas and data gaps.
-- **Grounding check** (`report.py`): every figure in the report is matched against the numbers
-  the tools returned, and the result is stored with the report and shown in the UI.
-- **Template engine** (`template.py`): without credentials, fixed rules over the same tools
+- **Two checks** (`report.py`): every figure except whole numbers up to 10 is matched against the numbers
+  the tools returned, and every evidence value that has a sample size must stand next to it in one row of
+  a tool result. Both results are stored with the report and shown in the UI.
+- **Offline rules (no AI)** (`template.py`): without credentials, fixed rules over the same tools
   produce the same report structure, so the feature works offline.
 - **Streaming** (`service.py`): the run executes in a worker thread. Progress events stream over
-  SSE, and a client disconnect cancels the run.
+  SSE. Stop, or a closed page, cancels the run, and no further request is sent to the model.
 
 ## 7. Frontend
 
 - Next.js App Router, TypeScript strict, Tailwind 4, shadcn/ui primitives, Recharts.
-- Routes: `/` Overview · `/teams` (+ `/teams/[teamId]`, `/teams/compare`) · `/players`
+- Routes: `/` Overview · `/prep` Match Prep · `/teams` (+ `/teams/[teamId]`,
+  `/teams/[teamId]/rounds`, `/teams/compare`) · `/players`
   (+ `/players/[playerId]`) · `/matches` (+ `/matches/[seriesId]`, `/games/[gameId]`) · `/maps`
   (+ `/maps/[map]`) · `/utility` · `/operator` (+ `/operator/[playerId]`) · `/assistant` ·
   `/reports`.
-- The global scope (circuit and date range) and page filters live in URL search params, so views
-  are shareable and the back button works.
+- The global filters (circuit, event, map, dates, invalid games) and the filters of each page live in URL
+  search params, so views are shareable and the back button works.
 - Data fetching uses a typed client (`npm run gen:api` regenerates `api-types.ts` from FastAPI's
   OpenAPI) with TanStack Query caching. Every view has loading skeletons, empty states and error
   states.
-- Map plots are SVG in GRID world coordinates scaled to the plotted data, with public callout
-  labels. No game art is bundled.
+- Map plots are SVG in GRID world coordinates with public callout labels. The floor is drawn from the
+  positions in the data themselves, so no game art is bundled.
+- Match Prep and the reports have a print style (`src/app/print.css`): dark on white, without navigation.
 
 ## 8. Configuration
 
@@ -210,7 +222,7 @@ Backend variables live in the git-ignored `.env` (template: `.env.example`).
 | `DATABASE_URL` | written by `scripts/db.ps1 init` | backend, pipeline |
 | `STL_DATA_DIR` | `../stl-hackathon-2026-grid-starter` | pipeline |
 | `TRADE_WINDOW_MS` | `5000` | pipeline (trade detection) |
-| `ANTHROPIC_API_KEY` | unset: uses an `ant auth login` profile if one exists, else template mode | assistant |
+| `ANTHROPIC_API_KEY` | unset: uses an `ant auth login` profile if one exists, else the offline rules | assistant |
 | `ASSISTANT_MODEL` | `claude-opus-5-5` | assistant |
 | `ASSISTANT_EFFORT` | `high` | assistant |
 | `CORS_ORIGINS` | `http://localhost:3000`, `http://127.0.0.1:3000` | backend |

@@ -6,7 +6,7 @@
 
 ## Tagline
 
-VALORANT scouting for coaches, where rates come with their sample size and AI figures are checked.
+Find your next VALORANT opponent's weak spots, and see how sure the data is.
 
 ## The problem
 
@@ -15,87 +15,156 @@ which rounds to review, which player to plan around. Two things get in the way. 
 handful of rounds looks as convincing as one from hundreds. And an AI summary can state a figure
 that nobody can trace.
 
+## The solution
+
+Pick the next opponent, and **Match Prep** puts both teams on one page: where their habits meet, which
+maps differ, who to plan for, and which rounds to watch. Every claim shows how many rounds it rests
+on. Where the data cannot tell the teams apart, the page says "no clear edge". It can be printed for
+the team meeting.
+
+It covers both Cloud9 teams in the GRID data: Cloud9 (VCT Americas, January to August 2025) and
+Cloud9 GC (Game Changers, July to September 2026).
+
+## Example: Cloud9 against NRG
+
+From the two teams' 2025 VCT season:
+
+![Match Prep: Cloud9 against NRG](screenshots/match-prep.png)
+
+- **NRG defends better than average.** NRG won 54.3% of 497 defense rounds; the VCT average is 49.1%.
+  Hypothesis: prepare more than one way onto each site.
+- **Low-buy rounds are not free.** NRG won only 8.5% of its 82 low-buy rounds (average 16.7%). But
+  Cloud9 won only 70.0% of its 50 full buys against a low buy (average 80.1%). The 15 it lost are one
+  click away, each with its kill feed. The same page shows where to start: on attack, Cloud9 won 63.9%
+  of 36 such rounds (average 79.4%). On defense it won 12 of 14, too few rounds to judge.
+- **Corrode is NRG's map.** NRG won 64.2% of 81 rounds there, Cloud9 41.0% of 61. No other map gets a
+  verdict: Cloud9's 26 of 31 rounds on Bind come from only 2 maps.
+
+The rates are facts from the data. What to do about them is marked as a hypothesis in the app, to be
+checked on video. These are 20 comparisons at 90% confidence, so about two flags can be chance. Each one
+says where to look, not what will happen.
+
 ## What it does
 
+- **Match Prep:** ten situations where two teams' habits meet, maps, sites, line-ups, compositions,
+  Operator use, earlier meetings, and the rounds to watch.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
-  two-team comparison for match preparation.
-- **Player intelligence:** opening duels, KAST, ADR, trades, two headshot measures, and tendencies
-  compared with players in the same role. Clutch rates are split from 1v1 to 1v5 and set against the
-  league, because the league wins 60.8% of 1v1s but only 4.8% of 1v3s, so one combined rate would
-  mislead.
-- **Match and map analysis:** round timeline, kill feed with positions, plant sites, post-plant and
-  retake rates, and the zones where fights happen.
-- **Utility analytics:** what is cast, when and from where, in won and lost rounds, plus a team's
+  comparison of any two teams. Thirteen team percentages open the list of rounds behind them.
+- **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared
+  with players in the same role. Clutch rates are split from 1v1 to 1v5, because VCT players win about
+  21% of 1v2s but only 5% of 1v3s, so one combined rate would mislead.
+- **Match and map analysis:** round timeline, kill feed with positions, plant sites, how often the
+  attack wins after a plant, and the zones where fights happen, drawn on the shape of the map.
+- **Utility analytics:** what is used, when and from where, in won and lost rounds, plus a team's
   recurring opening sequences.
-- **Operator profiler:** who buys it, how those rounds go, when the kills come, and from which zones.
+- **Operator profiler:** who uses one, how those rounds go, when the kills come, and from which zones.
 - **AI Scouting Assistant:** opponent, player and matchup reports, and free-form questions. Each
-  finding is labelled as an *observation*, with its evidence and sample size, or as a *hypothesis*
+  finding is labeled as an *observation*, with its evidence and sample size, or as a *hypothesis*
   to check on video.
 
-## Example scouting insight
+## How sure is it?
 
-In the demonstrated scope, NRG won 8.5% of eco/semi-eco rounds versus 16.0% for the league (82 NRG rounds). Cloud9 can review those low-buy rounds on VOD before forming a plan. This is a descriptive flag, not proof of a cause.
+A number colored green or red does not say how sure it is. This app measures it.
+
+- A team strength or weakness is flagged only when its 90% interval excludes the average of the team's
+  own circuit. Rounds of one map share the opponent and the day, so the intervals are widened by a factor
+  that is measured for each metric.
+- **The flags were tested.** For the 62 teams with at least 20 maps, the flags were set on the earlier
+  half of their maps and checked on the later half: 74% of the flagged gaps still pointed the same way,
+  against 53% of the gaps that were not flagged. About half of a flagged gap was left. The app shows this
+  test next to its advice.
+- After each AI report, the figures are compared with the values the tools returned, and every evidence
+  value with a sample size must stand next to it there. What does not match is listed.
+
+Every definition, rule and limit is in [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Visual tactical example: NRG on Ascent
 
-With the default scope (All, all events, maps and dates, invalid games off) and NRG selected, the Operator Profiler shows an Operator in 32% of 57 Ascent team-rounds, compared with 13% of 1,026 NRG team-rounds across maps. Those 57 rounds come from only 3 maps. Presence means at least one Operator at the end of the buy phase, not a tracked hold or a prediction.
+With VCT and NRG selected, the Operator Profiler shows an Operator in 18 of NRG's 57 rounds on Ascent
+(32%), against 13% over all its maps. Part of that is the map: VCT teams hold one in 22% of their Ascent
+rounds.
 
-![NRG Operator presence by map](screenshots/nrg-operator-ascent.png)
+![NRG Operator use by map](screenshots/nrg-operator-ascent.png)
 
-In the Ascent kill-position view across both sides, Mid Cubby accounts for 3 of 14 displayed Operator kills (21.4%); all three were first kills. This is a small, kill-conditioned sample: it does not show every hold or prove a recurring setup.
+Mid Cubby accounts for 3 of the 14 Operator kills on Ascent, and all three were first kills.
 
 ![NRG Operator kill positions on Ascent](screenshots/nrg-ascent-operator-zones.png)
 
-Cloud9 can prioritize reviewing those Ascent Operator rounds and Mid Cubby first-kill VODs, checking side, patch and timing before preparing a counter.
+These are 3 maps and 14 kills: enough to choose which rounds to watch, not enough to prove a habit.
+Cloud9 can start with those Operator rounds and the Mid Cubby first kills, checking side, patch and
+timing before preparing a counter.
 
 ## How it works
 
 - **Pipeline:** a streaming Python parser loads all 857 VALORANT series from the hackathon's GRID
-  data into PostgreSQL: 2,081 maps, 42,547 rounds and 297,506 kills. Nine checks test the database
-  for consistency and against the official metadata.
+  data into PostgreSQL: 2,081 maps, 42,547 rounds and 297,506 kills (98 maps that GRID marks invalid are
+  left out of the statistics by default). Eleven checks test the database for consistency and against
+  GRID's own results.
 - **API:** FastAPI computes every metric with SQL, pandas and NumPy.
-- **Interface:** Next.js, React and Recharts. One scope bar filters every page by circuit, event,
-  map and date.
+- **Interface:** Next.js, React and Recharts. Circuit, event, map and date filters apply to every
+  analysis page and are kept in the address, so a view can be sent to a colleague.
 - **Assistant:** Claude never sees the raw data. It calls ten read-only tools that return the same
-  statistics as the interface. Without an API key, an offline template engine writes team, player
-  and matchup reports from fixed rules.
+  statistics as the interface. Without an API key, fixed rules write team, player and matchup
+  reports offline.
 
-## Methodology
+## What was hard
 
-- Rates are shown with the number of rounds or maps behind them.
-- A team strength or weakness is flagged only when its 90% Wilson interval excludes the league rate
-  and the sample is at least 20 rounds.
-- Player tendencies need at least 100 rounds and a 15% difference from the role average.
-- After each AI report, its figures are compared with the values the tools returned, and those that
-  do not match are listed. Whole numbers up to 10 are skipped, because they match too easily.
+- **The feed keeps logging after a round is decided.** 1,602 of the 27,701 plants logged for a player
+  came when the round was already won, and in 96 games plants are logged on the team instead. The first
+  version counted the former and missed the latter, so post-plant and retake rates were wrong. A review
+  of our own results found it. The parser was corrected, all 857 series were loaded again, and two new
+  checks fail if it ever comes back.
+- **Rounds are not independent.** With ordinary confidence intervals, two halves of the same team's maps
+  looked "different" in 16% of cases instead of 10%. With the measured correction it is 9.5%.
+- **No site labels.** The data does not say whether a plant was on A or B. We group the plant positions
+  by the known number of sites per map (28 on 13 maps), and each group lies next to a different public
+  site callout.
+- **Size.** The VALORANT feeds are about 160 GB uncompressed. They are read as a stream by a pool of
+  worker processes, and loaded in about ten minutes on a laptop.
 
-Every definition, rule and limit is in [METHODOLOGY.md](METHODOLOGY.md).
+## Working with AI tools
+
+Most of the code was written with AI tools, so its results had to pass separate checks: comparisons with
+GRID's own results, second calculations, and reviewers who were told to disprove them. How that worked,
+and what it caught, is a short story of its own: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 
 ## JetBrains tools
 
-- **PyCharm:** ran the backend test suite (45 tests passed) and the API server, paused a live
-  request in the debugger to inspect its filters, and checked the loaded row counts with SQL in the
-  Database tool.
+- **PyCharm:** ran the backend test suite and the API server, paused a live request in the debugger to
+  inspect its filters, and checked the loaded row counts with SQL in the Database tool.
 - **WebStorm:** ran the frontend development server, the TypeScript check and ESLint.
 - **Junie, in WebStorm:** wrote the clutch-rate feature from a [written prompt](prompts/junie-clutch-rate.md):
-  the calculation, the API field, the player-page panel, the tests and the method notes. Its results
-  were then compared with a separate calculation, and all 811 players matched. The backend suite now
-  has 58 tests.
+  the calculation, the API field, the player-page panel, the tests and the method notes. The result was
+  compared with a separate calculation for all 811 players who had at least one clutch situation, and
+  every count matched. That comparison is now part of the test suite.
+
+![Clutch rates of Cloud9's mitch, from 1v1 to 1v5](screenshots/player-clutches.png)
+
+This is the clutch table of Cloud9's mitch: above average in 1v2s, no clear difference in 1v1s and 1v3s,
+and no verdict on 1v4s and 1v5s, because almost nobody wins those.
 
 The evidence, and the other tools used, including for implementation, are in
 [JETBRAINS.md](JETBRAINS.md).
 
 ## Known limits
 
-- The data has no ability landing spots, voice comms or bomb-site labels. Sites and zones are
-  inferred from public map callouts, and the interface says so.
+- The VCT data ends on 31 August 2025, so line-ups may have changed since. The app shows the date of each
+  team's last match.
+- The data has no map picks and bans, ability landing spots, voice comms or bomb-site labels. Sites and
+  zones are inferred from public map callouts, and the interface says so.
 - Statistical flags show where to look. They do not prove a cause.
 - The AI check covers figures, not the wording around them.
 
 ## Running it
 
-The match data cannot be published with the code, so there is no public live version. To run the app
-locally, follow the [quick start](../README.md#quick-start) with your own copy of the hackathon data.
+The match data cannot be published with the code, so there is no public live version. Two ways to run
+the app locally, both in the [quick start](../README.md#quick-start):
+
+- **With sample data:** one command fills the database with invented teams, players, maps and results.
+  Every page works, and a banner says that the data is fictional.
+- **With the GRID data:** with your own copy of the hackathon data, the full import takes about ten
+  minutes.
+
 No API key is needed for the offline assistant.
 
 ## What is next

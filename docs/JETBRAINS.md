@@ -21,7 +21,13 @@ implementation, are listed [at the end](#other-tools-used).
 | **WebStorm** | 2026.3.2 | Ran the Next.js development server against the API running in PyCharm | [webstorm-dev-server.png](screenshots/jetbrains/webstorm-dev-server.png) |
 | **WebStorm** | 2026.3.2 | Ran ESLint with the `lint` script from `package.json` (exit code 0) | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png) |
 | **WebStorm** | 2026.3.2 | Ran the TypeScript check with the `typecheck` script from `package.json` (exit code 0) | No screenshot; repeat with `npm run typecheck` |
-| **Junie** (Lite) in WebStorm | 2026.3.2 (WebStorm) | Wrote the clutch-rate feature from a written prompt: the calculation, the API field, the Clutches panel on the player page, the tests and the method notes. After a review, it changed the rates to one decimal | [Prompt](prompts/junie-clutch-rate.md), [clutch.py](../backend/app/services/clutch.py), [test_clutch.py](../backend/tests/test_clutch.py), [webstorm-junie.png](screenshots/jetbrains/webstorm-junie.png) (the one-decimal change) |
+| **Junie** (Lite) in WebStorm | 2026.3.2 (WebStorm) | Wrote the clutch-rate feature from a written prompt: the calculation, the API field, the Clutches panel on the player page, the tests and the method notes. After a review, it changed the rates to one decimal | [Prompt](prompts/junie-clutch-rate.md), [clutch.py](../backend/app/services/clutch.py), [test_clutch.py](../backend/tests/test_clutch.py), [webstorm-junie.png](screenshots/jetbrains/webstorm-junie.png) (the one-decimal change), [player-clutches.png](screenshots/player-clutches.png) (the finished panel) |
+
+Junie's code came in with commit `bd08dcd`. It was reviewed, compared with a second calculation and
+committed with Claude Code, which is why that commit names both. Later, Claude Code changed three rules
+in it: deaths after the round was already decided no longer start a clutch, players are compared with
+the average of their own circuit, and 1v4s and 1v5s get no verdict, because almost nobody wins them. The
+picture of the finished panel shows the feature with these changes.
 
 ## Where JetBrains tools fit this project
 

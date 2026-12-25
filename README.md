@@ -1,97 +1,107 @@
 # Cloud9 Esports Intelligence
 
-**VALORANT scouting and tactical analysis for professional coaches.** Built for the Cloud9 ×
-JetBrains *Sky's The Limit 2026* hackathon on the official GRID esports data.
+**Find your next VALORANT opponent's weak spots, and see how sure the data is.**
 
-Scout an opponent, profile a player, break down a match round by round, study utility and
-Operator habits, and get an AI scouting report whose every figure is checked against the data.
+A match-preparation tool for professional coaches, built on the official GRID data for the Cloud9 ×
+JetBrains hackathon *Sky's The Limit 2026*. Pick the next opponent. The app shows what they do better
+and worse than other teams, on which maps, how many rounds each claim rests on, and which rounds to
+watch before the match.
 
-![Scouting dashboard](docs/screenshots/overview.png)
+It holds all 857 VALORANT series of the hackathon data (160 teams, 2,081 maps, 42,547 rounds), among
+them both Cloud9 teams: **Cloud9** (VCT Americas, January to August 2025) and **Cloud9 GC** (Game
+Changers, July to September 2026). The 98 maps that GRID marks invalid are left out unless you switch
+them on, so the Overview page shows 817 series and 1,983 maps.
+
+![Match Prep: Cloud9 against NRG](docs/screenshots/match-prep.png)
+
+## One example: Cloud9 against NRG
+
+This is what the Match Prep page says about the two teams' 2025 VCT season:
+
+| Read | Behind it |
+|---|---|
+| NRG defends better than the average VCT team. *Hypothesis:* that defense may hold against Cloud9, so prepare more than one way onto each site. | NRG won 54.3% of 497 defense rounds. VCT average: 49.1%. |
+| With a full buy, Cloud9 loses to low buys more often than other teams do, and NRG's own low buys are weak as well. *Hypothesis:* neither team should count on these rounds. | Cloud9 won 70.0% of its 50 full buys against a low buy (average 80.1%). NRG won 8.5% of its 82 low-buy rounds (average 16.7%). |
+| Corrode is the only map where the page names a stronger team. | NRG won 64.2% of 81 rounds there, Cloud9 41.0% of 61. On Bind, Cloud9 won 26 of 31 rounds, but on only 2 maps, so there is no verdict. |
+| The other eight situations: no clear edge. | The page says so instead of inventing one. |
+
+These are 20 comparisons at 90% confidence, so about two flags can be chance. Each one says where to
+look, not what will happen. Every situation leads to the rounds behind it: the 15 full buys that Cloud9
+lost to a low buy are one click away, each with its kill feed. That page also splits the rate by side and
+shows where to start: on attack, Cloud9 won 63.9% of 36 such rounds (average 79.4%). On defense it won 12
+of 14, too few rounds to judge.
 
 ## What it does
 
 | Area | What a coach gets |
 |---|---|
-| **Team scouting** | Record, map pool, attack/defense split, pistols, economy, compositions, roster and recent form. Strengths and weaknesses vs the league are flagged only when statistically supported. Two-team comparison with a map matrix and head-to-head. |
-| **Player intelligence** | K/D, ADR, KAST, opening duels, final-blow and hit-based headshot rates, trades, clutch rates from 1v1 to 1v5, agent pool, map and side splits, form trend, and tendencies vs players in the same role. |
-| **Match analysis** | Filterable match history (team, opponent, map, event, dates); series view; per-map box score, round timeline (winner, win condition, buys, first blood, plant site) and kill feed with positions. |
-| **Map analytics** | Side balance, win conditions, plant sites, post-plant and retake rates, team rankings per map, agent picks, kill zones on a coordinate plot. |
-| **Utility analytics** | Casts per round by ability, buy-phase vs live vs post-plant usage, timing, usage in won vs lost rounds, recurring opening sequences, cast positions with a precision filter. |
-| **Operator profiler** | Operator buy rate, kills, opening picks, K/D, win rate and survival in Operator rounds, map and side splits, kill timing, kill positions and most common kill zones. |
-| **AI Scouting Assistant** | Opponent reports, player tendency reports, matchup reports and free-form questions. Findings are labelled *observation* (with evidence and sample size) or *hypothesis* (for VOD review), with suggested review areas. Every figure is traced back to tool data. |
-| **Reports & Settings** | Save, view, export (Markdown) and delete reports; data coverage per event; assistant configuration; data-handling notes. |
+| **Start page** | A card for each Cloud9 team with its latest results, its flags and an opponent picker that opens Match Prep. |
+| **Match Prep** | Two teams on one page that can be printed: ten situations where their habits meet, the maps, the sites, both line-ups with the players to plan for, compositions, Operator use, earlier meetings, and the rounds to watch. |
+| **Team scouting** | Record, map pool, attack and defense, pistols, economy, post-plant rounds and retakes, compositions, roster and form. Strengths and weaknesses are flagged only when a statistical test supports them. Any two teams can be compared, and each gap is called clear only when it passes such a test. |
+| **Rounds behind a number** | Thirteen team percentages open the list of rounds they were counted from, to check them or to build a video list. Rates that cover both sides are also split into attack and defense. |
+| **Player intelligence** | K/D, ADR, KAST, opening duels, trades, two headshot rates, clutch rates from 1v1 to 1v5, agents, maps, sides, form, and tendencies compared with players in the same role. |
+| **Match analysis** | Match history with filters, series pages, and for each map the box score, round timeline and kill feed with positions. |
+| **Map analytics** | Side balance, how rounds end, plant sites and how often the attack wins after a plant, team rankings, agents, and fight zones drawn on the shape of the map. |
+| **Utility analytics** | Ability use per round, before and after the plant, in won and lost rounds, recurring opening sequences, and where players stand when they use it. |
+| **Operator profiler** | Who uses an Operator, on which maps and sides, how those rounds go, when the kills come and from which zones. |
+| **AI Scouting Assistant** | Opponent, player and matchup reports, and free-form questions. Each finding is an *observation* with evidence and sample size, or a *hypothesis* to check on video. |
+| **Reports & Settings** | Saved reports to print or export as Markdown, data coverage per event, and the test of our own flags (see below). |
 
-A global scope bar (circuit, event, map, date range, invalid games) filters every page and is
-kept in the URL, so any view can be bookmarked or shared.
+The filters for circuit, event, map and dates apply to every analysis page and are kept in the
+address, so any view can be bookmarked or sent to a colleague.
 
 ## Honest by design
 
-- **Every number is computed from the ingested GRID data.** The product has no sample or mock
-  data.
-- **Sample sizes travel with every rate**, and the UI shows them.
-- **"Strength" and "weakness" mean something.** A team metric is flagged only when its 90% Wilson
-  interval excludes the league rate (n ≥ 20). Player tendencies need 100+ rounds and a ±15%
-  difference from the role average.
-- **Unavailable means unavailable.** GRID has no utility landing spots, voice comms or bomb-site
-  labels. The app states these limits instead of inventing values. Sites and zones are inferred
-  from public callouts, and the UI says so.
-- **The AI's figures are checked.** Claude reads data only through ten read-only tools. Its report
-  is compared figure by figure with what the tools returned, and any figure that does not match is
-  listed. The check covers numbers, not the wording around them, so a coach should still read the
-  evidence. Without credentials, a deterministic template engine writes the same report structure
-  offline.
+- **Sample sizes travel with every rate**, and the important ones also show their 90% interval.
+- **"Strength" and "weakness" mean something.** A team metric is flagged only when its 90% interval
+  excludes the average of the team's own circuit. The interval is widened, because rounds of the same
+  map are not independent.
+- **We tested our own flags.** For the 62 teams with at least 20 maps, we set the flags on the earlier
+  half of their maps and then looked at the later half. 74% of the flagged gaps still pointed the same
+  way, against 53% of the gaps that were not flagged. About half of a flagged gap was left. The Reports
+  page shows this test.
+- **Observations and hypotheses are never mixed.** What the data shows is labeled as an observation.
+  What it could mean is labeled as a hypothesis, to be checked on video.
+- **Unavailable means unavailable.** The feed has no map picks and bans, no utility landing spots, no
+  voice comms and no bomb-site labels. The app says so. Sites and zones are inferred from public
+  callouts, and the pages say that too.
+- **The AI's figures are checked.** Claude reads the data only through ten read-only tools. After each
+  report, every figure except whole numbers up to 10 is compared with what the tools returned, and every
+  evidence value with a sample size must stand next to it there. What does not match is listed. The check
+  covers numbers, not the wording around them, so read the evidence before you act on a finding. Without
+  credentials, fixed rules write the same kind of report offline, without AI.
 
-Definitions of every metric: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+Definitions, rules and limits of every number: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Team profile](docs/screenshots/team-profile.png) Team profile | ![Team comparison](docs/screenshots/team-compare.png) Team comparison |
-| ![Player profile](docs/screenshots/player-profile.png) Player profile | ![Match analysis](docs/screenshots/game.png) Map breakdown: round timeline and box score |
-| ![Map analytics](docs/screenshots/map-detail.png) Map analytics | ![Utility analytics](docs/screenshots/utility.png) Utility analytics |
-| ![Operator profiler](docs/screenshots/operator.png) Operator profiler | ![AI Scouting Assistant](docs/screenshots/assistant.png) AI Scouting Assistant (offline template mode) |
-| ![Reports and settings](docs/screenshots/reports.png) Reports & Settings | |
+| ![Start page with a card for each Cloud9 team](docs/screenshots/overview.png) Start page | ![Team profile](docs/screenshots/team-profile.png) Team profile: NRG |
+| ![Team comparison](docs/screenshots/team-compare.png) Team comparison | ![Rounds behind a number](docs/screenshots/rounds.png) Rounds behind a number |
+| ![Player profile](docs/screenshots/player-profile.png) Player profile | ![Clutch rates from 1v1 to 1v5](docs/screenshots/player-clutches.png) Clutch rates by situation, a feature written by Junie |
+| ![Match analysis](docs/screenshots/game.png) Map breakdown: round timeline and kill feed | ![Map analytics](docs/screenshots/map-detail.png) Map analytics |
+| ![Utility analytics](docs/screenshots/utility.png) Utility analytics | ![Operator profiler](docs/screenshots/operator.png) Operator profiler |
+| ![AI Scouting Assistant](docs/screenshots/assistant.png) Scouting report from the offline rules | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
 
 ## Quick start
 
-Requirements: Python 3.14+, Node.js 20.9+, PostgreSQL 16+ (developed on Python 3.15, Node 26 and
-PostgreSQL 18), and about 5 GB of free disk space (compressed data about 1 GB, database about
-4 GB). Commands are shown for Windows PowerShell. On macOS or Linux, use
+You need Python 3.14+, Node.js 22.13+ and PostgreSQL 16+ (developed on Python 3.15, Node.js 26 and
+PostgreSQL 18). Commands are for Windows PowerShell. On macOS or Linux, use
 `source .venv/bin/activate` and your own PostgreSQL.
 
-### 1. Get the code and the data
-
-Clone this repository. The GRID data is not included: it is licensed for the hackathon only, and it
-must live **next to** this project, never inside it:
-
-```
-projects/
-├── cloud9-esports-intelligence/      ← this repository
-└── stl-hackathon-2026-grid-starter/  ← GRID data (default STL_DATA_DIR)
-```
-
-Either clone the official starter repository there (a sparse checkout of `meta`, `val`,
-`val-ability-supplements` is enough), or use the bundled downloader, which needs no git:
+### 1. Database
 
 ```powershell
-python scripts/fetch_grid_data.py
-```
-
-### 2. Database
-
-```powershell
-./scripts/db.ps1 init     # portable PostgreSQL cluster in .local/ (git-ignored); writes .env
-./scripts/db.ps1 start
+./scripts/db.ps1 init     # first time only: creates and starts the database in .local/ (git-ignored), writes .env
+./scripts/db.ps1 start    # every later time, for example after a restart of the PC (not right after init)
 ```
 
 The script uses PostgreSQL programs that are already on your machine; it does not download them. If
-it cannot find `pg_ctl.exe`, set `PG_BIN` to the folder that contains it.
+it cannot find `pg_ctl.exe`, set `PG_BIN` to the folder that contains it. With an existing PostgreSQL
+server, create an empty database instead and copy `.env.example` to `.env` with your `DATABASE_URL`.
 
-With an existing PostgreSQL server, create a database and copy `.env.example` to `.env` with
-your `DATABASE_URL`.
-
-### 3. Backend and data pipeline
+### 2. Backend
 
 ```powershell
 cd backend
@@ -99,107 +109,120 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
 alembic upgrade head
-python -m pipeline ingest          # parses all 857 series (~9 min on a 12-thread laptop)
-python -m pipeline callouts        # public map callouts → named sites and zones
-python -m pipeline.validate        # reconciles the database with meta/games.csv
-uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-API docs: <http://127.0.0.1:8000/docs>.
+### 3. Data: choose one
 
-### 4. Frontend
+**A. Sample data, for a first look.** The match data is licensed for the hackathon and is not in this
+repository. This command fills the database with invented teams, players, maps and results instead, so
+that every page can be tried. A banner on every page says that the data is fictional.
 
 ```powershell
-cd frontend
-npm install
-npm run dev                         # http://127.0.0.1:3000
+python -m pipeline sample
 ```
+
+**B. The GRID data.** It must live **next to** this project, never inside it, and needs about 1 GB, plus
+1.4 GB for the database. Clone the
+[official starter repository](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter) there
+(the folders `meta`, `val` and `val-ability-supplements` are enough), or use the bundled downloader,
+which needs no git.
+
+```
+projects/
+├── cloud9-esports-intelligence/      ← this repository
+└── stl-hackathon-2026-grid-starter/  ← GRID data (default STL_DATA_DIR)
+```
+
+```powershell
+python ../scripts/fetch_grid_data.py  # only if you did not clone the starter repository
+python -m pipeline ingest             # all 857 series, about 10 minutes on a 12-thread laptop
+python -m pipeline callouts           # public map callouts → named sites and zones
+python -m pipeline.validate           # 11 checks, 3 of them against GRID's own results
+```
+
+### 4. Start the app
+
+```powershell
+# terminal 1, in backend/ with the environment active
+uvicorn app.main:app --host 127.0.0.1 --port 8000      # API documentation at /docs
+# terminal 2, in frontend/
+npm install
+npm run build
+npm run start                                          # http://127.0.0.1:3000
+```
+
+For development, use `npm run dev` instead of the last two commands.
 
 ### 5. AI assistant (optional)
 
-Without credentials, the assistant runs in **template mode**: offline and rule-based. To use
-Claude (`claude-opus-5-5`), authenticate and restart the API:
+Without credentials, the assistant runs offline with fixed rules. To use Claude (`claude-opus-5-5`),
+sign in and restart the API:
 
 ```powershell
 ant auth login   # or set ANTHROPIC_API_KEY in .env
 ```
 
 `ASSISTANT_MODEL` and `ASSISTANT_EFFORT` in `.env` tune the model. Claude mode sends only the
-aggregated statistics returned by the tools (rates, counts, names), never raw data files.
-Server-side refusal fallbacks are enabled. The data license requires that, where an AI provider
-offers an option to exclude your inputs from training or retention, you enable it. Check your
-account settings before using Claude mode.
-
-## Running a demo
-
-Use a production build on your own machine and present it live, by screen share, or in the demo
-video. Run each command in its own terminal:
-
-```powershell
-# terminal 1 (venv active)
-cd backend; uvicorn app.main:app --host 127.0.0.1 --port 8000
-# terminal 2
-cd frontend; npm run build; npm run start          # http://127.0.0.1:3000
-```
-
-Do **not** deploy the app with the real data to a public URL. The license lets you show results
-to the judges and organizers and at hackathon events, but not publish derived datasets. A
-three-minute walkthrough is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+aggregated statistics returned by the tools (rates, counts, names), never raw data files. The data
+license requires that, where an AI provider offers an option to exclude your inputs from training or
+retention, you enable it. Check your account settings before using Claude mode.
 
 ## Tests and checks
 
-The API contract tests and one assistant test need the ingested database. Without it, they are
-skipped.
-
 ```powershell
-cd backend;  pytest                       # extractor, k-means, API contract, assistant loop, grounding
-cd backend;  python -m pipeline.validate  # 9 reconciliation checks against GRID metadata
-cd frontend; npm run typecheck; npx eslint src
+cd backend;  pytest                       # 189 tests; those that need a database are skipped without one
+cd backend;  ruff check .
+cd frontend; npm run typecheck; npm run lint
 python scripts/check_no_data.py           # run before every commit (see below)
 ```
 
+The same checks run on GitHub for every push, on the sample data
+([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
 ## Data license and repository safety
 
-- The GRID data, and anything built from it that contains it (decompressed feeds, CSV
-  extracts, the PostgreSQL cluster, caches), **must never be committed or uploaded**.
-  `.gitignore` covers the data formats and `.local/`, but check every commit:
+- The GRID data, and anything built from it that contains it (decompressed feeds, CSV extracts, the
+  database, caches), **must never be committed or uploaded**. `.gitignore` covers the data formats and
+  `.local/`, but check every commit:
 
   ```powershell
   git diff --cached --name-only
   python scripts/check_no_data.py      # blocks data files, extracts, exported reports, .env files
   ```
 
-- Code, charts, screenshots and aggregate results may be committed (per the GRID starter README).
-  `docs/screenshots/` holds UI screenshots only.
-- Use of the data ends with the hackathon. Do not use it commercially or to train models that
-  outlive the event.
+- Code, charts, screenshots and aggregate results may be committed (GRID starter README).
+- Do **not** put the app with the real data on a public address. The license lets you show results to
+  the judges and organizers and at hackathon events, but not publish derived datasets.
+- Use of the data ends with the hackathon. Do not use it commercially or to train models that outlive
+  the event.
 
 ## JetBrains tools
 
 PyCharm was used to run the API and the backend tests, debug a live request, and check the database
 with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
-WebStorm, wrote the clutch-rate feature. The full record, with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
+WebStorm, wrote the clutch-rate feature. The full record, with screenshots and the other tools used,
+is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, schema, pipeline, API surface, assistant, configuration |
-| [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference and AI grounding step |
+| [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference and check, with their limits |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, database, pipeline, API, assistant, configuration |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | What the GRID feed contains and which features it can support |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Three-minute demo walkthrough |
 | [docs/JETBRAINS.md](docs/JETBRAINS.md) | JetBrains tools used, with evidence, and the other tools used |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | MVP scope, phases, risks |
+| [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | How AI tools were used, how their work was checked, and what that caught |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Scope, phases, risks |
 
 ## Tech stack
 
-- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui,
-  Recharts, TanStack Query; API types generated from OpenAPI.
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Recharts,
+  TanStack Query; API types generated from OpenAPI.
 - **Backend:** FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, PostgreSQL, pandas, NumPy.
-- **Pipeline:** streaming zstd JSONL parser with a process pool, `COPY` loading, k-means site
-  inference.
-- **AI:** Anthropic Python SDK. Claude Opus 5.5 with tool use, structured outputs, streaming,
-  prompt caching and refusal fallbacks.
+- **Pipeline:** streaming zstd parser with a process pool, `COPY` loading, k-means site inference.
+- **AI:** Anthropic Python SDK. Claude Opus 5.5 with tool use, structured outputs, streaming, prompt
+  caching and refusal fallbacks.
 
 ## License
 
