@@ -37,6 +37,7 @@ of 14, too few rounds to judge.
 |---|---|
 | **Start page** | "Who do you play next?" Pick an opponent for either Cloud9 team, and Match Prep opens. Below it: Cloud9's clear strengths and weaknesses, the first kills of its latest match drawn on the map, and all teams at a glance. |
 | **Match Prep** | Two teams on one page that can be printed: ten situations where their habits meet, the maps, the sites, both line-ups with the players to plan for, compositions, Operator use, earlier meetings, and the rounds to watch. |
+| **AI match analysis** | Two teams face each other, and their data streams into a core that works through eight steps, from every round they played to 10,000 simulated matches between them. The answer is a chance to win, the likely scores and the best maps. It can be saved as a picture or as a PDF. |
 | **Team scouting** | Record, map pool, attack and defense, pistols, economy, post-plant rounds and retakes, compositions, roster and form. Strengths and weaknesses are flagged only when a statistical test supports them. Any two teams can be compared, and each gap is called clear only when it passes such a test. |
 | **Rounds behind a number** | Thirteen team percentages open the list of rounds they were counted from, to check them or to build a video list. Rates that cover both sides are also split into attack and defense. |
 | **Player intelligence** | K/D, ADR, KAST, opening duels, trades, two headshot rates, clutch rates from 1v1 to 1v5, agents, maps, sides, form, and tendencies compared with players in the same role. |
@@ -60,6 +61,10 @@ address, so any view can be bookmarked or sent to a colleague.
   half of their maps and then looked at the later half. 74% of the flagged gaps still pointed the same
   way, against 53% of the gaps that were not flagged. About half of a flagged gap was left. The Reports
   page shows this test.
+- **The chance to win is tested, too.** The match analysis is a rating model, not a language model. It had to call
+  629 past matches, each from earlier results only. On average it gave the favorite 73%, and the favorite won
+  74%. It does not pick winners better than a simple rule does, and
+  [the method](docs/METHODOLOGY.md#9-match-simulation) says so. What it adds is a percentage that means what it says.
 - **Observations and hypotheses are never mixed.** What the data shows is labeled as an observation.
   What it could mean is labeled as a hypothesis, to be checked on video.
 - **Unavailable means unavailable.** The feed has no map picks and bans, no utility landing spots, no
@@ -88,8 +93,16 @@ you scroll, the board closes to a thin bar, and the names stay in view.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
 - **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
   dark on white.
+- **Movement explains.** A clicked name flies to the board of the next page. In the match analysis, each point of
+  light is a real round or a simulated match. Readers who ask their system for less motion get none.
+- **A season style, if you like.** Winter, Christmas or New Year: turn it on with the snowflake next to the search,
+  and off again in the same place. It changes no number and is never printed.
 
 ## Screenshots
+
+![AI match analysis: Cloud9 against NRG after 10,000 simulated matches](docs/screenshots/match-analysis.png)
+
+AI match analysis: each square on the board is one of 10,000 simulated matches between Cloud9 and NRG.
 
 | | |
 |---|---|
@@ -186,7 +199,7 @@ training or retention, you enable it. Check your account settings before the fir
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 198 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 214 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
 python scripts/check_no_data.py           # run before every commit (see below)
@@ -223,7 +236,7 @@ is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 | Document | Contents |
 |---|---|
-| [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference and check, with their limits |
+| [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference, simulation and check, with their limits |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, database, pipeline, API, assistant, configuration |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | What the GRID feed contains and which features it can support |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Three-minute demo walkthrough |

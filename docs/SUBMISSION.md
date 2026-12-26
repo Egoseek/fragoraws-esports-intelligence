@@ -48,6 +48,9 @@ says where to look, not what will happen.
 
 - **Match Prep:** ten situations where two teams' habits meet, maps, sites, line-ups, compositions,
   Operator use, earlier meetings, and the rounds to watch.
+- **AI match analysis:** two teams face each other, and their data streams into a core that works through eight
+  steps: rounds, situations, profiles, players, maps, form, 10,000 simulated matches, result. Each point of light
+  is a real round or a simulated match. The result can be saved as a picture for the team chat or as a PDF.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
   comparison of any two teams. Thirteen team percentages open the list of rounds behind them.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared
@@ -79,6 +82,10 @@ stay in view.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
 - **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
   dark on white.
+- **Movement explains.** A clicked name flies to the board of the next page. In the match analysis, the points that
+  were rounds become the simulated matches, and then the board whose seam is the chance to win.
+
+![AI match analysis: Cloud9 against NRG after 10,000 simulated matches](screenshots/match-analysis.png)
 
 ## How sure is it?
 
@@ -119,6 +126,8 @@ timing before preparing a counter.
   left out of the statistics by default). Eleven checks test the database for consistency and against
   GRID's own results.
 - **API:** FastAPI computes every metric with SQL, pandas and NumPy.
+- **Simulation:** a rating model of every round of a circuit (NumPy). It plays 10,000 matches round by round, and
+  it is not a language model.
 - **Interface:** Next.js, React and Recharts. Circuit, event, map and date filters apply to every
   analysis page and are kept in the address, so a view can be sent to a colleague.
 - **Assistant:** Claude never sees the raw data. It calls ten read-only tools that return the same
@@ -134,6 +143,9 @@ timing before preparing a counter.
   checks fail if it ever comes back.
 - **Rounds are not independent.** With ordinary confidence intervals, two halves of the same team's maps
   looked "different" in 16% of cases instead of 10%. With the measured correction it is 9.5%.
+- **A percentage that means what it says.** Anyone can print "55%". So the simulation had to call 629 past matches,
+  each from earlier results only: on average it gave the favorite 73%, and the favorite won 74%. The test also
+  showed a limit. It does not pick winners better than a simple rule does, and our documents say so.
 - **No site labels.** The data does not say whether a plant was on A or B. We group the plant positions
   by the known number of sites per map (28 on 13 maps), and each group lies next to a different public
   site callout.
@@ -172,6 +184,8 @@ The record with the evidence, and the other tools used, including for implementa
 - The data has no map picks and bans, ability landing spots, voice comms or bomb-site labels. Sites and
   zones are inferred from public map callouts, and the interface says so.
 - Statistical flags show where to look. They do not prove a cause.
+- The match simulation knows results, not line-ups, picks and bans or patches. It gives no percentage for teams of
+  different circuits, because they never meet in the data.
 - The AI check covers figures, not the wording around them.
 
 ## Running it

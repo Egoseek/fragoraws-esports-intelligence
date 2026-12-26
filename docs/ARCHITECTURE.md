@@ -69,7 +69,7 @@ Design principles:
 │   │   ├── routes/                    analytics.py (read-only), assistant.py (AI + reports)
 │   │   ├── services/                  overview, prep, teams, players, tendencies, clutch, rounds,
 │   │   │                              reliability, matches, maps, outline, utility, operator,
-│   │   │                              meta, common
+│   │   │                              simulation, meta, common
 │   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py
 │   ├── pipeline/
 │   │   ├── feed.py                    zstd streaming, session split, rollback filtering
@@ -82,19 +82,22 @@ Design principles:
 │   │   ├── sample.py                  fictional data set for a first look and for CI
 │   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|status
 │   └── tests/                         extractor on a synthetic feed, reference/k-means, clutch,
-│                                      statistics, prep and tendency rules, map outlines, assistant
-│                                      loop and checks, template (DB), API contract (DB), sample data (DB)
+│                                      statistics, prep and tendency rules, map outlines, simulation,
+│                                      assistant loop and checks, template (DB), API contract (DB), sample data (DB)
 ├── frontend/
 │   ├── src/app/                       one folder per route, and the style files (see §7)
 │   ├── src/components/                ui/ (shadcn), kit/ (board and comparison charts), shell/ (menu,
-│   │                                  filters, search), charts/, domain/, views/ (one per page)
+│   │                                  filters, search), charts/, domain/, analysis/, season/,
+│   │                                  views/ (one per page)
 │   ├── src/lib/                       api client + generated api-types.ts, queries, scope,
-│   │                                  metrics copy, map outlines, playback, assistant SSE client
+│   │                                  metrics copy, map outlines, playback, assistant SSE client,
+│   │                                  analysis/ (points and clock), sheet/ (picture and PDF), season/
+│   ├── public/fonts/                  typefaces of the saved analysis (SIL Open Font License)
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
 ├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
 │                                      AI workflow, submission text
 └── scripts/                           db.ps1, fetch_grid_data.py, check_no_data.py,
-                                       export_openapi.py
+                                       export_openapi.py, make_sheet_fonts.py
 ```
 
 ## 3. Database schema (PostgreSQL)
@@ -158,7 +161,10 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /prep?us=&them=` | Match Prep: ten situations, maps, sites, line-ups, compositions, Operator use, earlier meetings with the line-ups of that day |
 | `GET /teams`, `GET /teams/{id}` | team list; profile with record, maps, sides, round metrics vs the circuit average, economy, comps, roster, form |
 | `GET /teams/{id}/rounds?metric=&outcome=` | the rounds behind a team percentage, newest first, paged; the same rate split by side |
+| `GET /teams/{id}/log` | every round of a team, map by map, one letter per round (side, won or lost) |
 | `GET /teams/compare?a=&b=` | side-by-side metrics with the interval of each gap, map matrix, head-to-head |
+| `GET /simulation?us=&them=` | 10,000 simulated matches between two teams of one circuit: scores, maps, ratings |
+| `GET /simulation/check` | the same simulation on every past match, compared with its result |
 | `GET /reliability` | design effects, interval check and backtest of the flags |
 | `GET /players`, `GET /players/{id}` | leaderboard; profile with stats, agents, maps, sides, trend, role tendencies |
 | `GET /matches`, `GET /matches/{series_id}` | filtered, paged history; series detail |
@@ -178,7 +184,7 @@ excluded from GZip so they stream without buffering.
 
 ## 6. AI Scouting Assistant
 
-Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
+Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
 
 - **Tool use, not data dumps.** The model gets ten read-only tools that call the same cached
   service functions the UI uses: `find_teams`, `find_players`, `get_team_report`,
@@ -211,7 +217,7 @@ Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
   difference clear. The interface runs no tests of its own. The rules for color and type are at the top of
   `src/app/globals.css`.
 - Two layouts: one from 1000 px, one for phones. Below 1280 px the filters fold into one button.
-- Routes: `/` Overview · `/prep` Match Prep · `/teams` (+ `/teams/[teamId]`,
+- Routes: `/` Overview · `/prep` Match Prep · `/analysis` AI match analysis · `/teams` (+ `/teams/[teamId]`,
   `/teams/[teamId]/rounds`, `/teams/compare`) · `/players`
   (+ `/players/[playerId]`) · `/matches` (+ `/matches/[seriesId]`, `/games/[gameId]`) · `/maps`
   (+ `/maps/[map]`) · `/utility` · `/operator` (+ `/operator/[playerId]`) · `/assistant` ·
@@ -224,6 +230,19 @@ Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
 - Map plots are SVG in GRID world coordinates with public callout labels. The map outlines are drawn from the
   positions in the data themselves, so no game art is bundled.
 - Match Prep and the reports have a print style (`src/app/print.css`): dark on white, without navigation.
+- **AI match analysis** (`/analysis`). `lib/analysis/run.ts` is the clock of the eight steps, `layouts.ts` says where
+  each of the 10,000 points stands in a step, and `field.ts` moves them there with WebGL, or on a flat canvas without
+  a graphics card. The charts above them are HTML and SVG, and a slow computer gets fewer pixels. The page calls no
+  language model: a written report is a link to the assistant.
+- **Saving an analysis** (`lib/sheet/`). The picture (PNG) and the A4 page (PDF) are drawn in the browser from the
+  same content. `pdf.ts` writes the PDF itself, with real text and embedded typefaces. Nothing is uploaded.
+- **Movement** (`src/app/motion.css`, `lib/flight.ts`). Pages open with the browser's view transitions. Animations that
+  run all the time change only position and opacity. With "less motion" in the system, pages change at once and
+  the analysis opens with its result.
+- **Season style** (`lib/season/`, `components/season/`). Loaded only when a reader turns it on, kept in the browser,
+  never printed, and hidden on the match analysis.
+- **Hidden pages.** Next.js keeps the last pages in the document, so a style must not look for "the page". The page that
+  is shown writes a word about itself into `<html>` (`lib/on-root.ts`).
 
 ## 8. Configuration
 

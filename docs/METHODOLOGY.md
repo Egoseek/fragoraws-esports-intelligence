@@ -369,7 +369,77 @@ our habits meet theirs?
   numbers for that team in the current filters. Labels mark the
   highest of the five in first kills, first deaths, damage and Operator rounds.
 
-## 9. AI Scouting Assistant
+## 9. Match simulation
+
+`backend/app/services/simulation.py` answers one question: if two teams played each other 10,000 times, how
+would the matches end? The AI match analysis (**AI Matchup** in the menu) shows the answer. It is a rating
+model learned from round results, not a language model, and it runs on your computer.
+
+### The model
+
+1. **A level for every team.** A logistic model is fitted to all rounds of the circuit. The chance that the
+   attackers win a round depends on the map, on the level of the attacking team and on the level of the
+   defending team, so a round won against a strong team counts for more. Each team also has a smaller part of
+   its own for every map.
+2. **Careful with little data.** Levels are pulled toward the average of the circuit, and the fewer rounds a
+   team has, the stronger the pull. A round that is half a year older counts half. Rounds of one map are
+   related, so they are weighted down by the design effect of section 4.
+3. **10,000 matches, round by round.** Each match is a best of three. Its maps are drawn from those in rotation
+   (section 8). A map that the two teams played often in their last 10 series is drawn more often, because the
+   data has no picks and bans. Each match also draws a level for both teams from the uncertainty of their
+   ratings, and a form for each map. Then the map is played: first to 13, sides change after 12 rounds, and
+   overtime goes on until somebody leads by two.
+
+The random numbers start from a fixed seed, so the same question always gets the same answer, and asking from
+the other side gives the same matches. The event and date filters choose the rounds that the model learns
+from. With a map filter, the match is that one map.
+
+For Cloud9 against NRG, the model learned from 6,792 rounds of 21 VCT teams. NRG won 5,481 of the 10,000 matches.
+
+### Is the percentage right?
+
+We simulated every past match from the maps before it only. For each week of the data, the levels are fitted on
+all earlier maps, and each match of that week is played 1,000 times, as a best of three or five like the real one.
+The first 60 maps of each circuit are only for learning. That leaves 629 matches of both circuits:
+
+| Chance given to the favorite | Matches | Average chance | The favorite won |
+|---|---|---|---|
+| 50 to 60% | 145 | 55% | 56% |
+| 60 to 70% | 136 | 65% | 62% |
+| 70 to 80% | 154 | 75% | 82% |
+| 80% or more | 194 | 90% | 89% |
+| **All** | **629** | **73%** | **74%** |
+
+The settings of the model, for example how fast old rounds lose weight, were chosen on the Game Changers matches
+of 2025. On the other 333 matches, which played no part in that choice, the average chance was 71.7%, and the
+favorite won 70.0%.
+
+**It does not pick winners better than a simple rule.** "The team that has won the larger share of its rounds
+wins" was right in 72.7% of the 629 matches and in 70.0% of the 333. What the simulation adds is a percentage
+that means what it says, the likely scores, and the maps where each team stands best.
+
+`GET /simulation/check` returns this test, and the analysis shows its result below the chance.
+
+### What it cannot know
+
+- **Teams of different circuits.** VCT and Game Changers teams never meet in the data, so nothing links their
+  levels, and the page gives no percentage. It shows the share of rounds that each team won in its own circuit.
+- **New line-ups, picks and bans, and patches are not in the model.** A team is its results, whoever played.
+- **A small lead is close to a coin toss.** Below 53% the page says "Almost even", below 60% "Slight edge", below
+  75% "Advantage", and only from there on "Big advantage".
+
+### What the animation shows
+
+Each point of light is real: first one round that one of the two teams played (1,987 for Cloud9 and NRG), later
+one of the 10,000 simulated matches. The steps take their time so that a reader can follow them. The numbers come
+from the API within seconds, and "To the result" skips the rest. Comparisons on the way use the rules of section 4:
+a bar is bright only when the difference is clear.
+
+In the saved picture and PDF, each line of light is one map, and each light on it is one round won. The ball in
+the middle holds the 10,000 simulated matches and is cut where the chance is. Both files are made in the browser
+and are not uploaded.
+
+## 10. AI Scouting Assistant
 
 Code: `backend/app/assistant/`.
 
@@ -465,7 +535,7 @@ API: rates, counts and names, never raw feed files or the database. The UI state
 generating. The offline rules send nothing anywhere. Saved reports stay in the local PostgreSQL
 database.
 
-## 10. Known limits
+## 11. Known limits
 
 - The VCT Americas data ends on 31 August 2025. Check the current rosters before using it for a match.
 - No map picks and bans, voice comms, crosshair data or economy calls. Buy types are inferred from
@@ -475,4 +545,5 @@ database.
 - Positions at about 1 Hz make positional plots coarser for most VCT Americas 2025 series.
 - Statistical flags are screening tools at 90% confidence, not proof (section 4 shows how often they
   hold). Review the VODs.
-- The checks after an AI report cover figures, not the wording around them (section 9).
+- The simulation knows results, not line-ups, picks and bans or patches (section 9).
+- The checks after an AI report cover figures, not the wording around them (section 10).

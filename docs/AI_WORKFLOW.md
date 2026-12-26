@@ -26,6 +26,9 @@ test:
   tests compare what different pages say about the same thing.
 - **AI reports:** the assistant can only read through ten tools, and two checks compare the finished
   report with what those tools returned.
+- **Predictions:** the match simulation had to call 629 past matches, each from earlier results only. On average
+  it gave the favorite 73%, and the favorite won 74%. The same test showed that it does not pick winners better
+  than a simple rule, so [the method](METHODOLOGY.md#9-match-simulation) says that, too.
 - **License:** a script that we run before every commit fails when it finds data files, database extracts
   or exported reports.
 
@@ -99,7 +102,7 @@ The AI Scouting Assistant is checked the same way, and the checks were checked t
 with one decimal passes the simple test ("does this number exist in the data?") in 12% of cases, because
 some other number happens to be the same. Next to its sample size, it passes in only 2%. So the evidence
 line with its decimal, not the sentence, is the part to rely on, and the app says so. Details are in
-[METHODOLOGY.md](METHODOLOGY.md#9-ai-scouting-assistant).
+[METHODOLOGY.md](METHODOLOGY.md#10-ai-scouting-assistant).
 
 ## What we would tell another team
 
