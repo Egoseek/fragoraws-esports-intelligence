@@ -1,95 +1,164 @@
+import type { CSSProperties } from "react";
 import { DASH, pct } from "@/lib/format";
+import { markTip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
-export type IntervalTone = "good" | "bad" | "neutral";
-const TONE: Record<IntervalTone, string> = { good: "bg-good", bad: "bg-bad", neutral: "bg-muted-foreground" };
+/**
+ * Marks for rates and differences, with one rule for all of them. A bar always ends at its rate, a thin line over its
+ * end is the 90% interval, and the white line is the average. Full color means that the data shows a clear difference
+ * (`lit`), otherwise the mark stays dim or hollow. A dashed outline means too few rounds.
+ */
+export type BarTone = "us" | "them" | "average" | "attack" | "defense" | "plain";
 
-type Rate = { rate: number | null; low?: number | null; high?: number | null; n: number };
+/** [dim, lit] */
+const COLOR: Record<BarTone, [string, string]> = {
+  us: ["var(--us-dim)", "var(--us)"],
+  them: ["var(--them-dim)", "var(--them)"],
+  average: ["var(--mid)", "var(--mid)"],
+  attack: ["var(--attack-dim)", "var(--attack)"],
+  defense: ["var(--defense-dim)", "var(--defense)"],
+  plain: ["var(--shape)", "#aab0ba"],
+};
+
+const has = (v: number | null | undefined): v is number => v !== null && v !== undefined && !Number.isNaN(v);
 
 /**
- * One rate as a dot, its 90% interval as a line and the average it is compared with as a tick.
- * The line shows how much the sample allows: when it covers the tick, the gap is not established.
- * Color is only for established differences, so pass a tone only when the API gives a verdict.
+ * One rate as a bar, with its 90% interval as a thin line over the end of the bar.
+ * `from="right"` lets it grow to the left, for the left side of a pair that meets at the seam.
  */
-export function IntervalBar({
+export function RateBar({
   rate,
   low,
   high,
-  league,
-  tone = "neutral",
+  average,
+  recent,
+  tone = "plain",
+  lit,
+  few,
+  from = "left",
   domain = [0, 1],
+  label,
   className,
 }: {
-  rate: number | null;
+  rate: number | null | undefined;
   low?: number | null;
   high?: number | null;
-  league?: number | null;
-  tone?: IntervalTone;
+  /** What the rate is compared with, as a white line. */
+  average?: number | null;
+  /** The same rate in the latest maps, as a thin line under the bar. */
+  recent?: number | null;
+  tone?: BarTone;
+  lit?: boolean;
+  /** Too few rounds to trust it: only a dashed outline. */
+  few?: boolean;
+  from?: "left" | "right";
   /** Range of the track. Use the same range for bars that are read together. */
   domain?: [number, number];
+  /** Everything that the bar shows, in words: the tooltip, and the text for screen readers. */
+  label?: string;
   className?: string;
 }) {
-  const at = (v: number) => `${(Math.max(0, Math.min(1, (v - domain[0]) / (domain[1] - domain[0]))) * 100).toFixed(2)}%`;
-  const hasInterval = low !== null && low !== undefined && high !== null && high !== undefined;
+  const at = (v: number) => Math.max(0, Math.min(100, ((v - domain[0]) / (domain[1] - domain[0])) * 100));
+  const to = (v: number) => `${at(v).toFixed(2)}%`;
+  const [dim, full] = COLOR[tone];
+  const color = lit ? full : dim;
+  /** One end of the interval: dark on the bar, light beyond it. */
+  const reach = (a: number, b: number, end: "start" | "end") =>
+    b > a && <i className={cn("whisker", end === "start" ? "border-s-2 text-ink" : "border-e-2 text-foreground")} style={{ insetInlineStart: to(a), width: `${(at(b) - at(a)).toFixed(2)}%` }} />;
   return (
-    <div className={cn("relative h-4 w-full min-w-16", className)} aria-hidden>
-      <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" />
-      {hasInterval && (
-        <div className={cn("absolute top-1/2 h-1 -translate-y-1/2 rounded-full opacity-45", TONE[tone])} style={{ left: at(low), right: `calc(100% - ${at(high)})` }} />
+    <div dir={from === "right" ? "rtl" : "ltr"} className={cn("relative h-4 min-w-12 bg-card", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
+      {has(rate) && (
+        <>
+          <i className={cn("absolute inset-y-0 start-0", few && "sketched")} style={{ width: to(rate), ...(few ? { "--sketch": full } : { background: color }) } as CSSProperties} />
+          {!few && has(low) && reach(Math.max(low, domain[0]), rate, "start")}
+          {!few && has(high) && reach(rate, Math.min(high, domain[1]), "end")}
+        </>
       )}
-      {league !== null && league !== undefined && <div className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground/75" style={{ left: at(league) }} />}
-      {rate !== null && (
-        <div className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card", TONE[tone])} style={{ left: at(rate) }} />
-      )}
+      {has(recent) && <i className="absolute start-0 top-[calc(100%+3px)] h-1" style={{ width: to(recent), background: color }} />}
+      {has(average) && <i className="absolute -inset-y-1 w-0.5 bg-foreground" style={{ insetInlineStart: `calc(${to(average)} - 1px)` }} />}
     </div>
   );
-}
-
-/** A range that fits all bars of one table, rounded to 5 points, so small differences stay visible. */
-export function sharedDomain(rates: (Rate & { league?: number | null })[]): [number, number] {
-  const values = rates.flatMap((r) => [r.low ?? r.rate, r.high ?? r.rate, r.league]).filter((v): v is number => v !== null && v !== undefined);
-  if (!values.length) return [0, 1];
-  return [Math.max(0, Math.floor((Math.min(...values) - 0.02) * 20) / 20), Math.min(1, Math.ceil((Math.max(...values) + 0.02) * 20) / 20)];
 }
 
 /** "58.5–79.4%" */
 export function intervalText(low: number | null | undefined, high: number | null | undefined, digits = 1): string {
-  if (low === null || low === undefined || high === null || high === undefined) return DASH;
+  if (!has(low) || !has(high)) return DASH;
   return `${(low * 100).toFixed(digits)}–${pct(high, digits)}`;
 }
 
 /**
- * A difference between two rates around a zero line, with its 90% interval. Pass it so that
- * "left is better" matches the layout: negative values point to the team on the left.
+ * A difference around the white zero line, drawn as its 90% interval with a mark at the measured value. Filled: it stays
+ * clear of the line. Hollow: it touches the line, or something else speaks against it, so the difference is not clear.
  */
-export function GapBar({ diff, low, high, tone = "neutral", reach = 0.4, className }: { diff: number; low: number; high: number; tone?: IntervalTone; /** The track goes from -reach to +reach. */ reach?: number; className?: string }) {
-  const at = (v: number) => `${(Math.max(0, Math.min(1, (v + reach) / (2 * reach))) * 100).toFixed(2)}%`;
+export function GapBar({
+  diff,
+  low,
+  high,
+  tone = "plain",
+  lit,
+  reach = 0.4,
+  band,
+  line = true,
+  label,
+  className,
+}: {
+  diff: number;
+  low: number;
+  high: number;
+  /** Whose color it gets when it is lit. */
+  tone?: BarTone;
+  lit?: boolean;
+  /** The track goes from -reach to +reach. Use the same one for bars that are read together. */
+  reach?: number;
+  /** Differences smaller than this do not count, whatever their interval says: a quiet band around the zero line. */
+  band?: number;
+  /** Its own zero line. Leave it out when one line runs through all rows. */
+  line?: boolean;
+  label?: string;
+  className?: string;
+}) {
+  const at = (v: number) => Math.max(0, Math.min(100, ((v + reach) / (2 * reach)) * 100));
   return (
-    <div className={cn("relative h-4 w-full min-w-24", className)} aria-hidden>
-      <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" />
-      <div className="absolute inset-y-0 left-1/2 w-px bg-foreground/60" />
-      <div className={cn("absolute top-1/2 h-1 -translate-y-1/2 rounded-full opacity-45", TONE[tone])} style={{ left: at(low), right: `calc(100% - ${at(high)})` }} />
-      <div className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card", TONE[tone])} style={{ left: at(diff) }} />
+    <div className={cn("relative h-4.5 min-w-20", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
+      {band && <i className="absolute -inset-y-2.5 bg-card" style={{ left: `${at(-band).toFixed(2)}%`, width: `${(at(band) - at(-band)).toFixed(2)}%` }} />}
+      <i className={cn("absolute inset-y-0", !lit && "border-[1.5px] border-hollow")} style={{ left: `${at(low).toFixed(2)}%`, width: `${(at(high) - at(low)).toFixed(2)}%`, ...(lit ? { background: COLOR[tone][1] } : {}) }} />
+      {line && <i className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-foreground" />}
+      <i className={cn("absolute inset-y-0 w-1 -translate-x-1/2", lit ? "bg-foreground" : "bg-muted-foreground")} style={{ left: `${at(diff).toFixed(2)}%` }} />
     </div>
   );
 }
 
-/** What the marks of an IntervalBar mean; put it once under a group of bars. */
-export function IntervalLegend({ league = "average", className }: { league?: string; className?: string }) {
+/** What the marks of the bars mean. Put it once above a group of them. */
+export function BarLegend({ average = "average", recent, tone = "us", className }: { /** The name of the white line, or null. */ average?: string | null; recent?: string; tone?: BarTone; className?: string }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground", className)}>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="relative inline-block h-3 w-7">
-          <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted-foreground opacity-45" />
-          <span className="absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full bg-muted-foreground" />
+    <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground print:break-after-avoid", className)}>
+      <span className="inline-flex items-center gap-2.5">
+        <RateBar rate={0.62} low={0.5} high={0.76} tone={tone} lit className="h-3.5 w-20" />
+        Rate, with its 90% interval
+      </span>
+      {average && (
+        <span className="inline-flex items-center gap-2.5">
+          <RateBar rate={null} average={0.5} className="h-3.5 w-6 min-w-6" />
+          {average}
         </span>
-        Rate and its 90% interval
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="inline-block h-3 w-0.5 rounded-full bg-foreground/75" />
-        {league}
-      </span>
-      <span>Colored only when the interval does not reach the {league}.</span>
+      )}
+      {recent && (
+        <span className="inline-flex items-center gap-2.5">
+          <i className="h-1 w-9" style={{ background: COLOR[tone][0] }} aria-hidden />
+          {recent}
+        </span>
+      )}
     </div>
+  );
+}
+
+/** N of M as squares, for example in how many of the last ten series a map was played. */
+export function Pips({ n, of, label, className }: { n: number; of: number; label?: string; className?: string }) {
+  return (
+    <span className={cn("flex min-w-0 gap-[3px]", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
+      {Array.from({ length: of }, (_, i) => (
+        <i key={i} className={cn("h-2.5 min-w-1 flex-1", i < n ? "bg-mid" : "bg-accent")} />
+      ))}
+    </span>
   );
 }

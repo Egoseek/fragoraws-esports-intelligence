@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageHeader } from "@/components/kit/page-header";
+import { TitleBoard } from "@/components/kit/board";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <PageHeader eyebrow="404" title="This page does not exist" description="The address may be mistyped, or the page may have moved. Every section is in the menu.">
-      <Button asChild size="sm">
-        <Link href="/">Go to the overview</Link>
-      </Button>
-    </PageHeader>
+    <TitleBoard title="Page not found">
+      <p>This page does not exist. The address may be mistyped, or the page may have moved. Every section is in the menu.</p>
+      <div>
+        <Button asChild>
+          <Link href="/">Go to the overview</Link>
+        </Button>
+      </div>
+    </TitleBoard>
   );
 }

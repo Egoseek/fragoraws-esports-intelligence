@@ -1,261 +1,274 @@
 "use client";
 
 import { useState } from "react";
-import { ChartFrame, LegendItem, MiniTable } from "@/components/charts/chart-frame";
+import { MapSilhouette } from "@/components/charts/map-shape";
 import { MapLink, ScopedLink } from "@/components/domain/links";
-import { DataTable } from "@/components/kit/data-table";
-import { Panel } from "@/components/kit/panel";
+import { TitleBoard } from "@/components/kit/board";
+import { DataTable, type Column } from "@/components/kit/data-table";
+import { Rate } from "@/components/kit/figure";
+import { InfoTip } from "@/components/kit/info-tip";
+import { GapBar, intervalText, RateBar } from "@/components/kit/interval";
+import { Note } from "@/components/kit/panel";
+import { Section, Sections } from "@/components/kit/sections";
 import { Segmented } from "@/components/kit/segmented";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SeamHead } from "@/components/kit/tally";
+import { Desk, PageBody } from "@/components/shell/desk";
 import type { S } from "@/lib/api";
-import { mapName, num, pct, plural, winType } from "@/lib/format";
-import { INK, SIDE, WIN_TYPE_COLOR, WIN_TYPES } from "@/lib/palette";
-import { useApi } from "@/lib/queries";
+import { listOf, mapName, num, pct, plural, winType } from "@/lib/format";
+import { useOutlines } from "@/lib/outlines";
+import { WIN_TYPES } from "@/lib/palette";
+import { useApi, useFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
+import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
 type MapRow = S["MapSummary"];
-type Order = "games" | "attack" | "defense" | "plants";
 
 /** With fewer maps than this, one more map can still move the rates a lot. */
 const SMALL = 10;
 
-const ORDER: Record<Order, (m: MapRow) => number> = {
-  games: (m) => m.games,
-  attack: (m) => m.atk_round_win_rate ?? 0,
-  defense: (m) => 1 - (m.atk_round_win_rate ?? 1),
-  plants: (m) => m.plant_rate ?? 0,
-};
+const ORDER = {
+  games: { label: "Times played", by: (m: MapRow) => m.games },
+  attack: { label: "Attack wins", by: (m: MapRow) => m.atk_round_win_rate },
+  defense: { label: "Defense wins", by: (m: MapRow) => (m.atk_round_win_rate === null ? null : 1 - m.atk_round_win_rate) },
+  plants: { label: "Plant rate", by: (m: MapRow) => m.plant_rate },
+} as const;
+type Order = keyof typeof ORDER;
 
 /** Small samples come last: a rate from a few maps should not lead the list. */
 function sortMaps(maps: MapRow[], order: Order): MapRow[] {
-  const value = ORDER[order];
-  return [...maps].sort((a, b) => Number(a.games < SMALL) - Number(b.games < SMALL) || value(b) - value(a));
+  const value = ORDER[order].by;
+  return [...maps].sort((a, b) => Number(a.games < SMALL) - Number(b.games < SMALL) || (value(b) ?? -1) - (value(a) ?? -1));
 }
 
 /** The answer gives rates with enough digits to get the exact count back. */
-const plantCount = (m: MapRow) => Math.round((m.plant_rate ?? 0) * m.rounds);
+const countOf = (rate: number | null, n: number) => Math.round((rate ?? 0) * n);
 
 export function MapsView() {
-  const { params, withScope } = useScope();
-  const [order, setOrder] = useState<Order>("games");
-  const q = useApi<MapRow[]>("/maps", params);
+  const { params } = useScope();
+  const maps = useApi<MapRow[]>("/maps", params);
   return (
-    <QueryView
-      query={q}
-      loading={<LoadingBlock rows={10} />}
-      isEmpty={(d) => d.length === 0}
-      empty={<EmptyState title="No maps played with the current filters">Widen the filters at the top of the page: dates, event, circuit or map.</EmptyState>}
-    >
-      {(data) => {
-        const maps = sortMaps(data, order);
-        const games = data.reduce((n, m) => n + m.games, 0);
-        return (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <p>
-                {plural(maps.length, "map")}, played {games === 1 ? "once" : `${num(games)} times in all`}. The dashed line on each bar marks 50%.
-              </p>
-              {maps.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  Order by
-                  <Segmented
-                    label="Order maps by"
-                    value={order}
-                    onChange={setOrder}
-                    options={[
-                      ["games", "Times played"],
-                      ["attack", "Attack wins"],
-                      ["defense", "Defense wins"],
-                      ["plants", "Plant rate"],
-                    ]}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {maps.map((m) => (
-                <MapCard key={m.map} m={m} />
-              ))}
-            </div>
-
-            <Panel
-              title="How rounds end"
-              description="Share of the rounds on each map, by what decided them"
-              info="How GRID logged the end of every completed round. Rounds that were voided and replayed are left out."
-            >
-              <ChartFrame
-                legend={
-                  <span className="flex flex-wrap gap-3">
-                    {WIN_TYPES.map((w) => (
-                      <LegendItem key={w} color={WIN_TYPE_COLOR[w]} label={winType(w)} />
-                    ))}
-                  </span>
-                }
-                chart={<WinTypeBars maps={maps} />}
-                table={
-                  <MiniTable
-                    head={["Map", ...WIN_TYPES.map(winType), "Rounds"]}
-                    rows={maps.map((m) => [
-                      mapName(m.map),
-                      ...WIN_TYPES.map((w) => `${pct((m.win_types[w] ?? 0) / m.rounds, 1)} (${num(m.win_types[w] ?? 0)})`),
-                      num(m.rounds),
-                    ])}
-                  />
-                }
-              />
-            </Panel>
-
-            <Panel title="Map pool statistics" description="Open a map for its sites, fight zones, teams and agents" bodyClassName="pt-2">
-              <DataTable
-                dense
-                caption="Statistics of every map with the current filters"
-                rows={maps}
-                rowKey={(r) => r.map}
-                rowHref={(r) => withScope(`/maps/${encodeURIComponent(r.map)}`)}
-                defaultSort="games"
-                columns={[
-                  { key: "map", header: "Map", sort: (r) => r.map, cell: (r) => <MapLink map={r.map} /> },
-                  {
-                    key: "games",
-                    header: "Maps played",
-                    align: "right",
-                    sort: (r) => r.games,
-                    cell: (r) => (
-                      <>
-                        {r.games < SMALL && <span className="mr-2 text-[11px] text-warn">small sample</span>}
-                        {num(r.games)}
-                      </>
-                    ),
-                  },
-                  { key: "rounds", header: "Rounds", align: "right", sort: (r) => r.rounds, cell: (r) => num(r.rounds) },
-                  { key: "avg", header: "Rounds per map", align: "right", sort: (r) => r.avg_rounds_per_game, cell: (r) => num(r.avg_rounds_per_game, 1) },
-                  { key: "atk", header: "Attack wins", align: "right", sort: (r) => r.atk_round_win_rate, cell: (r) => pct(r.atk_round_win_rate, 1), info: "Share of all rounds won by the attacking side. The defenders win the rest." },
-                  {
-                    key: "pistol",
-                    header: "Attack wins, pistol rounds",
-                    align: "right",
-                    sort: (r) => r.pistol_atk_win_rate,
-                    cell: (r) => pct(r.pistol_atk_win_rate, 1),
-                    info: "Pistol rounds: the first round and the first one after the sides change, so two on each map played.",
-                  },
-                  { key: "plant", header: "Spike planted", align: "right", sort: (r) => r.plant_rate, cell: (r) => pct(r.plant_rate, 1), info: "Share of all rounds with a spike plant." },
-                  {
-                    key: "pp",
-                    header: "Attack wins after plant",
-                    align: "right",
-                    sort: (r) => r.post_plant_atk_win_rate,
-                    cell: (r) => (
-                      <>
-                        {pct(r.post_plant_atk_win_rate, 1)} <span className="text-[11px] text-muted-foreground">of {num(plantCount(r))}</span>
-                      </>
-                    ),
-                    info: "Share of the rounds with a spike plant that the attacking side won.",
-                  },
-                ]}
-              />
-            </Panel>
-          </div>
-        );
-      }}
-    </QueryView>
-  );
-}
-
-function MapCard({ m }: { m: MapRow }) {
-  const attack = m.atk_round_win_rate;
-  return (
-    <article className="group fade-in relative flex flex-col gap-3 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-border transition hover:ring-primary/50">
-      <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent opacity-0 transition group-hover:opacity-100" />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="text-lg font-semibold tracking-tight">
-          {/* The link covers the whole card, but its name is only the map. */}
-          <ScopedLink
-            href={`/maps/${encodeURIComponent(m.map)}`}
-            className="outline-none group-hover:text-primary after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-          >
-            {mapName(m.map)}
-          </ScopedLink>
-        </h2>
-        <span className="tabular text-xs text-muted-foreground">
-          {plural(m.games, "map")}, {plural(m.rounds, "round")}
-          {m.games < SMALL && <span className="text-warn"> (small sample)</span>}
-        </span>
-      </div>
-      <div>
-        <div className="tabular mb-1.5 flex justify-between text-xs text-muted-foreground">
-          <span>
-            Attack won <span className="font-medium text-foreground">{pct(attack, 1)}</span>
-          </span>
-          <span>
-            Defense won <span className="font-medium text-foreground">{pct(attack === null ? null : 1 - attack, 1)}</span>
-          </span>
-        </div>
-        <div aria-hidden className="relative flex h-2 gap-[2px]">
-          <div className="rounded-l-[4px]" style={{ width: `${(attack ?? 0.5) * 100}%`, background: SIDE.attacker }} />
-          <div className="flex-1 rounded-r-[4px]" style={{ background: SIDE.defender }} />
-          <div className="absolute -top-1 -bottom-1 left-1/2 border-l border-dashed border-foreground/60" />
-        </div>
-      </div>
-      <dl className="flex flex-col gap-1 text-xs">
-        <CardFact label="Spike planted" value={pct(m.plant_rate, 1)} of={`of ${num(m.rounds)} rounds`} />
-        <CardFact label="Attack wins after plant" value={pct(m.post_plant_atk_win_rate, 1)} of={`of ${num(plantCount(m))} plants`} />
-        <CardFact label="Rounds per map" value={num(m.avg_rounds_per_game, 1)} />
-      </dl>
-    </article>
-  );
-}
-
-function CardFact({ label, value, of }: { label: string; value: string; of?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="tabular font-medium">
-        {value} {of && <span className="text-[11px] font-normal text-muted-foreground">{of}</span>}
-      </dd>
-    </div>
-  );
-}
-
-function WinTypeBars({ maps }: { maps: MapRow[] }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      {maps.map((m) => (
-        <div key={m.map} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[6rem_minmax(0,1fr)_5.5rem]">
-          <MapLink map={m.map} className="truncate text-[13px] font-normal" />
-          <div className="flex h-5 gap-[2px]" role="img" aria-label={WIN_TYPES.map((w) => `${winType(w)} ${pct((m.win_types[w] ?? 0) / m.rounds, 1)}`).join(", ")}>
-            {WIN_TYPES.map((w) => (m.win_types[w] ? <WinTypeShare key={w} m={m} type={w} n={m.win_types[w]} /> : null))}
-          </div>
-          <span className="tabular hidden text-right text-[11px] text-muted-foreground sm:inline">{plural(m.rounds, "round")}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** One ending in the bar. Its share is printed where the segment has room for the text. */
-function WinTypeShare({ m, type, n }: { m: MapRow; type: string; n: number }) {
-  const share = n / m.rounds;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          className="tabular @container grid h-full place-items-center overflow-hidden text-[11px] font-semibold transition first:rounded-l-[4px] last:rounded-r-[4px] hover:brightness-125"
-          style={{ width: `${share * 100}%`, background: WIN_TYPE_COLOR[type], color: INK.surface }}
+    <Sections>
+      <TitleBoard title="Maps">
+        <p>Which side each map favors, how often the spike goes down and how rounds end. Open a map for its sites, the places of its fights, its teams and its agents.</p>
+        <MapStrip />
+      </TitleBoard>
+      <Desk />
+      <PageBody>
+        <QueryView
+          query={maps}
+          loading={<LoadingBlock rows={12} className="mt-10" />}
+          isEmpty={(rows) => rows.length === 0}
+          empty={
+            <EmptyState title="No maps played with the current filters" className="mt-10">
+              Widen the filters in the strip above: dates, event, circuit or map.
+            </EmptyState>
+          }
         >
-          <span className={cn("hidden", share < 0.095 ? "@min-[18px]:inline" : "@min-[26px]:inline")}>{pct(share)}</span>
+          {(rows) => (
+            <div>
+              <Sides rows={rows} />
+              <Endings rows={rows} />
+            </div>
+          )}
+        </QueryView>
+      </PageBody>
+    </Sections>
+  );
+}
+
+/** Every map of the data as its outline: the short way to one of them. */
+function MapStrip() {
+  const maps = useFilters().data?.maps ?? [];
+  const outlines = useOutlines();
+  return (
+    <nav aria-label="Open a map" className="no-print -mx-1 flex h-13 items-center phone:hidden">
+      {maps.map(({ name }) => (
+        <ScopedLink key={name} href={`/maps/${encodeURIComponent(name)}`} aria-label={mapName(name)} {...tip(mapName(name))} className="group grid h-13 min-w-0 flex-1 place-items-center px-1 hover:bg-accent">
+          {outlines.size > 0 && !outlines.has(name) ? (
+            <span className="max-w-full truncate text-xs tracking-tight text-muted-foreground group-hover:text-foreground">{mapName(name)}</span>
+          ) : (
+            <MapSilhouette map={name} className="h-9 w-full text-hollow group-hover:text-foreground" />
+          )}
+        </ScopedLink>
+      ))}
+    </nav>
+  );
+}
+
+/* ───────────── attack or defense ───────────── */
+
+function Sides({ rows }: { rows: MapRow[] }) {
+  const [order, setOrder] = useState<Order>("games");
+  const maps = sortMaps(rows, order);
+  const games = rows.reduce((n, m) => n + m.games, 0);
+  const favoring = (side: MapRow["favors"]) => sortMaps(rows, "attack").flatMap((m) => (m.favors === side ? [mapName(m.map)] : []));
+  const attack = favoring("attack");
+  const defense = favoring("defense").reverse();
+  // One scale for all rows, wide enough for the intervals that say something.
+  const known = rows.filter((m) => m.games >= SMALL);
+  const furthest = Math.max(0.05, ...(known.length ? known : rows).flatMap((m) => (m.atk_low === null || m.atk_high === null ? [] : [0.5 - m.atk_low, m.atk_high - 0.5])));
+  const reach = Math.min(0.5, Math.ceil(furthest * 50) / 50);
+  return (
+    <Section
+      id="sides"
+      label="Attack or defense"
+      title={rows.length > 1 ? "Which side each map favors" : "Which side the map favors"}
+      aside={
+        <>
+          <p>
+            {attack.length > 0 && (
+              <>
+                The attack clearly wins more rounds on <b className="font-semibold text-foreground">{listOf(attack)}</b>
+                {defense.length > 0 ? ", " : ". "}
+              </>
+            )}
+            {defense.length > 0 && (
+              <>
+                {attack.length > 0 ? "the" : "The"} defense {attack.length > 0 ? "" : "clearly wins more rounds "}on <b className="font-semibold text-foreground">{listOf(defense)}</b>.{" "}
+              </>
+            )}
+            {attack.length + defense.length === 0 ? "No map clearly favors one side with the current filters." : attack.length + defense.length < rows.length && "Every other map is too close to 50% to say."}
+          </p>
+          {rows.length > 1 && <Segmented label="Order of the maps" value={order} onChange={setOrder} className="no-print mt-1" options={(Object.keys(ORDER) as Order[]).map((k) => [k, ORDER[k].label, k === "attack" || k === "defense" ? k : undefined] as const)} />}
+        </>
+      }
+    >
+      <div className="team-maps">
+        <div className="team-map team-map-head">
+          <span>Map</span>
+          <span>Rounds</span>
+          <SeamHead left="Attack wins more" right="Defense wins more" tones={["attack", "defense"]} />
+          <span>
+            <span className="text-right">Attack wins pistols</span>
+            <InfoTip label="What pistol rounds are">Pistol rounds: the first round and the first one after the sides change, so two on each map played.</InfoTip>
+          </span>
+          <span>
+            <span className="text-right">Spike planted</span>
+            <InfoTip label="What this counts">Share of all rounds with a spike plant.</InfoTip>
+          </span>
+          <span>
+            <span className="text-right">Attack wins after plant</span>
+            <InfoTip label="What this counts">Share of the rounds with a spike plant that the attacking side won.</InfoTip>
+          </span>
         </div>
-      </TooltipTrigger>
-      <TooltipContent className="flex-col items-start gap-0">
-        <div className="font-medium">
-          {mapName(m.map)}, {winType(type).toLowerCase()}
+        <ul>
+          {maps.map((m) => (
+            <SideRow key={m.map} m={m} reach={reach} />
+          ))}
+        </ul>
+        <div className="team-map team-map-axis" aria-hidden>
+          <span>
+            <span>{pct(0.5 + reach)}</span>
+            <span>50%</span>
+            <span>{pct(0.5 + reach)}</span>
+          </span>
         </div>
-        <div className="tabular">
-          {pct(share, 1)}: {num(n)} of {num(m.rounds)} rounds
-        </div>
-      </TooltipContent>
-    </Tooltip>
+      </div>
+      <Note>
+        {plural(rows.length, "map")}, played {games === 1 ? "once" : `${num(games)} times in all`}. Each box is the 90% interval of the side that wins more rounds, with a mark at the measured rate. A filled box stays clear of 50%, a hollow one does not.
+        {rows.some((m) => m.games < SMALL) && ` Gray numbers come from fewer than ${SMALL} maps.`}
+      </Note>
+    </Section>
+  );
+}
+
+function SideRow({ m, reach }: { m: MapRow; reach: number }) {
+  const small = m.games < SMALL;
+  const rate = m.atk_round_win_rate;
+  const won = countOf(rate, m.rounds);
+  const plants = countOf(m.plant_rate, m.rounds);
+  const cell = (value: number | null, sub: string, label?: string) => (
+    <span className="team-map-rate" data-phone={label}>
+      <Rate value={value} className={cn("type-figure text-[1.375rem]", small ? "text-faint" : "text-foreground")} />
+      <span>{sub}</span>
+    </span>
+  );
+  const verdict = m.favors ? `The ${m.favors} clearly wins more rounds.` : "Too close to 50% to name a side.";
+  return (
+    <li className="team-map relative">
+      <MapSilhouette map={m.map} className="team-map-shape" />
+      <span className="team-map-name">
+        <span className="min-w-0">
+          <MapLink map={m.map} className="type-wide block truncate text-lg leading-tight after:absolute after:inset-0" />
+          <span className="block text-xs leading-snug text-muted-foreground">
+            {plural(m.games, "map")}, {plural(m.rounds, "round")}
+            {small && <span className="block">small sample</span>}
+          </span>
+        </span>
+      </span>
+      <span className="team-map-record">
+        <b className={cn("type-figure text-2xl", small ? "text-faint" : "text-foreground")}>{num(m.avg_rounds_per_game, 1)}</b>
+        <span>
+          <span className="wide:hidden">rounds </span>per map
+        </span>
+      </span>
+      {cell(rate, `${num(won)} won`)}
+      <span className="team-map-bars relative z-10">
+        {rate !== null && m.atk_low !== null && m.atk_high !== null && (
+          <GapBar
+            diff={0.5 - rate}
+            low={0.5 - m.atk_high}
+            high={0.5 - m.atk_low}
+            tone={m.favors ?? "plain"}
+            lit={m.favors !== null}
+            reach={reach}
+            label={`${mapName(m.map)}: the attack wins ${pct(rate, 1)} of the rounds, 90% interval ${intervalText(m.atk_low, m.atk_high)}. ${verdict}`}
+          />
+        )}
+      </span>
+      {cell(rate === null ? null : 1 - rate, `${num(m.rounds - won)} won`)}
+      {cell(m.pistol_atk_win_rate, "2 per map", "Attack, pistols")}
+      {cell(m.plant_rate, `${num(plants)} rounds`, "Planted")}
+      {cell(m.post_plant_atk_win_rate, `of ${num(plants)}`, "Attack after it")}
+    </li>
+  );
+}
+
+/* ───────────── how rounds end ───────────── */
+
+/** Who wins the round with it. After an elimination it can be both. */
+const WINNER: Record<string, string> = { bombExploded: "The attack wins the round.", bombDefused: "The defense wins the round.", timeExpired: "The defense wins the round: the spike was not planted in time.", opponentEliminated: "All five players of one team are dead. Either side can win like this." };
+
+function Endings({ rows }: { rows: MapRow[] }) {
+  const { withScope } = useScope();
+  const types = [...new Set<string>([...WIN_TYPES, ...rows.flatMap((m) => Object.keys(m.win_types))])];
+  const share = (m: MapRow, type: string) => (m.rounds ? (m.win_types[type] ?? 0) / m.rounds : 0);
+  const longest = Math.max(1e-9, ...rows.flatMap((m) => types.map((t) => share(m, t))));
+  // The map where each ending happens most often, without the ones that were hardly played.
+  const known = rows.filter((m) => m.games >= SMALL);
+  const top = new Map(types.map((t) => [t, known.length > 1 ? [...known].sort((a, b) => share(b, t) - share(a, t))[0].map : undefined]));
+  const columns: Column<MapRow>[] = [
+    { key: "map", header: "Map", sort: (m) => m.map, cell: (m) => <MapLink map={m.map} /> },
+    { key: "rounds", header: "Rounds", align: "right", sort: (m) => m.rounds, cell: (m) => num(m.rounds) },
+    ...types.map(
+      (t): Column<MapRow> => ({
+        key: t,
+        header: winType(t),
+        info: WINNER[t],
+        sort: (m) => share(m, t),
+        className: "wide:w-[19%] pl-6",
+        headerClassName: "pl-6",
+        cell: (m) => (
+          <span className="grid grid-cols-[3.25rem_minmax(2.5rem,1fr)_3rem] items-center gap-2.5">
+            <Rate value={share(m, t)} className={cn("type-figure text-lg", m.games < SMALL ? "text-faint" : "text-foreground")} />
+            <RateBar rate={share(m, t) || null} domain={[0, longest]} lit={top.get(t) === m.map} few={m.games < SMALL} className="h-2.5 min-w-0 bg-transparent" />
+            <span className="tabular text-right text-xs text-muted-foreground">{num(m.win_types[t] ?? 0)}</span>
+          </span>
+        ),
+      }),
+    ),
+  ];
+  return (
+    <Section
+      id="endings"
+      label="How rounds end"
+      title="How rounds end"
+      info="How GRID logged the end of every completed round. Rounds that were voided and replayed are left out."
+      aside={<p>What decided the rounds on each map: the share, and the number of rounds.{known.length > 1 && " The light bar in a column is the map where it happens most often."}</p>}
+    >
+      <DataTable dense caption="How rounds end on every map with the current filters" rows={rows} rowKey={(m) => m.map} rowHref={(m) => withScope(`/maps/${encodeURIComponent(m.map)}`)} defaultSort="rounds" columns={columns} />
+    </Section>
   );
 }

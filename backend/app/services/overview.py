@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.scope import Scope
 from app.services.common import PLAYER_AGG, PLAYER_FROM, TEAM_AGG, latest_teams, shape_player_stats, shape_team_stats
+from app.services.maps import favored_side
 from app.services.matches import list_matches
 from app.services.reliability import design_effects
 from app.sql import one, ratio, rows
@@ -33,9 +34,11 @@ def overview(db: Session, scope: Scope) -> dict:
         FROM game g JOIN series s ON s.id = g.series_id
         LEFT JOIN round r ON r.game_id = g.id
         WHERE {where} GROUP BY g.map""", p)
+    effects = design_effects(db)
     map_frequency = sorted(
         ({"map": m["map"], "games": m["games"], "rounds": m["rounds"],
-          "atk_round_win_rate": ratio(m["atk_won"], m["rounds"])} for m in maps),
+          "atk_round_win_rate": ratio(m["atk_won"], m["rounds"]),
+          **favored_side(m["atk_won"], m["rounds"], effects.get("atk_round_win", 1.0))} for m in maps),
         key=lambda m: -m["games"],
     )
 
@@ -82,7 +85,7 @@ def overview(db: Session, scope: Scope) -> dict:
         "top_players_min_rounds": min_rounds,
         "team_comparison": teams,
         "agent_meta": agent_meta,
-        "insights": _insights(kpis, map_frequency, agent_meta, teams, team_maps, design_effects(db)),
+        "insights": _insights(kpis, map_frequency, agent_meta, teams, team_maps, effects),
     }
 
 

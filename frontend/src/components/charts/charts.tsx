@@ -18,7 +18,8 @@ import {
 } from "recharts";
 import { INK, SERIES } from "@/lib/palette";
 
-const AXIS_TICK = { fill: INK.secondary, fontSize: 11 };
+const FONT = 13;
+const AXIS_TICK = { fill: INK.secondary, fontSize: FONT };
 
 export type SeriesDef = { key: string; label: string; color?: string };
 
@@ -38,24 +39,34 @@ function ChartTooltip({
 }: Partial<TooltipContentProps<number, string>> & { fmt: Fmt; labelFmt?: (l: unknown) => ReactNode; tipLabel?: TipLabel }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="max-w-72 min-w-36 rounded-lg bg-popover px-3 py-2 text-xs shadow-xl ring-1 ring-border">
-      <div className="mb-1 font-medium text-foreground">{tipLabel ? tipLabel(payload[0].payload as Row) : labelFmt ? labelFmt(label) : String(label)}</div>
+    <div className="max-w-72 min-w-36 bg-foreground px-3 py-2 text-xs text-ink">
+      <div className="mb-1 font-semibold">{tipLabel ? tipLabel(payload[0].payload as Row) : labelFmt ? labelFmt(label) : String(label)}</div>
       {payload.map((p) => (
-        <div key={String(p.dataKey)} className="flex items-center justify-between gap-4 text-muted-foreground">
+        <div key={String(p.dataKey)} className="flex items-center justify-between gap-4 font-medium">
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block size-2 rounded-[2px]" style={{ background: p.color }} aria-hidden />
+            <span className="inline-block size-2.5" style={{ background: p.color }} aria-hidden />
             {p.name}
           </span>
-          <span className="tabular font-medium text-foreground">{typeof p.value === "number" ? fmt(p.value) : "–"}</span>
+          <span className="tabular font-semibold">{typeof p.value === "number" ? fmt(p.value) : "–"}</span>
         </div>
       ))}
     </div>
   );
 }
 
-const Y_AXIS_WIDTH = 48;
-/** Average glyph width of the 11px axis font; enough to tell whether a label fits its column. */
-const GLYPH = 6.1;
+const Y_AXIS_WIDTH = 52;
+
+/** Even steps from 0 to just above the highest value: five at most, so that no half of a chart stays empty. */
+function ticksFor(data: Row[], series: SeriesDef[], reference = 0): number[] {
+  const values = data.flatMap((r) => series.map((s) => r[s.key])).filter((v): v is number => Number.isFinite(v));
+  const top = Math.max(reference, ...values);
+  if (!(top > 0)) return [0, 1];
+  const unit = 10 ** Math.floor(Math.log10(top));
+  const step = [0.2, 0.25, 0.5, 1, 2, 2.5].map((s) => s * unit).find((s) => top / s <= 5 && (Number.isInteger(s) || !values.every(Number.isInteger))) ?? 1;
+  return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => Number((i * step).toPrecision(6)));
+}
+/** Average glyph width of the axis font; enough to tell whether a label fits its column. */
+const GLYPH = 6.9;
 
 /** Up to two lines of at most `max` characters, broken at spaces where possible. */
 function wrapLabel(text: string, max: number): string[] {
@@ -76,7 +87,7 @@ function CategoryAxis({ dataKey, labels, fmt, marginRight }: { dataKey: string; 
   const longestWord = Math.max(1, ...labels.flatMap((l) => l.split(" ").map((w) => w.length)));
   const turn = longestWord > max;
   const longest = Math.min(14, Math.max(1, ...labels.map((l) => l.length)));
-  const height = turn ? Math.round(longest * GLYPH * 0.72) + 14 : labels.some((l) => l.length > max) ? 38 : 24;
+  const height = turn ? Math.round(longest * GLYPH * 0.72) + 16 : labels.some((l) => l.length > max) ? 42 : 26;
   return (
     <XAxis
       dataKey={dataKey}
@@ -89,14 +100,14 @@ function CategoryAxis({ dataKey, labels, fmt, marginRight }: { dataKey: string; 
         const text = fmt(payload.value);
         if (turn)
           return (
-            <text transform={`translate(${Number(x) + 4},${Number(y) + 4}) rotate(-45)`} textAnchor="end" fill={INK.secondary} fontSize={11}>
+            <text transform={`translate(${Number(x) + 4},${Number(y) + 4}) rotate(-45)`} textAnchor="end" fill={INK.secondary} fontSize={FONT}>
               {text.length > 14 ? `${text.slice(0, 13)}…` : text}
             </text>
           );
         return (
-          <text x={x} y={Number(y) + 6} textAnchor="middle" fill={INK.secondary} fontSize={11}>
+          <text x={x} y={Number(y) + 6} textAnchor="middle" fill={INK.secondary} fontSize={FONT}>
             {wrapLabel(text, max).map((line, i) => (
-              <tspan key={i} x={x} dy={i ? 13 : 5}>
+              <tspan key={i} x={x} dy={i ? 15 : 6}>
                 {line}
               </tspan>
             ))}
@@ -108,8 +119,7 @@ function CategoryAxis({ dataKey, labels, fmt, marginRight }: { dataKey: string; 
 }
 
 /**
- * Columns over categories. One axis only. Bars capped at 24px with 4px rounded
- * data-ends; grouped series sit 2px apart.
+ * Columns over categories. One axis only. Flat bars, capped at 32px; grouped series sit 2px apart.
  */
 export function ColumnChart({
   data,
@@ -118,7 +128,6 @@ export function ColumnChart({
   height = 220,
   fmt = (v) => v.toLocaleString("en-US"),
   xFmt,
-  yDomain,
   reference,
   allTicks,
   tickFmt: axisFmt,
@@ -130,7 +139,6 @@ export function ColumnChart({
   height?: number;
   fmt?: Fmt;
   xFmt?: (v: unknown) => string;
-  yDomain?: [number | "auto", number | "auto"];
   reference?: { value: number; label: string };
   /** Label every category (long names wrap or turn; the tooltip shows the full name). */
   allTicks?: boolean;
@@ -140,9 +148,10 @@ export function ColumnChart({
   tipLabel?: TipLabel;
 }) {
   const tickFmt = (v: unknown) => (axisFmt ? axisFmt(v) : xFmt ? xFmt(v) : String(v));
-  const marginRight = reference ? 72 : 8;
+  const marginRight = reference ? 84 : 8;
+  const ticks = ticksFor(data, series, reference?.value);
   return (
-    <div style={{ height }} className="w-full">
+    <div style={{ height }} className="w-full print:h-auto!">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: marginRight, bottom: 0, left: -8 }} barGap={2} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke={INK.grid} />
@@ -151,22 +160,21 @@ export function ColumnChart({
           ) : (
             <XAxis dataKey={x} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: INK.axis }} tickFormatter={tickFmt} interval="preserveStartEnd" minTickGap={8} />
           )}
-          <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => fmt(v)} domain={yDomain} width={Y_AXIS_WIDTH} />
+          <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => fmt(v)} domain={[0, ticks[ticks.length - 1]]} ticks={ticks} width={Y_AXIS_WIDTH} />
           <Tooltip
-            cursor={{ fill: "rgba(160,180,210,0.06)" }}
+            cursor={{ fill: INK.raised }}
             content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} fmt={fmt} labelFmt={xFmt as ((l: unknown) => ReactNode) | undefined} tipLabel={tipLabel} />}
           />
           {series.map((s, i) => (
-            <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color ?? SERIES[i]} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+            <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color ?? SERIES[i]} maxBarSize={32} isAnimationActive={false} />
           ))}
           {reference && (
             <ReferenceLine
               y={reference.value}
-              stroke={INK.secondary}
-              strokeWidth={1.5}
-              strokeDasharray="6 4"
+              stroke={INK.primary}
+              strokeWidth={2}
               ifOverflow="extendDomain"
-              label={{ value: `${reference.label} ${fmt(reference.value)}`, position: "right", fill: INK.secondary, fontSize: 10.5 }}
+              label={{ value: `${reference.label} ${fmt(reference.value)}`, position: "right", fill: INK.secondary, fontSize: FONT }}
             />
           )}
         </BarChart>
@@ -183,7 +191,6 @@ export function LineTrend({
   height = 220,
   fmt = (v) => v.toLocaleString("en-US"),
   xFmt,
-  yDomain,
   reference,
   tipLabel,
 }: {
@@ -193,18 +200,18 @@ export function LineTrend({
   height?: number;
   fmt?: Fmt;
   xFmt?: (v: unknown) => string;
-  yDomain?: [number | "auto" | "dataMin" | "dataMax", number | "auto" | "dataMin" | "dataMax"];
   reference?: { value: number; label: string };
   /** Tooltip title from the whole data row, e.g. opponent, event and full date. */
   tipLabel?: TipLabel;
 }) {
+  const ticks = ticksFor(data, series, reference?.value);
   return (
-    <div style={{ height }} className="w-full">
+    <div style={{ height }} className="w-full print:h-auto!">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: reference ? 72 : 12, bottom: 0, left: -8 }}>
+        <LineChart data={data} margin={{ top: 10, right: reference ? 84 : 12, bottom: 0, left: -8 }}>
           <CartesianGrid vertical={false} stroke={INK.grid} />
           <XAxis dataKey={x} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: INK.axis }} tickFormatter={xFmt} minTickGap={24} />
-          <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => fmt(v)} domain={yDomain} width={Y_AXIS_WIDTH} />
+          <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => fmt(v)} domain={[0, ticks[ticks.length - 1]]} ticks={ticks} width={Y_AXIS_WIDTH} />
           <Tooltip
             cursor={{ stroke: INK.axis, strokeWidth: 1 }}
             content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} fmt={fmt} labelFmt={xFmt as ((l: unknown) => ReactNode) | undefined} tipLabel={tipLabel} />}
@@ -212,11 +219,10 @@ export function LineTrend({
           {reference && (
             <ReferenceLine
               y={reference.value}
-              stroke={INK.secondary}
-              strokeWidth={1.5}
-              strokeDasharray="6 4"
+              stroke={INK.primary}
+              strokeWidth={2}
               ifOverflow="extendDomain"
-              label={{ value: `${reference.label} ${fmt(reference.value)}`, position: "right", fill: INK.secondary, fontSize: 10.5 }}
+              label={{ value: `${reference.label} ${fmt(reference.value)}`, position: "right", fill: INK.secondary, fontSize: FONT }}
             />
           )}
           {series.map((s, i) => (

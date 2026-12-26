@@ -1,19 +1,20 @@
 "use client";
 
 import type { UseQueryResult } from "@tanstack/react-query";
-import { AlertTriangle, DatabaseZap, Inbox, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Flag } from "./badges";
 
+/** Nothing here: dashed, like everything that is open. */
 export function EmptyState({ title = "Nothing to show", children, className }: { title?: string; children?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-6 py-10 text-center", className)}>
-      <Inbox className="size-5 text-muted-foreground" aria-hidden />
-      <div className="text-sm font-medium">{title}</div>
-      {children && <div className="max-w-md text-xs text-muted-foreground">{children}</div>}
+    <div className={cn("flex flex-col justify-center gap-1.5 border-[1.5px] border-dashed border-line px-5 py-7", className)}>
+      <div className="text-lg leading-snug font-bold">{title}</div>
+      {children && <div className="max-w-xl text-sm text-pretty text-muted-foreground">{children}</div>}
     </div>
   );
 }
@@ -22,12 +23,12 @@ export function ErrorState({ error, onRetry, className }: { error: Error; onRetr
   const api = error instanceof ApiError ? error : null;
   const offline = api?.status === 0 || api?.code === "database_unavailable";
   const notFound = api?.status === 404;
-  const Icon = offline ? DatabaseZap : AlertTriangle;
   return (
-    <div role="alert" className={cn("flex flex-col items-center justify-center gap-2 rounded-lg border border-bad/30 bg-bad/5 px-6 py-8 text-center", className)}>
-      <Icon className="size-5 text-bad" aria-hidden />
-      <div className="text-sm font-medium">{notFound ? "Not found" : offline ? "Data service unavailable" : "Something went wrong"}</div>
-      <div className="max-w-md text-xs text-muted-foreground">{error.message}</div>
+    <div role="alert" className={cn("flex flex-col items-start justify-center gap-2 bg-card px-5 py-6", className)}>
+      <Flag tone="bad" sign={offline ? "caution" : "cross"}>
+        {notFound ? "Not found" : offline ? "Data service unavailable" : "Something went wrong"}
+      </Flag>
+      <div className="max-w-xl text-sm text-pretty text-muted-foreground">{error.message}</div>
       {onRetry && !notFound && (
         <Button size="sm" variant="outline" onClick={onRetry} className="mt-1">
           <RefreshCw /> Retry
@@ -39,9 +40,11 @@ export function ErrorState({ error, onRetry, className }: { error: Error; onRetr
 
 export function LoadingBlock({ className, rows = 4 }: { className?: string; rows?: number }) {
   return (
-    <div className={cn("flex flex-col gap-2.5", className)} aria-busy="true" aria-label="Loading">
+    <div className={cn("flex flex-col gap-px", className)} aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-6" style={{ width: `${92 - ((i * 17) % 35)}%` }} />
+        <span key={i} className="flex h-11 items-center border-t border-border">
+          <Skeleton className="h-3.5" style={{ width: `${72 - ((i * 17) % 35)}%` }} />
+        </span>
       ))}
     </div>
   );

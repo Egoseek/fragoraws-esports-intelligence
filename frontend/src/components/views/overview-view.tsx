@@ -1,75 +1,173 @@
 "use client";
 
-import { ArrowDownRight, ArrowRight, ArrowUpRight, RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useId, type ReactNode } from "react";
-import { ChartFrame, LegendItem, MiniTable } from "@/components/charts/chart-frame";
-import { ColumnChart } from "@/components/charts/charts";
-import { MapLink, PlayerLink, ScopedLink, TeamLink } from "@/components/domain/links";
-import { MatchRow } from "@/components/domain/match-row";
-import { TeamPicker } from "@/components/domain/team-picker";
-import { CircuitBadge, EvidenceBadge, SampleSize } from "@/components/kit/badges";
-import { BarList } from "@/components/kit/bar-list";
+import type { CSSProperties } from "react";
+import { MapSilhouette } from "@/components/charts/map-shape";
+import { AgentColumns } from "@/components/domain/agent-columns";
+import { HomeBoard, NextOpponentLoading, SecondTeam } from "@/components/domain/home-board";
+import { LatestMatch } from "@/components/domain/latest-match";
+import { MoreLink, NameCell, ScopedLink, TeamLink } from "@/components/domain/links";
+import { MatchList, MatchRow } from "@/components/domain/match-row";
+import { StrengthFlag } from "@/components/kit/badges";
+import { TitleBoard } from "@/components/kit/board";
 import { DataTable } from "@/components/kit/data-table";
+import { Duel, Duels } from "@/components/kit/duel";
+import { Count, Rate } from "@/components/kit/figure";
 import { InfoTip } from "@/components/kit/info-tip";
+import { InsightHeads } from "@/components/kit/insight";
+import { intervalText, RateBar } from "@/components/kit/interval";
 import { Panel } from "@/components/kit/panel";
+import { Section, Sections } from "@/components/kit/sections";
 import { StatGrid, StatTile } from "@/components/kit/stat-tile";
-import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
-import { Button } from "@/components/ui/button";
+import { EmptyState, QueryView } from "@/components/kit/states";
+import { SeamHead } from "@/components/kit/tally";
+import { Desk, PageBody, PageLoading } from "@/components/shell/desk";
 import type { S } from "@/lib/api";
-import { date, mapName, num, pct, plural, shortDate } from "@/lib/format";
+import { mapName, num, pct, plural } from "@/lib/format";
 import { STRENGTH_METHOD } from "@/lib/metrics";
-import { SERIES, SIDE } from "@/lib/palette";
+import { useOutlines } from "@/lib/outlines";
 import { roundsHref } from "@/lib/prep";
 import { useApi, useFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { averageName, circuitName, homeTeams } from "@/lib/teams";
+import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
+
+type Overview = S["OverviewOut"];
+type Profile = S["TeamProfile"];
+
+const TITLE = "Prepare the next match";
+
+/** The question stands there before the data does. */
+export function OverviewLoading() {
+  return <PageLoading title={TITLE} size="profile" left="us" right={{ tone: "plain", children: <NextOpponentLoading /> }} />;
+}
+
+export function OverviewView() {
+  const { scope, params, searchParams, setParams } = useScope();
+  const filters = useFilters();
+  const homes = homeTeams(filters.data?.teams ?? []);
+  // The team on the board: the one in the address, or the first one that plays in the chosen circuit.
+  const team = homes.find((t) => t.id === searchParams.get("us")) ?? homes.find((t) => scope.circuit === "all" || t.circuit === scope.circuit) ?? homes[0];
+  const other = homes.find((t) => t.id !== team?.id);
+  const profile = useApi<Profile>(team ? `/teams/${encodeURIComponent(team.id)}` : null, params);
+  const second = useApi<Profile>(other ? `/teams/${encodeURIComponent(other.id)}` : null, params);
+  const overview = useApi<Overview>("/overview", params);
+  // After a swap, the query still holds the other team for a moment.
+  const d = profile.data?.team.id === team?.id ? profile.data : undefined;
+
+  if (filters.data && !filters.data.teams.length)
+    return (
+      <Sections>
+        <TitleBoard title="No match data yet">
+          <p>The database is empty. The README explains how to load the match data or the fictional sample.</p>
+        </TitleBoard>
+        <Desk />
+      </Sections>
+    );
+  return (
+    <Sections>
+      <HomeBoard team={team} d={d} />
+      {other && <SecondTeam team={other} d={second.data?.team.id === other.id ? second.data : undefined} onSwap={() => setParams({ us: other.id })} />}
+      <Desk />
+      <PageBody>
+        {profile.error && !d ? null : d && d.summary.maps > 0 && <OurTeam d={d} />}
+        <QueryView
+          query={overview}
+          className="mt-[clamp(3rem,5vw,5.25rem)]"
+          isEmpty={(o) => o.kpis.games === 0}
+          empty={
+            <EmptyState title="No games in the current filters" className="mt-9">
+              Widen the dates or reset the filters.{!scope.include_invalid && " Some events only have games that are marked invalid: choose “Invalid games too” in the filters to see them."}
+            </EmptyState>
+          }
+        >
+          {(o) => <AllTeams d={o} withInvalid={!!scope.include_invalid} />}
+        </QueryView>
+      </PageBody>
+    </Sections>
+  );
+}
+
+/* ───────────── our team ───────────── */
+
+function OurTeam({ d }: { d: Profile }) {
+  const latest = d.recent_matches[0];
+  return (
+    <>
+      <Standouts d={d} />
+      {latest && (latest.maps ?? []).length > 0 && <LatestMatch key={latest.id} team={d.team} match={latest} />}
+    </>
+  );
+}
+
+const MAX_FLAGS = 4;
+
+/** What is clearly better or worse than the circuit, as big as it is important. */
+function Standouts({ d }: { d: Profile }) {
+  const flags = d.strengths_weaknesses;
+  const average = averageName(d.baseline_circuit);
+  const rest = Object.keys(d.round_metrics).length - flags.length;
+  return (
+    <Section id="strengths" label="Strengths">
+      <h2 className="mb-4 flex items-center gap-1.5 text-[0.9375rem] font-semibold">
+        Clear strengths and weaknesses of {d.team.name}
+        <InfoTip label="How strengths and weaknesses are found">{STRENGTH_METHOD}</InfoTip>
+      </h2>
+      {flags.length > 0 && (
+        <div className="halves gap-y-8">
+          {flags.slice(0, MAX_FLAGS).map((f) => {
+            const m = d.round_metrics[f.metric];
+            return (
+              <article key={f.metric} className="grid grid-cols-[calc(var(--big)*1.97)_minmax(0,1fr)] items-center gap-[clamp(1rem,1.9vw,2.25rem)] [--big:clamp(4rem,7.2vw,8.25rem)]">
+                <Rate value={f.rate} className="type-figure text-(length:--big) leading-[0.72]" />
+                <div className="min-w-0">
+                  <div className="mb-3 flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                    <StrengthFlag good={f.verdict === "strength"} />
+                    <h3 className="text-lg leading-tight font-semibold">{f.label}</h3>
+                  </div>
+                  <RateBar
+                    rate={f.rate}
+                    low={m?.low}
+                    high={m?.high}
+                    average={f.baseline}
+                    tone="us"
+                    lit
+                    label={`${f.label}: ${pct(f.rate, 1)}. 90% interval ${intervalText(m?.low, m?.high)}. ${average}: ${pct(f.baseline, 1)}.`}
+                    className="h-6.5"
+                  />
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    <Count hits={m?.successes} n={f.n} unit="rounds" href={roundsHref(d.team.id, f.metric)} />, {average} {pct(f.baseline, 1)}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      <div className={cn("flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 text-sm text-muted-foreground", flags.length > 0 && "mt-7")}>
+        <p className="max-w-[80ch] text-pretty">
+          {flags.length > MAX_FLAGS
+            ? `${num(flags.length - MAX_FLAGS)} more stand on the team page.`
+            : flags.length
+              ? `The other ${num(rest)} round metrics are not clearly different from the ${average}. That is not a weakness.`
+              : `No number is clearly above or below the ${average} in ${plural(d.summary.maps, "map")}. That is not a weakness. With more maps, smaller gaps would show.`}
+        </p>
+        <MoreLink href={`/teams/${encodeURIComponent(d.team.id)}`} className="text-foreground">
+          All numbers of {d.team.name}
+        </MoreLink>
+      </div>
+    </Section>
+  );
+}
+
+/* ───────────── all teams ───────────── */
 
 const CIRCUIT_NOTE = {
   all: "VCT and Game Changers together. Choose a circuit in the filters to see one of them.",
   vct: "VCT teams only.",
   gc: "Game Changers teams only.",
 };
-
-export function OverviewView() {
-  const { scope, params } = useScope();
-  const q = useApi<S["OverviewOut"]>("/overview", params);
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-8">
-      <NextMatch />
-      <section aria-labelledby={id}>
-        <SectionTitle id={id} title="All teams in the current filters" text={CIRCUIT_NOTE[scope.circuit]} />
-        <QueryView
-          query={q}
-          loading={<OverviewSkeleton />}
-          isEmpty={(d) => d.kpis.games === 0}
-          empty={
-            <EmptyState title="No games in the current filters">
-              Widen the dates or reset the filters.{!scope.include_invalid && " Some events only have games that are marked invalid: switch on “Invalid games” in the filters to see them."}
-            </EmptyState>
-          }
-        >
-          {(d) => <Overview d={d} withInvalid={!!scope.include_invalid} />}
-        </QueryView>
-      </section>
-    </div>
-  );
-}
-
-function SectionTitle({ id, title, text }: { id?: string; title: string; text?: ReactNode }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <h2 id={id} className="text-base font-semibold tracking-tight">
-        {title}
-      </h2>
-      {text && <p className="text-xs text-muted-foreground">{text}</p>}
-    </div>
-  );
-}
-
-/* ───────────── our teams and the next opponent ───────────── */
+const RECENT = 8;
 
 /** "Jan to Aug 2025", or with both years: "Feb 2025 to Sep 2026". */
 function monthSpan(first: string, last: string): string {
@@ -88,315 +186,76 @@ function dataPeriod(events: S["EventOption"][]): string {
     .join(", ");
 }
 
-function NextMatch() {
-  const filters = useFilters();
-  const id = useId();
-  return (
-    <section aria-labelledby={id}>
-      <SectionTitle id={id} title="Prepare the next match" text={filters.data?.events.length ? `Matches in the data: ${dataPeriod(filters.data.events)}` : undefined} />
-      <QueryView
-        query={filters}
-        loading={<HomeSkeleton />}
-        isEmpty={(f) => f.teams.length === 0}
-        empty={<EmptyState title="No match data yet">The database is empty. The README explains how to load the match data or the fictional sample.</EmptyState>}
-      >
-        {(f) => {
-          const homes = homeTeams(f.teams);
-          return (
-            <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4", homes.length > 1 && "xl:grid-cols-2")}>
-              {homes.map((t) => (
-                <HomeTeam key={t.id} team={t} />
-              ))}
-            </div>
-          );
-        }}
-      </QueryView>
-    </section>
-  );
+/** Every insight of the API becomes the headline of the graphic that shows it. */
+function placeInsights(list: S["Insight"][]) {
+  const about = (...words: string[]) => list.filter((i) => words.some((w) => i.title.includes(w)));
+  const maps = about("played map", "-sided map");
+  const agents = about("picked agent", "map win rate among common picks");
+  const sides = about("pistol rounds");
+  return { maps, agents, sides, rest: list.filter((i) => ![...maps, ...agents, ...sides].includes(i)) };
 }
 
-const cardClass = "flex min-w-0 flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-border";
-const blockTitle = "flex items-center gap-1.5 text-xs font-medium text-muted-foreground";
-const textLink = "underline decoration-border underline-offset-2 hover:text-primary hover:decoration-primary";
-
-/** One of our teams: how it stands, what stands out, and the way to the page for its next match. */
-function HomeTeam({ team }: { team: S["TeamOption"] }) {
-  const { params } = useScope();
-  const q = useApi<S["TeamProfile"]>(`/teams/${encodeURIComponent(team.id)}`, params);
-  const latest = q.data?.recent_matches[0];
-  return (
-    <article className={cn("fade-in", cardClass)} aria-label={team.name}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight">
-          <TeamLink id={team.id} name={team.name} className="truncate font-semibold" />
-          <CircuitBadge circuit={team.circuit} />
-        </h3>
-        {latest && <span className="text-[11px] text-muted-foreground">Latest match: {date(latest.scheduled_start)}</span>}
-      </div>
-      <QueryView query={q} loading={<LoadingBlock rows={6} />} isEmpty={(d) => d.summary.maps === 0} empty={q.data && <NoMaps team={q.data.team} />}>
-        {(d) => <HomeTeamBody d={d} />}
-      </QueryView>
-    </article>
-  );
-}
-
-function HomeTeamBody({ d }: { d: S["TeamProfile"] }) {
+function AllTeams({ d, withInvalid }: { d: Overview; withInvalid: boolean }) {
   const { scope } = useScope();
-  const s = d.summary;
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="tabular -mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
-        {/* With a map filter the series result would cover the other maps too. */}
-        {!scope.map && (
-          <span>
-            Series{" "}
-            <span className="font-semibold">
-              {s.series_won}–{s.series_lost}
-            </span>
-          </span>
-        )}
-        <span>
-          Maps{" "}
-          <span className="font-semibold">
-            {s.maps_won}–{s.maps - s.maps_won}
-          </span>
-        </span>
-        <span>
-          Rounds won <span className="font-semibold">{pct(s.round_win_rate, 1)}</span> of {num(s.rounds_played)}
-        </span>
-      </p>
-      <NextOpponent d={d} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 sm:grid-cols-2">
-        <div>
-          <h4 className={blockTitle}>Latest results</h4>
-          <ul className="mt-2 flex flex-col gap-1.5">
-            {d.recent_matches.slice(0, 5).map((m) => (
-              <ResultRow key={m.id} m={m} teamId={d.team.id} />
-            ))}
-          </ul>
-        </div>
-        <Flags d={d} />
-      </div>
-    </div>
-  );
-}
-
-/** The other team of a match, seen from `teamId`. */
-function opponentOf(m: S["MatchItem"], teamId: string) {
-  const first = m.team1_id === teamId;
-  return first ? { id: m.team2_id, name: m.team2_name, own: m.team1_score, other: m.team2_score } : { id: m.team1_id, name: m.team1_name, own: m.team2_score, other: m.team1_score };
-}
-
-function NextOpponent({ d }: { d: S["TeamProfile"] }) {
-  const { withScope } = useScope();
-  const router = useRouter();
-  const us = d.team.id;
-  const prep = (them: string) => `/prep?us=${encodeURIComponent(us)}&them=${encodeURIComponent(them)}`;
-  const met = new Map<string, string>();
-  for (const o of d.recent_matches.map((m) => opponentOf(m, us))) if (o.id && o.name) met.set(o.id, o.name);
-  return (
-    <div className="rounded-lg bg-primary/[0.06] p-3 ring-1 ring-primary/25">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="text-[13px] font-medium">Who do you play next?</span>
-        <TeamPicker value={undefined} onChange={(them) => router.push(withScope(prep(them)))} exclude={us} label={`Next opponent of ${d.team.name}`} placeholder="Pick the opponent" className="w-full sm:w-56" />
-      </div>
-      {met.size > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="mr-0.5 text-muted-foreground">Latest opponents:</span>
-          {[...met].slice(0, 5).map(([id, name]) => (
-            <ScopedLink key={id} href={prep(id)} aria-label={`Prepare for ${name}`} className="rounded-md bg-card px-2 py-1 ring-1 ring-border hover:text-primary hover:ring-primary/50">
-              {name}
-            </ScopedLink>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ResultRow({ m, teamId }: { m: S["MatchItem"]; teamId: string }) {
-  const o = opponentOf(m, teamId);
-  const won = m.winner_team_id ? m.winner_team_id === teamId : null;
-  return (
-    <li className="flex items-center gap-2 text-[13px]">
-      <span className={cn("w-3.5 shrink-0 text-center text-[11px] font-bold", won === null ? "text-muted-foreground" : won ? "text-good" : "text-bad")}>
-        <span aria-hidden>{won === null ? "–" : won ? "W" : "L"}</span>
-        <span className="sr-only">{won === null ? "No result" : won ? "Won" : "Lost"}</span>
-      </span>
-      <ScopedLink href={`/matches/${m.id}`} aria-label={`Open the match ${o.own}–${o.other} against ${o.name ?? "an unknown team"}`} className="tabular shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold hover:bg-primary/20 hover:text-primary">
-        {o.own}–{o.other}
-      </ScopedLink>
-      <TeamLink id={o.id} name={o.name} className="min-w-0 truncate" />
-      <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{shortDate(m.scheduled_start)}</span>
-    </li>
-  );
-}
-
-const MAX_FLAGS = 4;
-
-function Flags({ d }: { d: S["TeamProfile"] }) {
-  const flags = d.strengths_weaknesses;
-  const average = averageName(d.baseline_circuit);
-  return (
-    <div>
-      <h4 className={blockTitle}>
-        Clear strengths and weaknesses <InfoTip label="How strengths and weaknesses are found">{STRENGTH_METHOD}</InfoTip>
-      </h4>
-      {flags.length ? (
-        <ul className="mt-2 flex flex-col gap-2">
-          {flags.slice(0, MAX_FLAGS).map((f) => {
-            const strong = f.verdict === "strength";
-            const Icon = strong ? ArrowUpRight : ArrowDownRight;
-            return (
-              <li key={f.metric}>
-                <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
-                  <span className={cn("inline-flex items-center gap-0.5 text-[11px] font-semibold", strong ? "text-good" : "text-bad")}>
-                    <Icon className="size-3.5" aria-hidden />
-                    {strong ? "Strength" : "Weakness"}
-                  </span>
-                  <span className="font-medium">{f.label}</span>
-                </div>
-                <div className="tabular mt-0.5 text-[11px] text-muted-foreground">
-                  <span className="font-semibold text-foreground">{pct(f.rate, 1)}</span> of{" "}
-                  <ScopedLink href={roundsHref(d.team.id, f.metric)} className={textLink}>
-                    {num(f.n)} rounds
-                  </ScopedLink>
-                  , {average} {pct(f.baseline, 1)}
-                </div>
-              </li>
-            );
-          })}
-          {flags.length > MAX_FLAGS && (
-            <li className="text-[11px]">
-              <ScopedLink href={`/teams/${encodeURIComponent(d.team.id)}`} className={textLink}>
-                {num(flags.length - MAX_FLAGS)} more on the team page
-              </ScopedLink>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <p className="mt-2 text-xs text-pretty text-muted-foreground">
-          No number is clearly above or below the {average} in {plural(d.summary.maps, "map")}. That is not a weakness. With more maps, smaller gaps would show.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** The filters leave nothing of this team: say why, and offer the way out. */
-function NoMaps({ team }: { team: S["TeamInfo"] }) {
-  const { scope, setParams } = useScope();
-  const otherCircuit = scope.circuit !== "all" && team.circuit !== scope.circuit;
-  return (
-    <div className="flex flex-1 flex-col items-start gap-2.5 rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-      <p className="text-pretty">
-        <span className="font-medium text-foreground">No maps in the current filters.</span>{" "}
-        {otherCircuit
-          ? `${team.name} plays in ${circuitName(team.circuit)}, and the filters show ${circuitName(scope.circuit)} only.`
-          : team.first_seen && team.last_seen && `The matches of ${team.name} in the data run from ${date(team.first_seen)} to ${date(team.last_seen)}.`}
-      </p>
-      <Button size="sm" variant="outline" onClick={() => setParams({ circuit: null, event: null, map: null, date_from: null, date_to: null })}>
-        <RotateCcw /> Show all matches
-      </Button>
-    </div>
-  );
-}
-
-/* ───────────── all teams ───────────── */
-
-const RECENT = 6;
-const AGENTS = 14;
-const moreLink = "inline-flex items-center gap-1 text-xs text-primary hover:underline";
-
-function Overview({ d, withInvalid }: { d: S["OverviewOut"]; withInvalid: boolean }) {
+  const filters = useFilters();
   const k = d.kpis;
+  const insights = placeInsights(d.insights);
   return (
-    <div className="flex flex-col gap-4">
-      <StatGrid>
-        <StatTile accent label="Series" value={num(k.series)} sub={k.first && k.last && monthSpan(k.first, k.last)} />
-        <StatTile label="Maps played" value={num(k.games)} sub={withInvalid ? "including invalid games" : "valid games only"} />
-        <StatTile label="Rounds" value={num(k.rounds)} sub={`${num(k.rounds / k.games, 1)} per map`} />
-        <StatTile label="Teams" value={num(k.teams)} sub="with at least one map" />
-        <StatTile label="Players" value={num(k.players)} sub="with at least one map" />
-        <StatTile label="Kills" value={num(k.kills)} sub={`${num(k.rounds ? k.kills / k.rounds : null, 1)} per round`} />
-      </StatGrid>
-
-      <Insights insights={d.insights} />
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-5">
-        <TopPlayers className="xl:col-span-3" d={d} />
-        <Panel
-          className="xl:col-span-2"
-          title="Recent matches"
-          action={
-            <ScopedLink href="/matches" className={moreLink}>
-              All matches <ArrowRight className="size-3" aria-hidden />
-            </ScopedLink>
-          }
-          bodyClassName="p-2"
-        >
-          {d.recent_matches.slice(0, RECENT).map((m) => (
-            <MatchRow key={m.id} m={m} compact />
-          ))}
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-5">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-3">
-          <MapPool d={d} withInvalid={withInvalid} />
-          <TeamComparison teams={d.team_comparison} />
+    <>
+      <Section
+        id="totals"
+        label="Totals"
+        title="All teams in the current filters"
+        className="first:mt-0"
+        aside={
+          <>
+            <p>{CIRCUIT_NOTE[scope.circuit]}</p>
+            {filters.data && filters.data.events.length > 0 && <p className="text-sm">Matches in the data: {dataPeriod(filters.data.events)}.</p>}
+          </>
+        }
+      >
+        <div className="halves pt-3 phone:grid-cols-2 phone:gap-x-4 phone:gap-y-8">
+          <StatGrid big className="phone:contents">
+            <StatTile label="Series" value={num(k.series)} sub={k.first && k.last && monthSpan(k.first, k.last)} />
+            <StatTile label="Maps played" value={num(k.games)} sub={withInvalid ? "including invalid games" : "valid games only"} />
+            <StatTile label="Rounds" value={num(k.rounds)} sub={`${num(k.rounds / k.games, 1)} per map`} />
+          </StatGrid>
+          <StatGrid big className="phone:contents">
+            <StatTile label="Teams" value={num(k.teams)} sub="with at least one map" />
+            <StatTile label="Players" value={num(k.players)} sub="with at least one map" />
+            <StatTile label="Kills" value={num(k.kills)} sub={`${num(k.rounds ? k.kills / k.rounds : null, 1)} per round`} />
+          </StatGrid>
         </div>
-        <AgentMeta className="xl:col-span-2" d={d} />
-      </div>
-    </div>
+        <InsightHeads insights={insights.rest} className="mt-9 mb-0" />
+      </Section>
+
+      <Section id="players" label="Players, matches">
+        <div className="halves items-start">
+          <TopPlayers d={d} />
+          <Panel major title="Recent matches" description="The latest series in the current filters. A filled score is the winner, blue is ours." action={<MoreLink href="/matches">All matches</MoreLink>}>
+            <MatchList>
+              {d.recent_matches.slice(0, RECENT).map((m) => (
+                <MatchRow key={m.id} m={m} />
+              ))}
+            </MatchList>
+          </Panel>
+        </div>
+      </Section>
+
+      <MapPool maps={d.map_frequency} insights={insights.maps} withInvalid={withInvalid} />
+      <AgentPicks d={d} insights={insights.agents} />
+      <SidesPerTeam teams={d.team_comparison} insights={insights.sides} />
+    </>
   );
 }
 
-/** Columns that fill the width for one to five lines. */
-const INSIGHT_COLUMNS = ["", "", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-2 xl:grid-cols-4", "md:grid-cols-2 xl:grid-cols-5"];
-
-function Insights({ insights }: { insights: S["OverviewOut"]["insights"] }) {
+function TopPlayers({ d }: { d: Overview }) {
   return (
     <Panel
-      title="Scouting insights"
-      info="Fixed rules look for the largest differences between maps, agents and teams. An observation is measured. A hypothesis is an interpretation to check on video. Most lines need at least three maps, agents or teams to compare, and a win rate is only named when it is clearly above 50%. Every map counts as two team-maps, one per team."
-    >
-      {insights.length > 0 && (
-        <ul className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", INSIGHT_COLUMNS[Math.min(insights.length, INSIGHT_COLUMNS.length - 1)])}>
-          {insights.map((i) => (
-            <li key={i.title} className="rounded-lg bg-muted/40 p-3 ring-1 ring-border">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <EvidenceBadge kind={i.kind} />
-                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <SampleSize n={i.n} unit={i.unit} /> {i.unit}
-                </span>
-              </div>
-              <h3 className="text-[13px] font-medium">{i.title}</h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{i.detail}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {insights.length < 3 && (
-        <p className={cn("text-xs text-pretty text-muted-foreground", insights.length > 0 && "mt-3")}>
-          {insights.length ? "Nothing else stands out" : "Nothing stands out"} in the current filters: there are fewer than three maps, agents or teams to compare, or no win rate is clearly above 50%.
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-function TopPlayers({ d, className }: { d: S["OverviewOut"]; className?: string }) {
-  return (
-    <Panel
-      className={className}
+      major
       title="Top players by ADR"
-      description={`The highest average damage per round, among players with at least ${num(d.top_players_min_rounds)} rounds`}
-      action={
-        <ScopedLink href="/players" className={moreLink}>
-          All players <ArrowRight className="size-3" aria-hidden />
-        </ScopedLink>
-      }
+      description={`The highest average damage per round, among players with at least ${num(d.top_players_min_rounds)} rounds.`}
+      action={<MoreLink href="/players">All players</MoreLink>}
     >
       {d.top_players.length ? (
         <DataTable
@@ -404,34 +263,26 @@ function TopPlayers({ d, className }: { d: S["OverviewOut"]; className?: string 
           caption="Top players by ADR"
           rows={d.top_players}
           rowKey={(r) => r.player_id}
+          rowHref={(r) => `/players/${encodeURIComponent(r.player_id)}`}
           columns={[
             {
               key: "name",
-              header: "Player",
-              cell: (r, i) => (
-                <span className="flex items-baseline gap-2.5">
-                  <span className="tabular w-4 shrink-0 text-right text-[11px] text-muted-foreground">{i + 1}</span>
-                  <PlayerLink id={r.player_id} name={r.name} />
-                </span>
-              ),
-            },
-            {
-              key: "team",
-              header: "Latest team",
+              header: "Player and latest team",
               info: "The team of the player's latest map in the current filters. The numbers cover all teams the player played for in these filters.",
-              cell: (r) => <TeamLink id={r.team_id} name={r.team_name} className="text-xs font-normal text-muted-foreground" />,
+              className: "w-full max-w-0 h-13",
+              cell: (r, i) => <NameCell rank={i + 1} href={`/players/${encodeURIComponent(r.player_id)}`} name={r.name} sub={<TeamLink id={r.team_id} name={r.team_name} className="font-normal text-muted-foreground" />} />,
             },
-            { key: "rounds", header: "Rounds", align: "right", cell: (r) => num(r.rounds) },
-            { key: "adr", header: "ADR", align: "right", info: "Average damage per round.", cell: (r) => <span className="font-semibold">{num(r.adr, 1)}</span> },
+            { key: "adr", header: "ADR", align: "right", info: "Average damage per round.", cell: (r) => <span className="type-figure text-[1.75rem]">{num(r.adr, 1)}</span> },
             { key: "kd", header: "K/D", align: "right", cell: (r) => num(r.kd, 2) },
             { key: "kast", header: "KAST", align: "right", info: "Share of rounds with a kill, an assist, survival, or a death that a teammate traded within 5 seconds.", cell: (r) => pct(r.kast) },
-            { key: "fkpr", header: "FK/R", align: "right", info: "First kills per round.", cell: (r) => num(r.fkpr, 2) },
+            { key: "fkpr", header: "FK/R", align: "right", info: "First kills per round.", className: "max-[420px]:hidden", headerClassName: "max-[420px]:hidden", cell: (r) => num(r.fkpr, 2) },
+            { key: "rounds", header: "Rounds", align: "right", className: "phone:hidden", headerClassName: "phone:hidden", cell: (r) => num(r.rounds) },
           ]}
         />
       ) : (
         <EmptyState title="No players to rank">
           Nobody has {num(d.top_players_min_rounds)} rounds in the current filters.{" "}
-          <ScopedLink href="/players?min_rounds=0" className="text-primary underline-offset-2 hover:underline">
+          <ScopedLink href="/players?min_rounds=0" className="quiet-link text-foreground">
             See everyone who played
           </ScopedLink>
         </EmptyState>
@@ -440,169 +291,156 @@ function TopPlayers({ d, className }: { d: S["OverviewOut"]; className?: string 
   );
 }
 
-function MapPool({ d, withInvalid }: { d: S["OverviewOut"]; withInvalid: boolean }) {
+/** Below this number of rounds a map's attack rate is only an outline, like every number that is not sure. */
+const FEW_ROUNDS = 200;
+
+function MapPool({ maps, insights, withInvalid }: { maps: Overview["map_frequency"]; insights: S["Insight"][]; withInvalid: boolean }) {
+  const outlines = useOutlines();
+  const top = Math.max(1, ...maps.map((m) => m.games));
   return (
-    <Panel
+    <Section
+      id="maps"
+      label="Map pool"
       title="Map pool"
-      description="How often each map was played"
-      info={`${withInvalid ? "All games in the current filters, including those marked invalid." : "Valid games in the current filters."} The table also shows how many rounds the attacking side won.`}
+      info={withInvalid ? "All games in the current filters, including those marked invalid." : "Valid games in the current filters."}
+      aside={<p>How often each map was played, and how many of its rounds the attacking side won.</p>}
     >
-      <ChartFrame
-        chart={
-          <ColumnChart
-            data={d.map_frequency.map((m) => ({ ...m, label: mapName(m.map) }))}
-            x="label"
-            series={[{ key: "games", label: "Times played", color: SERIES[0] }]}
-            height={220}
-            allTicks
-            tipLabel={(m) => (
-              <>
-                {m.label}
-                <span className="block font-normal text-muted-foreground">
-                  Attack wins {pct(m.atk_round_win_rate, 1)} of {num(m.rounds)} rounds
+      <InsightHeads insights={insights} />
+      <ul className="map-pool" style={{ "--maps": maps.length } as CSSProperties}>
+        {maps.map((m, i) => {
+          const rate = m.atk_round_win_rate;
+          const lean = rate === null ? 0 : (rate - 0.5) * 100;
+          const few = m.rounds < FEW_ROUNDS && !m.favors;
+          const verdict = m.favors ? `The ${m.favors} clearly wins more of them.` : few ? "That is too few to name a side." : "Too close to 50% to name a side.";
+          const text = `Attack wins ${pct(rate, 1)} of ${num(m.rounds)} rounds, 90% interval ${intervalText(m.atk_low, m.atk_high)}. ${verdict}`;
+          return (
+            <li key={m.map} data-top={i === 0 && maps.length > 1 ? "" : undefined}>
+              <ScopedLink
+                href={`/maps/${encodeURIComponent(m.map)}`}
+                aria-label={`${mapName(m.map)}: played ${num(m.games)} times. ${text}`}
+                {...tip(text)}
+              >
+                <span className="pool-count" style={{ "--v": (m.games / top).toFixed(4) } as CSSProperties}>
+                  <b className="type-figure">{num(m.games)}</b>
+                  <i />
                 </span>
-              </>
-            )}
-          />
-        }
-        table={
-          <MiniTable
-            head={["Map", "Times played", "Rounds", "Won by attack"]}
-            rows={d.map_frequency.map((m) => [<MapLink key={m.map} map={m.map} />, num(m.games), num(m.rounds), pct(m.atk_round_win_rate, 1)])}
-          />
-        }
-      />
-    </Panel>
+                {outlines.has(m.map) || !outlines.size ? <MapSilhouette map={m.map} className="pool-shape" /> : <span className="pool-shape grid place-items-center text-xs text-faint">no outline</span>}
+                <span className="pool-name type-wide">{mapName(m.map)}</span>
+                <span className="pool-lean">
+                  <i
+                    className={cn(few && "sketched")}
+                    style={{ "--d": Math.min(10, Math.abs(lean)).toFixed(2), "--sketch": lean >= 0 ? "var(--attack)" : "var(--defense)", ...(few ? {} : { background: `var(--${lean >= 0 ? "attack" : "defense"}${m.favors ? "" : "-dim"})` }) } as CSSProperties}
+                    data-down={lean < 0 ? "" : undefined}
+                  />
+                </span>
+                <span className="pool-rate">
+                  <Rate value={rate} className="type-figure" />
+                  <span>
+                    of {num(m.rounds)}
+                    {few && ", few"}
+                  </span>
+                </span>
+              </ScopedLink>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-4.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-faint">
+        <span className="inline-flex items-center gap-2">
+          <i className="size-3 bg-attack" aria-hidden /> Attack clearly wins more rounds
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <i className="size-3 bg-defense" aria-hidden /> Defense clearly wins more
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <i className="inline-flex" aria-hidden>
+            <i className="size-3 bg-attack-dim" />
+            <i className="size-3 bg-defense-dim" />
+          </i>
+          Too close to 50% to say
+        </span>
+        <span>The line is 50%. The floors of the maps are drawn from logged positions.</span>
+      </div>
+    </Section>
   );
 }
 
-function TeamComparison({ teams }: { teams: S["OverviewOut"]["team_comparison"] }) {
-  // Most teams stay below 80%, so the axis only goes to 100% when one of them does not.
-  const top = teams.some((t) => Math.max(t.atk_round_win_rate ?? 0, t.def_round_win_rate ?? 0) > 0.8) ? 1 : 0.8;
-  const share = (rate: number | null, n: number) => `${pct(rate, 1)} of ${num(n)}`;
+function AgentPicks({ d, insights }: { d: Overview; insights: S["Insight"][] }) {
   return (
-    <Panel
-      title="Team comparison"
-      description={`Rounds won on attack and on defense, for the ${plural(teams.length, "team")} with the most maps`}
-      info="Attack: rounds won ÷ rounds played on attack. Defense: the same on defense. The table shows how many rounds each rate is based on."
+    <Section
+      id="agents"
+      label="Agents"
+      title="Agent picks"
+      info="The big number is the share of line-ups with the agent, the small line how many picks that is and how many of them won the map. Both teams can pick the same agent, so an agent can have more picks than there are maps."
+      aside={<p>How often agents were picked, in {num(d.kpis.games * 2)} line-ups. A line-up is the five agents of one team on one map.</p>}
     >
-      <ChartFrame
-        legend={
-          <span className="flex gap-3">
-            <LegendItem color={SIDE.attacker} label="Attack" />
-            <LegendItem color={SIDE.defender} label="Defense" />
-          </span>
-        }
-        chart={
-          <ColumnChart
-            data={teams.map((t) => ({ name: t.name, atk: t.atk_round_win_rate, def: t.def_round_win_rate, atkRounds: t.atk_rounds, defRounds: t.def_rounds }))}
-            x="name"
-            series={[
-              { key: "atk", label: "Attack", color: SIDE.attacker },
-              { key: "def", label: "Defense", color: SIDE.defender },
-            ]}
-            fmt={(v) => pct(v)}
-            yDomain={[0, top]}
-            reference={{ value: 0.5, label: "Even" }}
-            height={250}
-            allTicks
-            tipLabel={(t) => (
-              <>
-                {t.name}
-                <span className="block font-normal text-muted-foreground">
-                  {num(t.atkRounds)} attack and {num(t.defRounds)} defense rounds
-                </span>
-              </>
-            )}
-          />
-        }
-        table={
-          <MiniTable
-            head={["Team", "Maps won", "Rounds won", "Attack rounds", "Defense rounds", "Pistol rounds"]}
-            rows={teams.map((t) => [
-              <TeamLink key={t.team_id} id={t.team_id} name={t.name} />,
-              `${num(t.maps_won)} of ${num(t.maps)}`,
-              share(t.round_win_rate, t.rounds_played),
-              share(t.atk_round_win_rate, t.atk_rounds),
-              share(t.def_round_win_rate, t.def_rounds),
-              share(t.pistol_win_rate, t.pistols_played),
-            ])}
-          />
-        }
-      />
-    </Panel>
-  );
-}
-
-function AgentMeta({ d, className }: { d: S["OverviewOut"]; className?: string }) {
-  const agents = d.agent_meta.slice(0, AGENTS);
-  return (
-    <Panel
-      // A short list keeps its own height instead of leaving half of the card empty.
-      className={cn(className, agents.length < AGENTS && "xl:self-start")}
-      title="Agent meta"
-      description={`How often agents were picked, in ${num(d.kpis.games * 2)} line-ups`}
-      info="A line-up is the five agents of one team on one map. The bar shows the share of line-ups with the agent, the small line how many picks that is and how many of them won the map. Both teams can pick the same agent, so an agent can have more picks than there are maps."
-    >
-      <BarList
-        max={1}
-        rows={agents.map((a) => ({
+      <InsightHeads insights={insights} />
+      <AgentColumns
+        agents={d.agent_meta.map((a) => ({
           key: a.agent,
-          label: (
-            <>
-              {a.name} {a.role && <span className="text-[11px] text-muted-foreground">{a.role}</span>}
-            </>
-          ),
+          name: a.name,
+          role: a.role,
+          value: a.pick_rate ?? 0,
+          figure: <Rate value={a.pick_rate} digits={0} />,
           sub: `${plural(a.picks, "pick")}, ${pct(a.win_rate)} won`,
-          value: a.pick_rate,
-          display: pct(a.pick_rate),
         }))}
       />
-    </Panel>
+    </Section>
   );
 }
 
-/* ───────────── before the data is there ───────────── */
-
-function HomeSkeleton() {
+function SidesPerTeam({ teams, insights }: { teams: Overview["team_comparison"]; insights: S["Insight"][] }) {
+  const best = Math.max(...teams.map((t) => t.pistol_win_rate ?? 0));
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
-      {[0, 1].map((i) => (
-        <div key={i} className={cn(cardClass, "min-h-80")}>
-          <LoadingBlock rows={7} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function OverviewSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <StatGrid>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="h-[92px] animate-pulse rounded-xl bg-card ring-1 ring-border" />
+    <Section
+      id="sides"
+      label="Sides"
+      title="Attack and defense per team"
+      info="Attack: rounds won ÷ rounds played on attack. Defense: the same on defense."
+      aside={<p>Rounds won on attack and on defense, for the {plural(teams.length, "team")} with the most maps. The white line is 50%.</p>}
+    >
+      <InsightHeads insights={insights} />
+      <SeamHead left="Attack" right="Defense" tones={["attack", "defense"]} className="wide:mx-[8.625rem]" />
+      <Duels>
+        {teams.map((t) => (
+          <Duel
+            key={t.team_id}
+            averageName={null}
+            title={<TeamLink id={t.team_id} name={t.name} className="type-wide" />}
+            left={{
+              tone: "attack",
+              lit: true,
+              few: t.atk_rounds < 20,
+              rate: t.atk_round_win_rate,
+              average: 0.5,
+              label: (
+                <span className="font-[450] text-muted-foreground">
+                  Maps won {num(t.maps_won)} of {num(t.maps)}
+                  <span className="phone:block">
+                    <span className="phone:hidden">, </span>rounds {pct(t.round_win_rate, 1)} of {num(t.rounds_played)}
+                  </span>
+                </span>
+              ),
+              count: <Count n={t.atk_rounds} />,
+              tip: `${t.name} won ${pct(t.atk_round_win_rate, 1)} of ${num(t.atk_rounds)} attack rounds`,
+            }}
+            right={{
+              tone: "defense",
+              lit: true,
+              few: t.def_rounds < 20,
+              rate: t.def_round_win_rate,
+              average: 0.5,
+              label: (
+                <span className={cn("font-[450] text-muted-foreground", teams.length > 1 && t.pistol_win_rate === best && "font-semibold text-foreground")}>
+                  Pistol rounds {pct(t.pistol_win_rate, 1)} of {num(t.pistols_played)}
+                </span>
+              ),
+              count: <Count n={t.def_rounds} />,
+              tip: `${t.name} won ${pct(t.def_round_win_rate, 1)} of ${num(t.def_rounds)} defense rounds`,
+            }}
+          />
         ))}
-      </StatGrid>
-      <div className={cn(cardClass, "min-h-44")}>
-        <LoadingBlock rows={4} />
-      </div>
-    </div>
-  );
-}
-
-/** The page before the browser takes over: the same blocks in the same places. */
-export function OverviewFallback() {
-  return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <SectionTitle title="Prepare the next match" />
-        <HomeSkeleton />
-      </div>
-      <div>
-        <SectionTitle title="All teams in the current filters" />
-        <OverviewSkeleton />
-      </div>
-    </div>
+      </Duels>
+    </Section>
   );
 }

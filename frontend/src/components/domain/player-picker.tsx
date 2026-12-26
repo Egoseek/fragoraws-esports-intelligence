@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, ChevronsUpDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
+import { BoardField, BoardFieldButton, type FieldTone } from "@/components/kit/board-field";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,6 +15,9 @@ export function PlayerPicker({
   onChange,
   placeholder = "Select player",
   teamId,
+  label = "Player",
+  trigger,
+  align = "start",
   className,
 }: {
   value: string | undefined;
@@ -21,6 +25,10 @@ export function PlayerPicker({
   placeholder?: string;
   /** Show this team's players first. */
   teamId?: string;
+  label?: string;
+  /** The button that opens the list. Without it: a field with the chosen player. */
+  trigger?: ReactElement;
+  align?: "start" | "end";
   className?: string;
 }) {
   const { data } = useFilters();
@@ -41,21 +49,23 @@ export function PlayerPicker({
         setOpen(false);
       }}
     >
-      <Check className={cn("size-3.5", value === p.id ? "opacity-100" : "opacity-0")} />
+      <Check className={cn("size-4", value !== p.id && "invisible")} strokeWidth={2.4} aria-hidden />
       <span className="truncate">{p.name}</span>
-      <span className="ml-auto truncate text-[11px] text-muted-foreground">{p.team_name ?? ""}</span>
+      <span className="ml-auto truncate text-xs text-muted-foreground group-data-selected/command-item:text-ink">{p.team_name ?? ""}</span>
     </CommandItem>
   );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} aria-label={selected ? `Player: ${selected.name}` : "Player"} className={cn("h-8 w-56 justify-between text-xs font-normal", className)}>
-          <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected ? selected.name : placeholder}</span>
-          <ChevronsUpDown className="opacity-50" />
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" role="combobox" aria-expanded={open} aria-label={selected ? `${label}: ${selected.name}` : label} className={cn("w-56 justify-between", className)}>
+            <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected?.name ?? placeholder}</span>
+            <ChevronsUpDown className="text-faint" />
+          </Button>
+        )}
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align="start">
+      <PopoverContent className="w-80 p-0" align={align} aria-label={label}>
         <Command>
           <CommandInput placeholder="Search players or teams…" />
           <CommandList>
@@ -66,5 +76,16 @@ export function PlayerPicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** A player as a big field, in the color of the player's team. */
+export function BoardPlayerField({ value, onChange, tone = "open", label, placeholder }: { value: string | undefined; onChange: (id: string) => void; tone?: FieldTone; label: string; placeholder: string }) {
+  const { data } = useFilters();
+  const name = data?.players.find((p) => p.id === value)?.name;
+  return (
+    <BoardField tone={value ? tone : "open"} label={label}>
+      <PlayerPicker value={value} onChange={onChange} label={label} trigger={<BoardFieldButton label={label} name={name} placeholder={placeholder} />} />
+    </BoardField>
   );
 }

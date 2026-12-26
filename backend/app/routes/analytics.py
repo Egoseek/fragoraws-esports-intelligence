@@ -127,6 +127,12 @@ def get_maps(db: DB, scope: ScopeDep):
     return maps.list_maps(db, scope)
 
 
+@router.get("/maps/outlines", response_model=list[schemas.MapOutline], tags=["maps"])
+def get_map_outlines(db: DB):
+    """The floor of every map as an SVG path. Does not depend on the filters."""
+    return list(maps.map_outlines(db).values())
+
+
 @router.get("/maps/{map_name}/geometry", response_model=schemas.MapGeometryOut, tags=["maps"])
 @cached
 def get_map_geometry(db: DB, map_name: Annotated[str, Path(max_length=24)]):

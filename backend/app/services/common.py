@@ -109,6 +109,7 @@ def shape_team_stats(r: dict) -> dict:
         "pistol_win_rate": ratio(r.get("pistols_won"), r.get("pistols_played")),
         "pistols_played": r.get("pistols_played") or 0,
         "first_kill_rate": ratio(r.get("first_kills"), r.get("first_kill_rounds")),
+        "first_kill_rounds": r.get("first_kill_rounds") or 0,
         "plant_rate": ratio(r.get("plants"), r.get("atk_played")),
         "kd": ratio(r.get("kills"), r.get("deaths"), 2),
     }

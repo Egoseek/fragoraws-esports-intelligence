@@ -1,14 +1,26 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Special_Gothic } from "next/font/google";
+import { Suspense } from "react";
+import { Tips } from "@/components/kit/tips";
 import { Providers } from "@/components/providers";
-import { SampleBanner } from "@/components/shell/data-source";
+import { Footer, SampleBanner } from "@/components/shell/data-source";
 import { Header } from "@/components/shell/header";
-import { Sidebar } from "@/components/shell/sidebar";
+import { MenuPane } from "@/components/shell/menu";
+import { SearchPane } from "@/components/shell/search";
 import "./globals.css";
+import "./board.css";
+import "./kit.css";
 import "./print.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+/** One typeface in three widths: see "type-wide" and "type-figure" in globals.css. */
+const specialGothic = Special_Gothic({
+  variable: "--font-special-gothic",
+  subsets: ["latin", "latin-ext"],
+  axes: ["wdth"],
+  // Next.js has no measurements of this typeface, so it cannot make a matching stand-in by itself.
+  adjustFontFallback: false,
+  fallback: ["Arial", "sans-serif"],
+});
 
 export const metadata: Metadata = {
   title: { default: "Cloud9 Esports Intelligence", template: "%s · Cloud9 Esports Intelligence" },
@@ -17,17 +29,23 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full">
+    <html lang="en" data-scroll-behavior="smooth" className={`dark ${specialGothic.variable} antialiased motion-safe:scroll-smooth`}>
+      <body className="flex min-h-dvh flex-col print:block">
         <Providers>
-          <div className="flex min-h-dvh print:block">
-            <Sidebar />
-            <div className="flex min-w-0 flex-1 flex-col print:block">
-              <SampleBanner />
-              <Header />
-              <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 lg:px-6">{children}</main>
-            </div>
-          </div>
+          <a href="#content" className="sr-only z-50 bg-foreground px-4 py-2 font-semibold text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
+            Skip to the page
+          </a>
+          <SampleBanner />
+          <Header />
+          <main id="content" tabIndex={-1} className="flex-1 outline-none">
+            {children}
+          </main>
+          <Footer />
+          <MenuPane />
+          <Suspense>
+            <SearchPane />
+          </Suspense>
+          <Tips />
         </Providers>
       </body>
     </html>

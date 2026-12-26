@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { field } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,7 +47,7 @@ function NumberDraft({ value, onCommit, min, max, label, className }: { value: n
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
-      className={cn("tabular h-8 w-20 rounded-lg bg-transparent px-2.5 text-xs ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+      className={cn(field, "tabular h-9 w-20 text-sm", className)}
     />
   );
 }
@@ -79,7 +80,7 @@ function DateDraft({ value, onCommit, min, max, label, className }: DateFieldPro
       }}
       onBlur={() => (draft && ((min && draft < min) || (max && draft > max)) ? setDraft(value ?? "") : commit(draft))}
       onKeyDown={(e) => e.key === "Enter" && commit(draft)}
-      className={className}
+      className={cn(field, "tabular h-9 bg-background px-2 text-sm", className)}
     />
   );
 }

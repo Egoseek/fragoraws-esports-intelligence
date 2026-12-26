@@ -1,25 +1,27 @@
 "use client";
 
-import { ArrowLeftRight, ArrowRight, Bot, ClipboardList } from "lucide-react";
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
-import { LegendItem } from "@/components/charts/chart-frame";
-import { MapLink, ScopedLink, TeamLink } from "@/components/domain/links";
-import { DataNote, MatchRow } from "@/components/domain/match-row";
+import { MapSilhouette } from "@/components/charts/map-shape";
+import { MapLink, MoreLink } from "@/components/domain/links";
+import { DataNote, MatchList, MatchRow } from "@/components/domain/match-row";
+import { CompareBoard, pairActions, PhoneActions } from "@/components/domain/team-board";
 import { TeamPicker } from "@/components/domain/team-picker";
-import { Pill } from "@/components/kit/badges";
-import { DataTable, type Column } from "@/components/kit/data-table";
+import { Flag, StrengthFlag } from "@/components/kit/badges";
+import { Duel, Duels, type DuelSide } from "@/components/kit/duel";
+import { Count, Rate } from "@/components/kit/figure";
 import { InfoTip } from "@/components/kit/info-tip";
-import { IntervalBar } from "@/components/kit/interval";
-import { Panel } from "@/components/kit/panel";
-import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { BarLegend, intervalText } from "@/components/kit/interval";
+import { Note } from "@/components/kit/panel";
+import { Point, Points, type PointSide } from "@/components/kit/points";
+import { Section, Sections } from "@/components/kit/sections";
+import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import type { S } from "@/lib/api";
-import { DASH, num, pct, plural } from "@/lib/format";
+import { mapName, num, pct, plural, points, title } from "@/lib/format";
 import { METRIC_LABEL, ROUND_METRICS, STRENGTH_METHOD } from "@/lib/metrics";
 import { usePageTitle } from "@/lib/page-title";
-import { SERIES } from "@/lib/palette";
-import { roundsHref } from "@/lib/prep";
-import { useApi, useFilters } from "@/lib/queries";
+import { failedRounds, roundsHref } from "@/lib/prep";
+import { useApi, useFilters, useOurs } from "@/lib/queries";
 import { SCOPE_KEYS, useScope } from "@/lib/scope";
 import { averageName, circuitName, homeTeams } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -27,106 +29,83 @@ import { cn } from "@/lib/utils";
 type Comparison = S["TeamCompareOut"];
 type Team = S["CompareTeam"];
 type Gap = S["RateGap"];
-type MapRow = S["MapMatrixRow"];
-type Metric = (typeof ROUND_METRICS)[number];
+type Who = "us" | "them";
 
-/** The first and the second team, in every panel. */
-const COLORS = [SERIES[0], SERIES[1]] as const;
-/** Fewer rounds than this are never judged, so their rates stay quiet. */
+/** Fewer rounds than this are never judged. */
 const MIN_ROUNDS = 20;
 /** Meetings listed here. The match list has the rest. */
-const MEETINGS = 4;
+const MEETINGS = 6;
+
+const INTERVAL_NOTE = `A 90% interval is the range in which the true value probably lies, given the number of rounds. It is widened, because rounds on one map are related. With fewer than ${MIN_ROUNDS} rounds on either side there is no verdict.`;
 
 export function TeamCompareView() {
   const { params, searchParams, setParams } = useScope();
   const filters = useFilters();
+  const ours = useOurs();
+  const teams = filters.data?.teams ?? [];
   const a = searchParams.get("a") ?? undefined;
   const b = searchParams.get("b") ?? undefined;
-  const ready = !!a && !!b && a !== b;
-  const q = useApi<Comparison>(ready ? "/teams/compare" : null, { ...params, a, b });
-  usePageTitle(ready && q.data ? q.data.teams.map((t) => t.name).join(" vs ") : null);
-  const own = homeTeams(filters.data?.teams ?? []).map((t) => t.id);
+  const home = homeTeams(teams)[0]?.id;
+  // Without a first team it is ours. Ours stands on the left, whichever was picked first.
+  const first = a ?? (b === home ? undefined : home) ?? b;
+  const second = b === first ? undefined : b;
+  const [left, right] = first && second && ours.has(second) && !ours.has(first) ? [second, first] : [first, second];
+  const team = (id: string | undefined) => (id === undefined || !filters.data ? undefined : (teams.find((t) => t.id === id) ?? { id, name: "" }));
+
+  const ready = !!filters.data && !!left && !!right;
+  const query = useApi<Comparison>(ready ? "/teams/compare" : null, { ...params, a: left, b: right });
+  const profile = useApi<S["TeamProfile"]>(filters.data && left ? `/teams/${encodeURIComponent(left)}` : null, params).data;
+  // After a change of the teams, the query still holds the last pair for a moment.
+  const d = ready && query.data?.teams[0].team_id === left && query.data.teams[1].team_id === right ? query.data : undefined;
+  usePageTitle(d && d.teams.map((t) => t.name).join(" vs "));
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="no-print flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border">
-        <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto">
-          <Picker color={COLORS[0]} value={a} onChange={(v) => setParams({ a: v })} exclude={b} label="First team" placeholder="First team" />
-          <Button variant="ghost" size="icon-sm" aria-label="Swap teams" className="row-span-2 max-sm:rotate-90" onClick={() => setParams({ a: b, b: a })} disabled={!a || !b}>
-            <ArrowLeftRight />
-          </Button>
-          <Picker color={COLORS[1]} value={b} onChange={(v) => setParams({ b: v })} exclude={a} label="Second team" placeholder="Second team" />
-        </div>
-        {ready && (
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
-            <Button asChild variant="outline" size="sm">
-              <ScopedLink href={prepHref(a, b, own)}>
-                <ClipboardList /> Prepare this match
-              </ScopedLink>
-            </Button>
-            <Button asChild size="sm">
-              <ScopedLink href={`/assistant?kind=compare&team=${encodeURIComponent(a)}&team_b=${encodeURIComponent(b)}`}>
-                <Bot /> AI matchup report
-              </ScopedLink>
-            </Button>
-          </div>
+    <Sections>
+      <CompareBoard left={team(left)} right={team(right)} d={d} profile={profile?.team.id === left ? profile : undefined} />
+      <Desk />
+      <PageBody>
+        {ready ? (
+          <>
+            <PhoneActions actions={pairActions(left, right)} />
+            <QueryView query={query} loading={<LoadingBlock rows={14} className="mt-10" />} className={query.data ? undefined : "mt-10"}>
+              {(d) => <Compare d={d} />}
+            </QueryView>
+          </>
+        ) : filters.error ? (
+          <ErrorState error={filters.error} onRetry={() => filters.refetch()} className="mt-10" />
+        ) : !filters.data ? (
+          <LoadingBlock rows={14} className="mt-10" />
+        ) : (
+          <EmptyState title={a && a === b ? "Pick two different teams" : "Pick the second team"} className="mt-10">
+            <p>
+              {a && a === b ? "Both sides show the same team. " : ""}Compare two teams round by round and map by map, and see which differences are clear and which may be chance.
+            </p>
+            <TeamPicker value={undefined} exclude={left} onChange={(id) => setParams({ a: left, b: id })} label="Second team" placeholder="Second team" className="mt-3.5" />
+          </EmptyState>
         )}
-      </div>
-      {ready ? (
-        <QueryView query={q} loading={<LoadingBlock rows={10} />}>
-          {(d) => <Compare d={d} />}
-        </QueryView>
-      ) : a && b ? (
-        <EmptyState title="Pick two different teams">Both pickers above show the same team.</EmptyState>
-      ) : (
-        <EmptyState title="Pick two teams">Choose both teams above to compare their records, round metrics and maps.</EmptyState>
-      )}
-    </div>
+      </PageBody>
+    </Sections>
   );
-}
-
-/** Match Prep takes the first team as ours, so a Cloud9 team goes first even when it was picked second here. */
-function prepHref(a: string, b: string, own: string[]): string {
-  const [us, them] = own.includes(b) && !own.includes(a) ? [b, a] : [a, b];
-  return `/prep?us=${encodeURIComponent(us)}&them=${encodeURIComponent(them)}`;
-}
-
-function Picker({ color, ...picker }: { color: string } & ComponentProps<typeof TeamPicker>) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Square color={color} />
-      <TeamPicker {...picker} className="w-full shrink sm:w-56" />
-    </div>
-  );
-}
-
-function Square({ color }: { color: string }) {
-  return <span className="inline-block size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} aria-hidden />;
 }
 
 function Compare({ d }: { d: Comparison }) {
   const [A, B] = d.teams;
   const missing = d.teams.filter((t) => t.summary.maps === 0);
   if (missing.length) return <NoMaps teams={missing} />;
+  const apart = A.baseline_circuit !== B.baseline_circuit;
   return (
-    <div className="flex flex-col gap-4">
-      {A.baseline_circuit !== B.baseline_circuit && (
-        <DataNote>
+    <>
+      {apart && (
+        <DataNote warn className="mt-7">
           {A.name} and {B.name} play in different circuits and have no common opponents. Each team is measured against its own circuit, so a difference here does not say who would win.
         </DataNote>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-5">
-        <Records teams={d.teams} />
-        <HeadToHead d={d} />
-      </div>
-      <RoundMetrics d={d} />
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
-        {d.teams.map((t, i) => (
-          <Strengths key={t.team_id} t={t} color={COLORS[i]} />
-        ))}
-      </div>
+      <Differences d={d} className={apart ? "mt-8" : undefined} />
+      <Metrics d={d} />
       <Maps d={d} />
-    </div>
+      <Strengths d={d} />
+      <Meetings d={d} />
+    </>
   );
 }
 
@@ -137,11 +116,11 @@ function NoMaps({ teams }: { teams: Team[] }) {
   const elsewhere = teams.filter((t) => scope.circuit !== "all" && circuits.has(t.team_id) && circuits.get(t.team_id) !== scope.circuit);
   const names = (list: Team[]) => list.map((t) => t.name).join(" and ");
   return (
-    <EmptyState title={`No maps for ${names(teams)}`}>
+    <EmptyState title={`No maps for ${names(teams)}`} className="mt-10">
       <p>
         {elsewhere.length
-          ? `${names(elsewhere)} ${elsewhere.length === 1 ? "does" : "do"} not play in ${circuitName(scope.circuit)}, the circuit chosen in the bar above.`
-          : "The current filters leave nothing to compare. Widen them in the bar above."}
+          ? `${names(elsewhere)} ${elsewhere.length === 1 ? "does" : "do"} not play in ${circuitName(scope.circuit)}, the circuit chosen in the filters.`
+          : "The current filters leave nothing to compare. Widen them in the strip above."}
       </p>
       <Button variant="outline" size="sm" className="mt-3" onClick={() => setParams(Object.fromEntries(SCOPE_KEYS.map((k) => [k, null])))}>
         Reset filters
@@ -150,310 +129,290 @@ function NoMaps({ teams }: { teams: Team[] }) {
   );
 }
 
-/* ───────────── records ───────────── */
-
-function Records({ teams }: { teams: Team[] }) {
-  const rows: [string, (t: Team) => ReactNode][] = [
-    ["Maps won–lost", (t) => <MapRecord s={t.summary} />],
-    ["Rounds won–lost", (t) => (t.round_metrics.round_win ? `${num(t.round_metrics.round_win.successes)}–${num(t.round_metrics.round_win.n - t.round_metrics.round_win.successes)}` : DASH)],
-    ["K/D", (t) => num(t.summary.kd, 2)],
-  ];
-  return (
-    <Panel className="xl:col-span-2" title="Records" description="Totals for the current filters. The tested differences are below.">
-      <table className="w-full text-[13px]">
-        <thead>
-          <tr>
-            <td />
-            {teams.map((t, i) => (
-              <th key={t.team_id} scope="col" className="pb-2 pl-3 text-right font-medium">
-                <span className="inline-flex items-center gap-2">
-                  <Square color={COLORS[i]} />
-                  <TeamLink id={t.team_id} name={t.name} />
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, value]) => (
-            <tr key={label} className="border-t border-border/60">
-              <th scope="row" className="py-2.5 text-left font-normal text-muted-foreground">
-                {label}
-              </th>
-              {teams.map((t) => (
-                <td key={t.team_id} className="tabular py-2.5 pl-3 text-right whitespace-nowrap">
-                  {value(t)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
-function MapRecord({ s }: { s: S["TeamStats"] }) {
-  return (
-    <>
-      {s.maps_won}–{s.maps - s.maps_won} <span className="text-[11px] text-muted-foreground">({pct(s.map_win_rate)})</span>
-    </>
-  );
-}
-
-function HeadToHead({ d }: { d: Comparison }) {
-  const [A, B] = d.teams;
-  const meetings = d.head_to_head;
-  const won = meetings.filter((m) => m.winner_team_id === A.team_id).length;
-  return (
-    <Panel
-      className="xl:col-span-3"
-      title="Head-to-head"
-      description={meetings.length ? `${A.name} won ${won} of ${num(meetings.length)} series. W and L are results from ${A.name}'s side.` : undefined}
-      action={
-        meetings.length > MEETINGS && (
-          <ScopedLink href={`/matches?team=${A.team_id}&opponent=${B.team_id}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-            All {meetings.length} series <ArrowRight className="size-3" aria-hidden />
-          </ScopedLink>
-        )
-      }
-      bodyClassName="p-2"
-    >
-      {meetings.length ? (
-        meetings.slice(0, MEETINGS).map((m) => <MatchRow key={m.id} m={m} focusTeam={A.team_id} />)
-      ) : (
-        <EmptyState title="No meetings">These teams have not played each other in the matches of the current filters.</EmptyState>
-      )}
-    </Panel>
-  );
-}
-
-/* ───────────── round metrics ───────────── */
+/* ───────────── the difference between two rates ───────────── */
 
 const isClear = (gap: Gap | undefined) => gap?.verdict === "first" || gap?.verdict === "second";
 
-/** 0.189 -> "18.9", with a real minus sign and without "−0.0". */
-const points = (v: number) => num(Math.round(v * 1000) / 10 + 0, 1).replace("-", "−");
-
-function RoundMetrics({ d }: { d: Comparison }) {
-  const [A, B] = d.teams;
-  const metrics = ROUND_METRICS.filter((m) => A.round_metrics[m.key] || B.round_metrics[m.key]);
-  const clear = metrics.filter((m) => isClear(d.gaps[m.key]));
-  const rest = metrics.filter((m) => !isClear(d.gaps[m.key]));
-  const sameAverage = A.baseline_circuit === B.baseline_circuit;
-  return (
-    <Panel
-      title="Round metrics"
-      description="Both teams in the same situations, and the difference between them in percentage points. It is clear only when its whole 90% interval lies on one side of zero."
-      info={`A 90% interval is the range in which the true value probably lies, given the number of rounds. It is widened, because rounds on one map are related. With fewer than ${MIN_ROUNDS} rounds on either side there is no verdict.`}
-      footer="Two equal teams would still show a clear difference in about 1 of 10 metrics, by chance alone. Look at the rounds before you plan around one: the counts open them."
-    >
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
-        {d.teams.map((t, i) => (
-          <LegendItem key={t.team_id} color={COLORS[i]} label={t.name} />
-        ))}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-9">
-            <IntervalBar rate={0.5} low={0.05} high={0.95} className="min-w-0" />
-          </span>
-          Rate and its 90% interval
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-0.5 rounded-full bg-foreground/75" aria-hidden />
-          {sameAverage ? averageName(A.baseline_circuit) : "Average of the team's own circuit"}
-        </span>
-        <span>Bars run from 0% to 100%</span>
-      </div>
-      <div className="flex flex-col gap-4">
-        <MetricGroup title="Clear differences" d={d} metrics={clear} none="None. With the current filters, no difference between these teams is clear." />
-        {rest.length > 0 && <MetricGroup title="No clear difference" d={d} metrics={rest} />}
-      </div>
-    </Panel>
-  );
+/** A difference seen from the team that leads: all its numbers count from that side. `low` can be negative. */
+function leadOf(gap: Gap): { leader: 0 | 1; diff: string; interval: string } {
+  const [leader, diff, low, high] = gap.diff >= 0 ? ([0, gap.diff, gap.low, gap.high] as const) : ([1, -gap.diff, -gap.high, -gap.low] as const);
+  const signed = (v: number) => points(Math.round(v * 1000) / 1000 + 0).replace("-", "−");
+  return { leader, diff: signed(diff), interval: `90% interval ${signed(low)} to ${signed(high)}` };
 }
 
-function MetricGroup({ title, d, metrics, none }: { title: string; d: Comparison; metrics: Metric[]; none?: string }) {
-  return (
-    <section>
-      <h3 className="border-b border-border pb-1.5 text-xs font-semibold">{title}</h3>
-      {metrics.length ? (
-        <ul>
-          {metrics.map((m) => (
-            <MetricRow key={m.key} d={d} metric={m} />
-          ))}
-        </ul>
-      ) : (
-        <p className="pt-2.5 text-[13px] text-muted-foreground">{none}</p>
-      )}
-    </section>
-  );
+/** "NRG are clearly better in 3 of 13 metrics, Cloud9 in 1." */
+function summary(d: Comparison, tested: number): string {
+  const count = (verdict: Gap["verdict"]) => Object.values(d.gaps).filter((g) => g.verdict === verdict).length;
+  const [[name, most], [other, least]] = [[d.teams[0].name, count("first")] as const, [d.teams[1].name, count("second")] as const].sort((x, y) => y[1] - x[1]);
+  if (!most) return "No clear difference between these teams.";
+  return `${name} are clearly better in ${most} of ${plural(tested, "metric")}${least ? `, ${other} in ${least}` : ""}.`;
 }
 
-function MetricRow({ d, metric }: { d: Comparison; metric: Metric }) {
-  const gap: Gap | undefined = d.gaps[metric.key];
-  const averages = d.teams.map((t) => `${averageName(t.baseline_circuit)} ${pct(t.baseline_metrics[metric.key]?.rate, 1)}`);
-  const winner = gap?.verdict === "first" ? 0 : gap?.verdict === "second" ? 1 : null;
+function Differences({ d, className }: { d: Comparison; className?: string }) {
+  const ours = useOurs();
+  const list = ROUND_METRICS.filter((m) => isClear(d.gaps[m.key])).sort((x, y) => Math.abs(d.gaps[y.key].diff) - Math.abs(d.gaps[x.key].diff));
+  const tested = Object.values(d.gaps).filter((g) => g.verdict !== "insufficient").length;
   return (
-    <li className="avoid-break grid grid-cols-[minmax(0,1fr)] items-center gap-x-6 gap-y-1.5 border-t border-border/60 py-3 first:border-0 xl:grid-cols-[12.5rem_minmax(0,1fr)_13.5rem]">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 xl:block">
-        <h4 className="flex items-center gap-1.5 text-[13px] font-medium">
-          {metric.label}
-          <InfoTip label={`${metric.label}: what it counts`}>{metric.def}</InfoTip>
-        </h4>
-        <p className="tabular text-[11px] text-muted-foreground">{[...new Set(averages)].join(", ")}</p>
-      </div>
-      <div>
-        {d.teams.map((t, i) => (
-          <TeamRate key={t.team_id} t={t} metric={metric} color={COLORS[i]} muted={winner === null} strong={winner === i} />
-        ))}
-      </div>
-      <Difference gap={gap} teams={d.teams} />
-    </li>
-  );
-}
-
-/** Full color only for a clear difference. */
-function TeamRate({ t, metric, color, muted, strong }: { t: Team; metric: Metric; color: string; muted: boolean; strong: boolean }) {
-  const m: S["RateInterval"] | undefined = t.round_metrics[metric.key];
-  return (
-    <div className="flex items-center gap-2.5">
-      <Square color={color} />
-      {/* Phones have no room for the name next to the bar: there the color and the order tell the teams apart. */}
-      <span className="sr-only sm:hidden">{t.name}</span>
-      <span className="hidden w-28 shrink-0 truncate text-[11px] text-muted-foreground sm:block">{t.name}</span>
-      {/* A neutral bar is drawn in the muted text color. In here, that is the color of the team. */}
-      <div className="min-w-0 flex-1" style={{ "--muted-foreground": muted ? `color-mix(in srgb, ${color} 70%, var(--card))` : color } as CSSProperties}>
-        <IntervalBar rate={m?.rate ?? null} low={m?.low} high={m?.high} league={t.baseline_metrics[metric.key]?.rate} className="h-5" />
-      </div>
-      <span className={cn("tabular w-12 shrink-0 text-right text-[13px]", strong && "font-semibold")}>{pct(m?.rate, 1)}</span>
-      <span className="tabular w-20 shrink-0 text-right text-[11px] whitespace-nowrap text-muted-foreground">
-        {m?.n ? (
-          <ScopedLink href={roundsHref(t.team_id, metric.key)} className="underline decoration-dotted underline-offset-2 hover:text-primary" aria-label={`${t.name}, ${metric.label.toLowerCase()}: ${num(m.successes)} of ${num(m.n)}, open these rounds`}>
-            {num(m.successes)} of {num(m.n)}
-          </ScopedLink>
-        ) : (
-          "no rounds"
-        )}
-      </span>
-    </div>
-  );
-}
-
-/** The lead of the team with the higher rate. */
-function Difference({ gap, teams }: { gap: Gap | undefined; teams: Team[] }) {
-  if (!gap || gap.verdict === "insufficient") return <p className="text-xs text-muted-foreground">{gap ? `Too few rounds to test: each team needs ${MIN_ROUNDS}.` : "Only one team has such rounds."}</p>;
-  const [leader, diff, low, high] = gap.diff >= 0 ? [teams[0], gap.diff, gap.low, gap.high] : [teams[1], -gap.diff, -gap.high, -gap.low];
-  return (
-    <div className="tabular flex flex-wrap items-baseline justify-between gap-x-3 xl:block">
-      {isClear(gap) ? (
-        <p className="text-[13px] font-medium">
-          {leader.name} +{points(diff)} points <Pill className="ml-1 bg-primary/10 text-primary">clear</Pill>
-        </p>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">{points(diff) === "0.0" ? "No difference" : `${leader.name} +${points(diff)} points, not clear`}</p>
-      )}
-      <p className="text-[11px] text-muted-foreground">
-        90% interval {points(low)} to {points(high)}
-      </p>
-    </div>
-  );
-}
-
-/* ───────────── strengths and weaknesses ───────────── */
-
-function Strengths({ t, color }: { t: Team; color: string }) {
-  const average = averageName(t.baseline_circuit);
-  const judged = Object.values(t.round_metrics).some((m) => m.n >= MIN_ROUNDS);
-  return (
-    <Panel
-      title={
+    <Section
+      id="differences"
+      label="Differences"
+      title="Clear differences"
+      className={className}
+      info={INTERVAL_NOTE}
+      aside={
         <>
-          <Square color={color} />
-          {t.name}: strengths and weaknesses
+          <p className="text-xl leading-snug font-semibold text-balance text-foreground">{summary(d, tested)}</p>
+          <p>Both teams in the same situations. A difference is clear only when its whole 90% interval lies on one side of zero.</p>
         </>
       }
-      description={`Compared with the ${average} for the current filters, not with the other team.`}
-      info={STRENGTH_METHOD}
     >
-      {t.strengths_weaknesses.length ? (
-        <ul>
-          {t.strengths_weaknesses.map((sw) => {
-            const strength = sw.verdict === "strength";
+      {list.length > 0 && (
+        <Points plan={<span className="font-semibold">What it counts, and what to watch</span>}>
+          {list.map((m, i) => {
+            const { leader, diff, interval } = leadOf(d.gaps[m.key]);
+            const [lead, trail] = leader === 0 ? d.teams : [d.teams[1], d.teams[0]];
+            const side = (t: Team, tone: Who): PointSide => {
+              const r = t.round_metrics[m.key];
+              const base = t.baseline_metrics[m.key]?.rate ?? null;
+              return { tone, rate: r.rate, average: base, lit: t === lead, lines: [`${num(r.successes)} of ${num(r.n)} rounds`, base !== null && `${averageName(t.baseline_circuit)} ${pct(base, 1)}`] };
+            };
+            const lost = trail.round_metrics[m.key].n - trail.round_metrics[m.key].successes;
+            const mine = ours.has(d.teams[0].team_id);
             return (
-              <li key={sw.metric} className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3 border-t border-border/60 py-2.5 first:border-0 first:pt-0 last:pb-0">
-                <span className={cn("text-xs leading-5 font-semibold", strength ? "text-good" : "text-bad")}>{strength ? "Strength" : "Weakness"}</span>
-                <div>
-                  <div className="text-[13px] font-medium">{METRIC_LABEL[sw.metric] ?? sw.label}</div>
-                  <div className="tabular text-xs text-muted-foreground">
-                    {points(Math.abs(sw.delta))} points {strength ? "above" : "below"} the {average} ({pct(sw.baseline, 1)}), from {plural(sw.n, "round")}
-                  </div>
-                </div>
-              </li>
+              <Point
+                key={m.key}
+                n={i + 1}
+                flag={
+                  <Flag tone={!mine ? "plain" : leader === 0 ? "good" : "bad"} sign={mine && leader === 1 ? "down" : "up"}>
+                    {lead.name} better
+                  </Flag>
+                }
+                title={m.label}
+                left={side(d.teams[0], "us")}
+                right={side(d.teams[1], "them")}
+                idea={false}
+                plan={m.def}
+                follow={{ href: roundsHref(trail.team_id, m.key, "failure"), label: `Watch: ${failedRounds(m.key, lost, trail.name)}`, watch: true }}
+              >
+                {lead.name} +{diff} points, {interval}.
+              </Point>
             );
           })}
-        </ul>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">
-          {judged ? `Nothing stands out: no metric is clearly above or below the ${average}. That is not a weakness.` : `Too few rounds to judge. A metric needs at least ${MIN_ROUNDS}.`}
-        </p>
+        </Points>
       )}
-    </Panel>
+      {!list.length && <EmptyState title="None">With the current filters, no difference between these teams is clear. That does not mean that they are equal: with more rounds, smaller differences would show.</EmptyState>}
+      <Note>Two equal teams would still show a clear difference in about 1 of 10 metrics, by chance alone. Look at the rounds before you plan around one.</Note>
+    </Section>
+  );
+}
+
+/* ───────────── every metric ───────────── */
+
+function Metrics({ d }: { d: Comparison }) {
+  const [A, B] = d.teams;
+  const same = A.baseline_circuit === B.baseline_circuit;
+  return (
+    <Section
+      id="metrics"
+      label="Metrics"
+      title="Every round metric"
+      info={INTERVAL_NOTE}
+      aside={
+        <p>
+          {A.name} to the left, {B.name} to the right, from 0% at the seam to 100% at the edge. Full color marks the better team of a clear difference. Each count opens the rounds behind it.
+        </p>
+      }
+    >
+      <BarLegend average={same ? title(averageName(A.baseline_circuit)) : "Average of the team's own circuit"} className="mb-3" />
+      <Duels>
+        {ROUND_METRICS.filter((m) => A.round_metrics[m.key] || B.round_metrics[m.key]).map((m) => {
+          const gap: Gap | undefined = d.gaps[m.key];
+          const lead = gap && gap.verdict !== "insufficient" ? leadOf(gap) : null;
+          const clear = isClear(gap);
+          const level = lead?.diff === "0.0";
+          const verdict = clear && lead ? `${d.teams[lead.leader].name} better` : !gap ? "Only one team has such rounds" : !lead ? "Too few rounds" : level ? "No difference" : "Not clear";
+          const side = (t: Team, i: 0 | 1): DuelSide => {
+            const r: S["RateInterval"] | undefined = t.round_metrics[m.key];
+            const base = t.baseline_metrics[m.key]?.rate ?? null;
+            return {
+              tone: i ? "them" : "us",
+              label:
+                lead && lead.leader === i && !level ? (
+                  <>
+                    +{lead.diff} points <span className="font-normal text-muted-foreground phone:block">{lead.interval}</span>
+                  </>
+                ) : undefined,
+              rate: r?.rate ?? null,
+              low: r?.low,
+              high: r?.high,
+              average: base,
+              lit: clear && lead?.leader === i,
+              few: !!r && r.n < MIN_ROUNDS,
+              count: r?.n ? <Count hits={r.successes} n={r.n} href={roundsHref(t.team_id, m.key)} title={`${t.name}: open the rounds behind “${m.label}”`} /> : "no rounds",
+              tip: r?.n ? `${t.name}, ${m.label.toLowerCase()}: ${pct(r.rate, 1)} (${num(r.successes)} of ${num(r.n)}). 90% interval ${intervalText(r.low, r.high)}. ${title(averageName(t.baseline_circuit))} ${pct(base, 1)}.` : undefined,
+            };
+          };
+          return (
+            <Duel
+              key={m.key}
+              lit={clear}
+              title={
+                <>
+                  {m.label} <InfoTip label={`${m.label}: what it counts`}>{m.def}</InfoTip>
+                </>
+              }
+              left={side(A, 0)}
+              right={side(B, 1)}
+              verdict={<span className={clear && lead ? "font-semibold text-foreground" : "text-faint"}>{verdict}</span>}
+              verdictLength={verdict.length}
+            />
+          );
+        })}
+      </Duels>
+    </Section>
   );
 }
 
 /* ───────────── maps ───────────── */
 
+type Stats = S["TeamStats"];
+
 function Maps({ d }: { d: Comparison }) {
   const [A, B] = d.teams;
+  const played = (r: S["MapMatrixRow"]) => (r.a?.maps ?? 0) + (r.b?.maps ?? 0);
+  const both = (r: S["MapMatrixRow"]) => Number(!!r.a && !!r.b);
+  const rows = [...d.map_matrix].sort((x, y) => both(y) - both(x) || played(y) - played(x) || x.map.localeCompare(y.map));
+  const side = (t: Team, s: Stats | null, map: string, tone: Who): DuelSide => {
+    if (!s) return { tone, rate: null, count: "not played" };
+    return {
+      tone,
+      label: (
+        <>
+          {s.maps_won}–{s.maps - s.maps_won} maps <span className="font-normal text-muted-foreground">{pct(s.map_win_rate)} won</span>
+        </>
+      ),
+      rate: s.round_win_rate,
+      average: 0.5,
+      few: s.rounds_played < MIN_ROUNDS,
+      count: (
+        <>
+          <Count n={s.rounds_played} unit="rounds" href={`${roundsHref(t.team_id, "round_win")}&map=${encodeURIComponent(map)}`} title={`Open these rounds of ${t.name}`} />
+          <span className="block">
+            <span className="phone:block">Attack {share(s.atk_round_win_rate, s.atk_rounds)}</span>
+            <span className="phone:hidden">, </span>
+            <span className="phone:block">defense {share(s.def_round_win_rate, s.def_rounds)}</span>
+          </span>
+        </>
+      ),
+      tip: `${t.name} on ${mapName(map)}: ${pct(s.round_win_rate, 1)} of ${plural(s.rounds_played, "round")} won.`,
+    };
+  };
   return (
-    <Panel
-      title="Map by map"
-      description={`Every map that either team played: maps won and lost, then the share of attack and defense rounds won. Gray: fewer than ${MIN_ROUNDS} rounds.`}
-      footer='Few rounds per map, so read this as a hint. "Prepare this match" at the top of the page tests the difference map by map.'
+    <Section id="maps" label="Maps" title="Map by map" aside={<p>Every map that either team played: the share of rounds won, with 50% as the white line, and the maps won and lost. Dashed bars come from fewer than {MIN_ROUNDS} rounds.</p>}>
+      <Duels>
+        {rows.map((r) => (
+          <Duel
+            key={r.map}
+            figureColumn="16.5rem"
+            averageName={null}
+            title={
+              <span className="inline-flex items-center gap-3">
+                <MapSilhouette map={r.map} className="h-8 w-10" />
+                <MapLink map={r.map} className="type-wide text-lg" />
+              </span>
+            }
+            left={side(A, r.a, r.map, "us")}
+            right={side(B, r.b, r.map, "them")}
+          />
+        ))}
+      </Duels>
+      <Note>Few rounds per map, so read this as a hint. &ldquo;Prepare this match&rdquo; at the top of the page tests the difference map by map.</Note>
+    </Section>
+  );
+}
+
+const share = (rate: number | null, n: number) => (n ? `${pct(rate)} of ${num(n)}` : "no rounds");
+
+/* ───────────── strengths and weaknesses ───────────── */
+
+function Strengths({ d }: { d: Comparison }) {
+  return (
+    <Section id="strengths" label="Strengths" title="Strengths and weaknesses" info={STRENGTH_METHOD} aside={<p>Each team compared with the average of its own circuit for the current filters, not with the other team.</p>}>
+      <div className="halves items-start gap-y-9">
+        {d.teams.map((t, i) => (
+          <TeamStrengths key={t.team_id} t={t} color={i ? "bg-them" : "bg-us"} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function TeamStrengths({ t, color }: { t: Team; color: string }) {
+  const average = averageName(t.baseline_circuit);
+  const judged = Object.values(t.round_metrics).some((m) => m.n >= MIN_ROUNDS);
+  return (
+    <div className="avoid-break min-w-0">
+      <h3 className={cn("flex h-13 items-center px-4 text-ink", color)}>
+        <span className="type-wide truncate text-2xl tracking-[-0.02em]">{t.name}</span>
+      </h3>
+      {t.strengths_weaknesses.length ? (
+        <ul>
+          {t.strengths_weaknesses.map((f) => {
+            const good = f.verdict === "strength";
+            return (
+              <li key={f.metric} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border py-3 phone:grid-cols-[minmax(0,1fr)_auto] phone:gap-y-1.5">
+                <StrengthFlag good={good} className="phone:col-span-2" />
+                <span className="min-w-0">
+                  <b className="block leading-snug font-semibold">{METRIC_LABEL[f.metric] ?? f.label}</b>
+                  <span className="block text-sm text-pretty text-muted-foreground">
+                    {points(Math.abs(f.delta))} points {good ? "above" : "below"} the {average} ({pct(f.baseline, 1)}), from {plural(f.n, "round")}
+                  </span>
+                </span>
+                <Rate value={f.rate} className="type-figure text-[1.875rem]" />
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="border-b border-border py-4 text-sm text-pretty text-muted-foreground">
+          {judged ? `Nothing stands out: no metric is clearly above or below the ${average}. That is not a weakness.` : `Too few rounds to judge. A metric needs at least ${MIN_ROUNDS}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ───────────── meetings ───────────── */
+
+function Meetings({ d }: { d: Comparison }) {
+  const [A, B] = d.teams;
+  const list = d.head_to_head;
+  const won = list.filter((m) => m.winner_team_id === A.team_id).length;
+  return (
+    <Section
+      id="meetings"
+      label="Head-to-head"
+      title="Head-to-head"
+      aside={
+        list.length > 0 && (
+          <>
+            <p>
+              {A.name} won {num(won)} of {plural(list.length, "series", "series")} against {B.name}. W and L are results from {A.name}&apos;s side.
+            </p>
+            {list.length > MEETINGS && <MoreLink href={`/matches?team=${encodeURIComponent(A.team_id)}&opponent=${encodeURIComponent(B.team_id)}`}>All {num(list.length)} series</MoreLink>}
+          </>
+        )
+      }
     >
-      <DataTable
-        dense
-        caption={`Every map that ${A.name} or ${B.name} played`}
-        rows={d.map_matrix}
-        rowKey={(r) => r.map}
-        defaultSort="map"
-        defaultDir="asc"
-        columns={[{ key: "map", header: "Map", sort: (r) => r.map, cell: (r) => <MapLink map={r.map} /> }, ...mapColumns(A, COLORS[0], (r) => r.a), ...mapColumns(B, COLORS[1], (r) => r.b)]}
-      />
-    </Panel>
-  );
-}
-
-function mapColumns(t: Team, color: string, stats: (r: MapRow) => S["TeamStats"] | null): Column<MapRow>[] {
-  const header = (what: string) => (
-    <span>
-      <span className="mr-1.5 inline-block size-2 rounded-[2px]" style={{ background: color }} aria-hidden />
-      {t.name} {what}
-    </span>
-  );
-  return [
-    {
-      key: `${t.team_id}-maps`,
-      header: header("maps"),
-      align: "right",
-      className: "border-l border-l-border",
-      headerClassName: "border-l",
-      sort: (r) => stats(r)?.maps_won,
-      cell: (r) => {
-        const s = stats(r);
-        return s ? <MapRecord s={s} /> : <span className="text-muted-foreground">not played</span>;
-      },
-    },
-    { key: `${t.team_id}-attack`, header: header("attack"), align: "right", sort: (r) => stats(r)?.atk_round_win_rate, cell: (r) => <Share rate={stats(r)?.atk_round_win_rate} n={stats(r)?.atk_rounds} /> },
-    { key: `${t.team_id}-defense`, header: header("defense"), align: "right", sort: (r) => stats(r)?.def_round_win_rate, cell: (r) => <Share rate={stats(r)?.def_round_win_rate} n={stats(r)?.def_rounds} /> },
-  ];
-}
-
-function Share({ rate, n }: { rate: number | null | undefined; n: number | undefined }) {
-  if (!n) return <span className="text-muted-foreground">{DASH}</span>;
-  return (
-    <span className={cn(n < MIN_ROUNDS && "text-muted-foreground")}>
-      {pct(rate)} <span className="inline-block min-w-9 text-left text-[11px] text-muted-foreground">of {num(n)}</span>
-    </span>
+      {list.length ? (
+        <MatchList>
+          {list.slice(0, MEETINGS).map((m) => (
+            <MatchRow key={m.id} m={m} focusTeam={A.team_id} rival={B.team_id} />
+          ))}
+        </MatchList>
+      ) : (
+        <EmptyState title="No meetings">These teams have not played each other in the matches of the current filters.</EmptyState>
+      )}
+    </Section>
   );
 }

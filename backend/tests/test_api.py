@@ -93,6 +93,26 @@ def test_status_tells_sample_from_real_data(client):
     assert sum(c["invalid_games"] for c in st["coverage"]) == st["counts"]["game"] - k_valid
 
 
+def test_map_favors_a_side_only_when_the_interval_is_clear(client):
+    maps = get(client, "/maps")
+    for m in maps:
+        assert m["atk_low"] <= m["atk_round_win_rate"] <= m["atk_high"]
+        clear = m["rounds"] >= 20 and (m["atk_low"] > 0.5 or m["atk_high"] < 0.5)
+        assert (m["favors"] is not None) == clear, m["map"]
+        if m["favors"]:
+            assert (m["favors"] == "attack") == (m["atk_round_win_rate"] > 0.5)
+    one = maps[0]
+    assert get(client, f"/maps/{one['map']}")["summary"] == one
+
+
+def test_overview_and_the_maps_page_favor_the_same_side(client):
+    maps = {m["map"]: m for m in get(client, "/maps")}
+    pool = get(client, "/overview")["map_frequency"]
+    assert {m["map"] for m in pool} == set(maps)
+    for m in pool:
+        assert m.items() <= maps[m["map"]].items()
+
+
 def test_overview_insights_need_something_to_compare(client):
     every_map = get(client, "/overview")["insights"]
     assert every_map
@@ -201,6 +221,12 @@ def test_prep_is_the_same_match_from_both_sides(client, teams):
             assert min(x["us"]["maps"], x["them"]["maps"]) >= ours["min_maps"]
             assert x["gap"]["low"] > 0 if x["edge"] == "us" else x["gap"]["high"] < 0
     assert all(m["team1_id"] in (a, b) and m["team2_id"] in (a, b) for m in ours["head_to_head"])
+    names = {t["team_id"]: {p["name"] for p in t["lineup"]} for t in (ours["us"], ours["them"])}
+    for m in ours["head_to_head"]:
+        assert [x["team_id"] for x in m["lineups"]] == [a, b]
+        for x in m["lineups"]:
+            assert 0 <= x["same"] <= 5 <= x["same"] + len(x["others"])  # five played, more after a substitution
+            assert not names[x["team_id"]] & set(x["others"])
 
 
 def _latest_maps(client, team, n):
@@ -369,6 +395,8 @@ def test_series_and_game_detail_agree(client, series):
     game_id = next(m["game_id"] for m in s["maps"] if m["valid"])
     g = get(client, f"/games/{game_id}")
     assert len(g["rounds"]) == g["rounds_played"] == sum(t["score"] for t in g["teams"])
+    # The teams stay on their sides from the match to its maps.
+    assert [t["team_id"] for t in g["teams"]] == [s["team1_id"], s["team2_id"]]
     # Each team's kills in the box score match the kill feed.
     for team in g["teams"]:
         feed = sum(1 for k in g["kills"] if k["killer_team_id"] == team["team_id"])
@@ -407,6 +435,19 @@ def test_maps(client):
     assert d["summary"]["games"] == pool[0]["games"]
     geo = get(client, f"/maps/{name}/geometry")
     assert geo["map"] == name
+
+
+def test_map_outlines_fit_the_positions(client):
+    outlines = {o["map"]: o for o in get(client, "/maps/outlines")}
+    assert outlines and set(outlines) <= {m["map"] for m in get(client, "/maps", include_invalid=True)}
+    for name, o in outlines.items():
+        assert max(o["width"], o["height"]) == 1000 and o["path"].startswith("M") and o["path"].endswith("Z")
+        assert all(0 <= s["x"] <= o["width"] and 0 <= s["y"] <= o["height"] for s in o["sites"]), name
+    name, o = next(iter(outlines.items()))
+    assert get(client, f"/maps/{name}/geometry")["outline"] == o
+    places = [((k["victim_x"] - o["min_x"]) / o["unit"], (o["max_y"] - k["victim_y"]) / o["unit"]) for k in get(client, f"/maps/{name}")["kills"]]
+    inside = sum(0 <= x <= o["width"] and 0 <= y <= o["height"] for x, y in places)
+    assert places and inside > 0.97 * len(places)
 
 
 def test_utility(client, teams):

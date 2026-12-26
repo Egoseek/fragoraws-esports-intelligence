@@ -1,34 +1,20 @@
 "use client";
 
-import { Bot, GitCompareArrows, Printer } from "lucide-react";
 import { useMemo } from "react";
-import { ScopedLink } from "@/components/domain/links";
-import { Lineups, MapBoard, Meetings, Setups, ShortVersion, Sites, Situations, VersusHeader } from "@/components/domain/prep-sections";
-import { TeamPicker } from "@/components/domain/team-picker";
-import { Segmented } from "@/components/kit/segmented";
+import { MapBoard } from "@/components/domain/map-board";
+import { PrepBoard } from "@/components/domain/prep-board";
+import { Lineups, Meetings, ShortVersion, Situations } from "@/components/domain/prep-sections";
+import { Sections } from "@/components/kit/sections";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
-import { Button } from "@/components/ui/button";
+import { Desk, PageBody } from "@/components/shell/desk";
 import type { S } from "@/lib/api";
-import { date, mapName, shortDate } from "@/lib/format";
+import { date, mapName } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useApi, useFilters } from "@/lib/queries";
 import { useScope, type Scope } from "@/lib/scope";
-import { circuitName, homeTeams } from "@/lib/teams";
-import { cn } from "@/lib/utils";
+import { circuitName, homeTeams, opponentsOf } from "@/lib/teams";
 
-type Opponent = { id: string; name: string; last: string };
-
-/** Teams that `us` met, latest first. */
-function opponentsOf(us: string | undefined, matches: S["MatchItem"][]): Opponent[] {
-  const found = new Map<string, Opponent>();
-  for (const m of matches) {
-    const [id, name] = m.team1_id === us ? [m.team2_id, m.team2_name] : [m.team1_id, m.team1_name];
-    if (id && name && !found.has(id)) found.set(id, { id, name, last: m.scheduled_start });
-  }
-  return [...found.values()];
-}
-
-/** The current filters in words, because the filter bar is not printed. */
+/** The current filters in words, because the filter strip is not printed. */
 function describe(scope: Scope): string {
   const parts = [scope.circuit === "all" ? null : circuitName(scope.circuit), scope.event ?? null, scope.map ? `${mapName(scope.map)} only` : null];
   if (scope.date_from || scope.date_to) parts.push(`${scope.date_from ? `from ${date(scope.date_from)}` : ""}${scope.date_from && scope.date_to ? " " : ""}${scope.date_to ? `to ${date(scope.date_to)}` : ""}`);
@@ -63,96 +49,54 @@ export function PrepView() {
   };
 
   return (
-    <div className="flex flex-col gap-4 print:block">
-      <div className="no-print flex flex-col gap-3 rounded-xl bg-card p-3 ring-1 ring-border">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <Field label="Our team">
-            {homes.length > 1 && <Segmented label="Our team" value={us ?? ""} onChange={pickUs} options={homes.map((t) => [t.id, t.name])} className="h-8 items-center" />}
-            <TeamPicker value={us} onChange={pickUs} exclude={them} label="Our team" placeholder="Our team" className={cn(homes.length > 1 && "w-44")} />
-          </Field>
-          <Field label="Opponent">
-            <TeamPicker value={them} onChange={(id) => setParams({ them: id })} exclude={us} label="Opponent" placeholder="Pick the opponent" />
-          </Field>
-          {ready && (
-            <div className="flex flex-wrap gap-2 sm:ml-auto">
-              <Button variant="outline" size="sm" onClick={() => window.print()}>
-                <Printer /> Print or save as PDF
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <ScopedLink href={`/teams/compare?a=${us}&b=${them}`}>
-                  <GitCompareArrows /> All numbers
-                </ScopedLink>
-              </Button>
-              <Button asChild size="sm">
-                <ScopedLink href={`/assistant?kind=compare&team=${us}&team_b=${them}`}>
-                  <Bot /> AI matchup report
-                </ScopedLink>
-              </Button>
-            </div>
-          )}
-        </div>
-        {opponents.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="mr-1">{chosen ? "Recent opponents:" : "Showing the latest opponent. Others:"}</span>
-            {opponents.slice(0, 7).map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                aria-pressed={o.id === them}
-                onClick={() => setParams({ them: o.id })}
-                className={cn("rounded-md px-2 py-1 ring-1 ring-border hover:text-foreground hover:ring-primary/50", o.id === them && "bg-primary/10 text-foreground ring-primary/40")}
-              >
-                {o.name} <span className="tabular text-[11px] text-muted-foreground">{shortDate(o.last)}</span>
-              </button>
-            ))}
-          </div>
+    <Sections>
+      <PrepBoard
+        us={teams.find((t) => t.id === us)}
+        them={teams.find((t) => t.id === them)}
+        homes={homes}
+        opponents={opponents}
+        d={ready && !prep.isPlaceholderData ? prep.data : undefined}
+        narrowed={!!(scope.event || scope.map || scope.date_from || scope.date_to)}
+        onUs={pickUs}
+        onThem={(id) => setParams({ them: id })}
+      />
+      <Desk />
+      <PageBody>
+        {ready ? (
+          <QueryView query={prep} loading={<LoadingBlock rows={14} className="mt-10" />} className={prep.data ? undefined : "mt-10"}>
+            {(d) => <Prep d={d} filters={describe(scope)} reliability={reliability.data} />}
+          </QueryView>
+        ) : filters.isPending || (us && !them && played.isFetching) ? (
+          <LoadingBlock rows={14} className="mt-10" />
+        ) : us && us === them ? (
+          <EmptyState title="Pick two different teams" className="mt-10">
+            Our team and the opponent are the same.
+          </EmptyState>
+        ) : (
+          <EmptyState title="Pick the opponent" className="mt-10">
+            {us ? "Our team has no matches in the current filters, so there is no latest opponent to start with. Choose one with the search sign on the orange half, or widen the filters." : "Choose our team and the opponent at the top."}
+          </EmptyState>
         )}
-      </div>
-
-      {ready ? (
-        <QueryView query={prep} loading={<LoadingBlock rows={14} />}>
-          {(d) => <Prep d={d} filters={describe(scope)} narrowed={!!(scope.event || scope.map || scope.date_from || scope.date_to)} reliability={reliability.data} />}
-        </QueryView>
-      ) : filters.isPending || (us && !them && played.isFetching) ? (
-        <LoadingBlock rows={14} />
-      ) : us && us === them ? (
-        <EmptyState title="Pick two different teams">Our team and the opponent are the same.</EmptyState>
-      ) : (
-        <EmptyState title="Pick the opponent">{us ? "Our team has no matches in the current filters, so there is no latest opponent to start with. Choose one above, or widen the filters." : "Choose our team and the opponent above."}</EmptyState>
-      )}
-    </div>
+      </PageBody>
+    </Sections>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-[11px] text-muted-foreground" aria-hidden>
-        {label}
-      </span>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </div>
-  );
-}
-
-function Prep({ d, filters, narrowed, reliability }: { d: S["PrepOut"]; filters: string; narrowed: boolean; reliability: S["ReliabilityOut"] | undefined }) {
+function Prep({ d, filters, reliability }: { d: S["PrepOut"]; filters: string; reliability: S["ReliabilityOut"] | undefined }) {
   const missing = [d.us, d.them].filter((t) => t.maps === 0);
+  if (missing.length)
+    return (
+      <EmptyState title={`No maps for ${missing.map((t) => t.name).join(" and ")}`} className="mt-10">
+        The current filters leave nothing to compare. Reset or widen the filters in the strip above.
+      </EmptyState>
+    );
   return (
-    <div className="flex flex-col gap-5 print:block print:space-y-4">
-      <VersusHeader d={d} filters={filters} narrowed={narrowed} />
-      {missing.length ? (
-        <EmptyState title={`No maps for ${missing.map((t) => t.name).join(" and ")}`}>The current filters leave nothing to compare. Reset or widen the filters in the bar above.</EmptyState>
-      ) : (
-        <>
-          <ShortVersion d={d} />
-          <Situations d={d} reliability={reliability} />
-          <MapBoard d={d} />
-          <Sites d={d} />
-          <Lineups d={d} />
-          <Setups d={d} />
-          <Meetings d={d} />
-        </>
-      )}
-    </div>
+    <>
+      <ShortVersion d={d} filters={filters} />
+      <Situations d={d} reliability={reliability} />
+      <MapBoard d={d} />
+      <Lineups d={d} />
+      <Meetings d={d} />
+    </>
   );
 }

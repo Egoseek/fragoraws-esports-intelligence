@@ -1,26 +1,32 @@
 "use client";
 
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowLeft, Play } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, type ReactNode } from "react";
+import { MapSilhouette } from "@/components/charts/map-shape";
 import { ScopedLink } from "@/components/domain/links";
-import { SideDot } from "@/components/kit/badges";
-import { DataTable } from "@/components/kit/data-table";
+import { ResultMark, SideDot, StrengthFlag } from "@/components/kit/badges";
+import { Board, ChoiceLink, TitleBoard } from "@/components/kit/board";
+import { BoardSelect } from "@/components/kit/board-select";
+import { Duel, Duels, type DuelSide } from "@/components/kit/duel";
+import { Rate } from "@/components/kit/figure";
 import { InfoTip } from "@/components/kit/info-tip";
-import { IntervalBar, intervalText, sharedDomain } from "@/components/kit/interval";
-import { PageHeader } from "@/components/kit/page-header";
-import { Panel } from "@/components/kit/panel";
+import { intervalText } from "@/components/kit/interval";
+import { Pager } from "@/components/kit/pager";
+import { Section, Sections } from "@/components/kit/sections";
 import { Segmented } from "@/components/kit/segmented";
-import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { SeamHead } from "@/components/kit/tally";
+import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { S } from "@/lib/api";
 import { buyType, DASH, date, mapName, num, pct, plural, side, winType } from "@/lib/format";
 import { METRIC_LABEL, METRIC_OUTCOMES, ROUND_METRICS, ROUND_OUTCOME } from "@/lib/metrics";
 import { usePageTitle } from "@/lib/page-title";
-import { useApi } from "@/lib/queries";
+import { useApi, useFilters, useOurs } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { averageName } from "@/lib/teams";
-import { cn } from "@/lib/utils";
+import { tip } from "@/lib/tip";
 
 type Rounds = S["RoundsBehind"];
 type Round = S["RoundBehind"];
@@ -31,6 +37,7 @@ const PAGE = 50;
 /** With fewer rounds than this the API gives no verdict on a rate. */
 const MIN_ROUNDS = 20;
 const OUTCOMES: Outcome[] = ["all", "success", "failure"];
+const BUYS = "By the value of the whole team's loadout at the end of the buy phase: eco below 5,000 credits, semi-eco below 10,000, semi-buy below 20,000, full buy from 20,000.";
 
 /** An address can be typed by hand or be out of date, so unknown values fall back to a valid choice. */
 function readChoice(sp: { get(name: string): string | null }) {
@@ -43,15 +50,10 @@ function readChoice(sp: { get(name: string): string | null }) {
 }
 
 /** How the rate compares with the average, in the same words as the verdicts on the team profile. */
-function comparison(d: S["TeamProfile"], metric: string): string | null {
-  const m = d.round_metrics[metric];
-  const average = d.baseline_metrics[metric]?.rate;
-  if (!m?.n || average === null || average === undefined) return null;
-  const than = `the ${averageName(d.baseline_circuit)} of ${pct(average, 1)}`;
-  if (m.n < MIN_ROUNDS) return `Too few rounds to compare with ${than}.`;
+function verdictOf(d: S["TeamProfile"], metric: string): string {
+  if (d.round_metrics[metric].n < MIN_ROUNDS) return "too few rounds";
   const verdict = d.strengths_weaknesses.find((f) => f.metric === metric)?.verdict;
-  const words = verdict === "strength" ? "Clearly above" : verdict === "weakness" ? "Clearly below" : "Not clearly different from";
-  return `${words} ${than} (90% interval ${intervalText(m.low, m.high)}).`;
+  return verdict === "strength" ? "clearly above" : verdict === "weakness" ? "clearly below" : "not clearly different";
 }
 
 export function TeamRoundsView({ id }: { id: string }) {
@@ -59,143 +61,136 @@ export function TeamRoundsView({ id }: { id: string }) {
   const { metric, outcome, page } = readChoice(searchParams);
   const words = METRIC_OUTCOMES[metric.key] ?? ROUND_OUTCOME;
   const onMap = scope.map ? ` on ${mapName(scope.map)}` : "";
-  const q = useApi<Rounds>(`/teams/${encodeURIComponent(id)}/rounds`, { ...params, metric: metric.key, outcome, limit: PAGE, offset: (page - 1) * PAGE });
-  // The profile has the average. Coming from there, it is already loaded.
+  const query = useApi<Rounds>(`/teams/${encodeURIComponent(id)}/rounds`, { ...params, metric: metric.key, outcome, limit: PAGE, offset: (page - 1) * PAGE });
+  // The profile has the average and the interval of every metric. Coming from there, it is already loaded.
   const profile = useApi<S["TeamProfile"]>(`/teams/${encodeURIComponent(id)}`, params);
-  const versus = profile.data && !profile.isPlaceholderData ? comparison(profile.data, metric.key) : null;
-  const team = q.data?.team_name;
-  usePageTitle(team ? `${metric.label} of ${team}${onMap}` : null);
+  const p = profile.data?.team.id === id && !profile.isPlaceholderData ? profile.data : undefined;
+  const team = useFilters().data?.teams.find((t) => t.id === id) ?? p?.team;
+  const tone = useOurs().has(id) ? "us" : "them";
+  usePageTitle(team ? `${metric.label} of ${team.name}${onMap}` : null);
 
-  // While the next metric loads, the last answer is still there. Its totals must not stand under the new name.
-  const total = q.data?.metric === metric.key ? q.data.total : undefined;
-  const pages = Math.max(1, Math.ceil((q.data?.matching ?? 0) / PAGE));
-  const pastTheEnd = !!q.data && !q.isPlaceholderData && page > pages;
+  const pages = Math.max(1, Math.ceil((query.data?.matching ?? 0) / PAGE));
+  const pastTheEnd = !!query.data && !query.isPlaceholderData && page > pages;
   useEffect(() => {
     if (pastTheEnd) setParams({ page: pages > 1 ? pages : null });
   }, [pastTheEnd, pages, setParams]);
 
-  const top = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const openPage = (next: number) => {
     setParams({ page: next > 1 ? next : null }, { push: true });
-    top.current?.scrollIntoView({ block: "start" });
+    list.current?.closest("section")?.scrollIntoView({ block: "start" });
   };
 
+  if (query.error && !team)
+    return (
+      <Sections>
+        <TitleBoard title="Rounds" />
+        <Desk />
+        <PageBody className="pt-10">
+          <ErrorState error={query.error} onRetry={() => query.refetch()} />
+        </PageBody>
+      </Sections>
+    );
+
+  const m = p?.round_metrics[metric.key];
+  const base = p?.baseline_metrics[metric.key];
+  // While the next metric loads, the last answer is still there. Its rounds must not stand under the new name.
+  const total = query.data?.metric === metric.key ? query.data.total : undefined;
   return (
-    <>
-      <PageHeader eyebrow={team ?? "Team"} title={`${metric.label}${onMap}: the rounds behind it`} description={metric.def}>
-        <Button asChild variant="outline" size="sm">
-          <ScopedLink href={`/teams/${encodeURIComponent(id)}`}>
-            <ArrowLeft /> {team ? `Profile of ${team}` : "Team profile"}
-          </ScopedLink>
-        </Button>
-      </PageHeader>
-      <div ref={top} className="scroll-mt-20">
-        <Panel
-          title={total?.n ? <span className="tabular">{`${num(total.successes)} of ${num(total.n)} rounds, ${pct(total.rate, 1)}`}</span> : "Rounds"}
-          description={
+    <Sections>
+      <Board
+        size="versus"
+        label={`${metric.label} of ${team?.name ?? "the team"} against the average`}
+        seam={metric.label}
+        left={{
+          tone,
+          name: team?.name ?? "",
+          href: `/teams/${encodeURIComponent(id)}`,
+          top: (
+            <ChoiceLink href={`/teams/${encodeURIComponent(id)}`}>
+              <ArrowLeft className="size-4" strokeWidth={2.4} aria-hidden /> Team profile
+            </ChoiceLink>
+          ),
+          figure: m && <Rate value={m.rate} />,
+          slim: metric.label,
+          facts: m && (
             <>
-              {versus && <span className="tabular mb-0.5 block text-[13px] text-foreground">{versus}</span>}
-              Newest first. Open a row to see that round on the match page.
+              <span>
+                <b>{num(m.successes)}</b> of {plural(m.n, "round")}
+              </span>
+              {m.n > 0 && <span>90% interval {intervalText(m.low, m.high)}</span>}
+              {scope.map && <span>only {mapName(scope.map)}</span>}
             </>
-          }
-          bodyClassName="pt-3"
-          action={
+          ),
+        }}
+        right={{
+          tone: "average",
+          name: averageName(p?.baseline_circuit ?? team?.circuit ?? "all"),
+          figure: m && <Rate value={base?.rate} />,
+          top: <BoardSelect label="Round metric" value={metric.key} align="end" onChange={(v) => setParams({ metric: v, page: null })} options={ROUND_METRICS.map((x) => ({ value: x.key, label: x.label }))} />,
+          facts: p && m && base && (
             <>
-              <Select value={metric.key} onValueChange={(v) => setParams({ metric: v, page: null })}>
-                <SelectTrigger size="sm" className="h-8 w-52 text-xs" aria-label="Round metric">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROUND_METRICS.map((m) => (
-                    <SelectItem key={m.key} value={m.key}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Segmented
-                label="Which rounds"
-                value={outcome}
-                onChange={(v) => setParams({ outcome: v === "all" ? null : v, page: null })}
-                options={[
-                  ["all", <Count key="all" text="All" n={total?.n} />],
-                  ["success", <Count key="success" text={words.success} n={total?.successes} />],
-                  ["failure", <Count key="failure" text={words.failure} n={total && total.n - total.successes} />],
-                ]}
-                className="h-8"
-              />
+              <span>{num(base.n)} rounds of all teams</span>
+              {m.n > 0 && (
+                <span>
+                  <span className="phone:hidden">{team?.name}: </span>
+                  <b>{verdictOf(p, metric.key)}</b>
+                </span>
+              )}
             </>
-          }
-        >
-          <QueryView query={q} loading={<LoadingBlock rows={14} />}>
-            {(d) =>
-              d.items.length ? (
-                <>
-                  <BySide d={d} />
-                  <RoundTable d={d} />
-                  <Pager d={d} page={page} pages={pages} onOpen={openPage} />
-                </>
-              ) : d.matching ? (
-                // Past the end of the list: the last page is on its way.
-                <LoadingBlock rows={14} />
-              ) : (
-                <NoRounds d={d} words={words} onAll={() => setParams({ outcome: null, page: null })} />
-              )
-            }
-          </QueryView>
-        </Panel>
-      </div>
-    </>
+          ),
+        }}
+      />
+      <Desk />
+      <PageBody>
+        <QueryView query={query} loading={<LoadingBlock rows={14} className="mt-10" />} className={query.data ? undefined : "mt-10"}>
+          {(d) => (
+            <>
+              {d.by_side.length > 0 && <BySide d={d} />}
+              <Section
+                id="rounds"
+                label="Rounds"
+                title={d.matching ? `${num(d.matching)} ${d.matching === 1 ? "round" : "rounds"} to watch` : "Rounds"}
+                aside={
+                  <>
+                    <p>{metric.def} Newest first. Open a round to see it on the match page.</p>
+                    <Segmented
+                      label="Which rounds"
+                      value={outcome}
+                      onChange={(v) => setParams({ outcome: v === "all" ? null : v, page: null })}
+                      options={[
+                        ["all", <Counted key="all" text="All" n={total?.n} />],
+                        ["success", <Counted key="success" text={words.success} n={total?.successes} />],
+                        ["failure", <Counted key="failure" text={words.failure} n={total && total.n - total.successes} />],
+                      ]}
+                      className="no-print mt-1"
+                    />
+                  </>
+                }
+              >
+                <div ref={list}>
+                  {d.items.length ? (
+                    <>
+                      <RoundList d={d} />
+                      <Pager from={d.offset + 1} to={d.offset + d.items.length} of={d.matching} unit={d.matching === 1 ? "round" : "rounds"} page={d.offset / PAGE + 1} pages={pages} onOpen={openPage} />
+                    </>
+                  ) : d.matching ? (
+                    // Past the end of the list: the last page is on its way.
+                    <LoadingBlock rows={14} />
+                  ) : (
+                    <NoRounds d={d} words={words} onAll={() => setParams({ outcome: null, page: null })} />
+                  )}
+                </div>
+              </Section>
+            </>
+          )}
+        </QueryView>
+      </PageBody>
+    </Sections>
   );
 }
 
-const SIDE_VERDICT: Record<S["SideRate"]["verdict"], { words: string; tone: "good" | "bad" | "neutral"; className: string }> = {
-  above: { words: "Clearly above", tone: "good", className: "font-medium text-good" },
-  below: { words: "Clearly below", tone: "bad", className: "font-medium text-bad" },
-  inconclusive: { words: "Not clearly different from", tone: "neutral", className: "text-muted-foreground" },
-  insufficient: { words: "Too few rounds to compare with", tone: "neutral", className: "text-muted-foreground" },
-};
-
-/** The same rate on attack and on defense: the first question after "is this number good?" is "where does it come from?". */
-function BySide({ d }: { d: Rounds }) {
-  if (!d.by_side.length) return null;
-  const domain = sharedDomain(d.by_side);
-  return (
-    <section className="mb-4">
-      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-medium">
-        The same rate by side
-        <InfoTip label="How the sides are compared">
-          Each side is compared with the {averageName(d.baseline_circuit)} of the same side, by the same rule. It is a second look at the same rounds, so a colored side shows where to look. It is not a second proof.
-        </InfoTip>
-      </h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {d.by_side.map((s) => {
-          const verdict = SIDE_VERDICT[s.verdict];
-          return (
-            <div key={s.side} className="rounded-lg border border-border px-3 py-2.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-medium">
-                  <SideDot side={s.side} />
-                  {side(s.side)}
-                </span>
-                <span className="tabular text-xs text-muted-foreground">
-                  <span className="mr-1.5 text-sm font-semibold text-foreground">{pct(s.rate, 1)}</span>
-                  {num(s.successes)} of {num(s.n)}
-                </span>
-              </div>
-              <IntervalBar rate={s.rate} low={s.low} high={s.high} league={s.league} tone={verdict.tone} domain={domain} className="my-1" />
-              <p className={cn("tabular text-xs text-pretty", verdict.className)}>
-                {verdict.words} the {averageName(d.baseline_circuit)} on {side(s.side).toLowerCase()}: {pct(s.league, 1)}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function Count({ text, n }: { text: string; n: number | undefined }) {
+function Counted({ text, n }: { text: string; n: number | undefined }) {
   return (
     <>
       {text} {n !== undefined && <span className="tabular">{num(n)}</span>}
@@ -203,85 +198,191 @@ function Count({ text, n }: { text: string; n: number | undefined }) {
   );
 }
 
-const gameHref = (r: Round) => `/games/${encodeURIComponent(r.game_id)}?round=${r.round_number}`;
-
-function RoundTable({ d }: { d: Rounds }) {
-  const { withScope } = useScope();
+/** The same rate on attack and on defense: the first question after "is this number good?" is "where does it come from?". */
+function BySide({ d }: { d: Rounds }) {
+  const average = averageName(d.baseline_circuit);
+  const half = (which: "attacker" | "defender"): DuelSide => {
+    const s = d.by_side.find((x) => x.side === which);
+    const name = side(which);
+    if (!s) return { tone: which === "attacker" ? "attack" : "defense", rate: null, count: `no rounds on ${name.toLowerCase()}` };
+    const clear = s.verdict === "above" || s.verdict === "below";
+    return {
+      tone: which === "attacker" ? "attack" : "defense",
+      rate: s.rate,
+      low: s.low,
+      high: s.high,
+      average: s.league,
+      lit: clear,
+      few: s.verdict === "insufficient",
+      label: clear ? <StrengthFlag good={s.verdict === "above"}>{s.verdict === "above" ? "Clearly above" : "Clearly below"}</StrengthFlag> : <span className="font-[450] text-muted-foreground">{s.verdict === "insufficient" ? "Too few rounds" : "Not clearly different"}</span>,
+      count: `${num(s.successes)} of ${num(s.n)}`,
+      tip: `${name}: ${pct(s.rate, 1)}. 90% interval ${intervalText(s.low, s.high)}. ${average} on ${name.toLowerCase()}: ${pct(s.league, 1)}.`,
+    };
+  };
   return (
-    <DataTable
-      dense
-      caption={`${METRIC_LABEL[d.metric]}: rounds of ${d.team_name}`}
-      rows={d.items}
-      rowKey={(r) => `${r.game_id}-${r.round_number}`}
-      rowHref={(r) => withScope(gameHref(r))}
-      columns={[
-        {
-          key: "date",
-          header: "Date",
-          cell: (r) => (
-            <ScopedLink href={gameHref(r)} title={r.event} className="font-medium underline-offset-2 hover:text-primary hover:underline">
-              {date(r.scheduled_start)}
-              <span className="sr-only">
-                : open round {r.round_number} on {mapName(r.map)}
-              </span>
-            </ScopedLink>
-          ),
-        },
-        { key: "opponent", header: "Opponent", cell: (r) => r.opponent_name ?? DASH },
-        { key: "map", header: "Map", cell: (r) => mapName(r.map) },
-        { key: "round", header: "Round", align: "right", cell: (r) => r.round_number },
-        {
-          key: "side",
-          header: "Side",
-          cell: (r) => (
-            <span className="inline-flex items-center gap-1.5">
-              <SideDot side={r.side} />
-              {side(r.side)}
-            </span>
-          ),
-        },
-        {
-          key: "buy",
-          header: "Buy",
-          info: "By the value of the whole team's loadout at the end of the buy phase: eco below 5,000 credits, semi-eco below 10,000, semi-buy below 20,000, full buy from 20,000.",
-          cell: (r) => buyType(r.buy),
-        },
-        { key: "opp_buy", header: "Opponent buy", cell: (r) => buyType(r.opp_buy) },
-        { key: "first_kill", header: "First kill", info: `Whether ${d.team_name} got the first kill of the round.`, cell: (r) => (r.first_kill === null ? DASH : r.first_kill ? "Yes" : "No") },
-        { key: "plant", header: "Plant", info: `The site where the spike was planted: by ${d.team_name} on attack, by the opponent on defense.`, cell: (r) => (!r.planted ? "No" : r.site ? `Site ${r.site}` : "Site not logged") },
-        { key: "end", header: "How it ended", cell: (r) => winType(r.win_type) },
-        { key: "result", header: "Result", cell: (r) => <span className={cn("text-xs font-semibold", r.won ? "text-good" : "text-bad")}>{r.won ? "Won" : "Lost"}</span> },
-      ]}
-    />
+    <Section
+      id="sides"
+      label="By side"
+      title="On attack or on defense?"
+      info={`Each side is compared with the ${average} of the same side, by the same rule. It is a second look at the same rounds, so a colored side shows where to look. It is not a second proof.`}
+      aside={<p>The same rate on each side. The white lines are the {average} on that side, the thin lines are the 90% interval.</p>}
+    >
+      <SeamHead left="Attack" right="Defense" tones={["attack", "defense"]} className="wide:mx-[8rem]" />
+      <Duels>
+        <Duel lit title={METRIC_LABEL[d.metric]} left={half("attacker")} right={half("defender")} averageName="average" />
+      </Duels>
+    </Section>
   );
 }
 
-function Pager({ d, page, pages, onOpen }: { d: Rounds; page: number; pages: number; onOpen: (page: number) => void }) {
+/* ───────────── the rounds, map by map ───────────── */
+
+const roundHref = (r: Round) => `/games/${encodeURIComponent(r.game_id)}?round=${r.round_number}`;
+
+/** Consecutive rounds of the same map belong together: they are in one video. */
+function byGame(items: Round[]): Round[][] {
+  const groups: Round[][] = [];
+  for (const r of items) {
+    const last = groups.at(-1);
+    if (last && last[0].game_id === r.game_id) last.push(r);
+    else groups.push([r]);
+  }
+  return groups;
+}
+
+function GameHead({ r, n }: { r: Round; n: number }) {
   return (
-    <nav aria-label="Pages" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-      <span className="tabular">
-        {num(d.offset + 1)}–{num(d.offset + d.items.length)} of {plural(d.matching, "round")}
-      </span>
-      {pages > 1 && (
-        <span className="flex items-center gap-1">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onOpen(page - 1)}>
-            <ChevronLeft /> Newer
-          </Button>
-          <span className="tabular px-2">
-            Page {d.offset / PAGE + 1} of {pages}
-          </span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onOpen(page + 1)}>
-            Older <ChevronRight />
-          </Button>
+    <span className="flex items-start gap-3.5">
+      <MapSilhouette map={r.map} className="h-12 w-14 shrink-0" />
+      <span className="min-w-0">
+        <ScopedLink href={`/games/${encodeURIComponent(r.game_id)}`} className="type-wide block text-lg leading-tight underline-offset-3 hover:underline">
+          {mapName(r.map)}
+        </ScopedLink>
+        <span className="block text-sm leading-snug font-medium">against {r.opponent_name ?? DASH}</span>
+        <span className="mt-0.5 block text-xs leading-snug font-normal text-muted-foreground">
+          {date(r.scheduled_start)}, {r.event}
         </span>
-      )}
-    </nav>
+        {n > 1 && <span className="block text-xs leading-snug font-normal text-muted-foreground">{num(n)} of these rounds</span>}
+      </span>
+    </span>
+  );
+}
+
+/** The number of the round, as the button that opens it. */
+function OpenRound({ r }: { r: Round }) {
+  return (
+    <ScopedLink href={roundHref(r)} {...tip("Open this round on the match page")} aria-label={`Open round ${r.round_number} on ${mapName(r.map)}`} className="group/open inline-flex items-center gap-2.5">
+      <span className="grid size-6 place-items-center bg-muted text-foreground group-hover/open:bg-foreground group-hover/open:text-ink group-hover/round:bg-foreground group-hover/round:text-ink">
+        <Play className="size-3" fill="currentColor" aria-hidden />
+      </span>
+      <span className="type-figure text-[1.375rem]">{r.round_number}</span>
+    </ScopedLink>
+  );
+}
+
+const SideName = ({ r }: { r: Round }) => (
+  <span className="inline-flex items-center gap-2">
+    <SideDot side={r.side} />
+    {side(r.side)}
+  </span>
+);
+const plant = (r: Round) => (!r.planted ? "No" : r.site ? `Site ${r.site}` : "Site not logged");
+
+function RoundList({ d }: { d: Rounds }) {
+  const router = useRouter();
+  const { withScope } = useScope();
+  const groups = byGame(d.items);
+  const head = (text: ReactNode, info?: ReactNode, className = "") => (
+    <th scope="col" className={`border-b border-line pr-4 pb-2 text-left align-bottom text-xs font-medium whitespace-nowrap text-muted-foreground ${className}`}>
+      <span className="inline-flex min-h-5 items-center gap-1">
+        {text}
+        {info && <InfoTip>{info}</InfoTip>}
+      </span>
+    </th>
+  );
+  const cell = "border-b border-border pr-4 whitespace-nowrap";
+  return (
+    <>
+      <table className="w-full border-separate border-spacing-0 text-sm phone:hidden">
+        <caption className="sr-only">
+          {METRIC_LABEL[d.metric]}: rounds of {d.team_name}
+        </caption>
+        <thead className="sticky top-[calc(var(--bug)+var(--desk))] z-20 bg-background">
+          <tr>
+            {head("Map", undefined, "w-[26%]")}
+            {head("Round")}
+            {head("Side")}
+            {head("Buy", BUYS)}
+            {head("Opponent buy")}
+            {head("First kill", `Whether ${d.team_name} got the first kill of the round.`)}
+            {head("Plant", `The site where the spike was planted: by ${d.team_name} on attack, by the opponent on defense.`)}
+            {head("How it ended")}
+            {head("Result")}
+          </tr>
+        </thead>
+        {groups.map((g) => (
+          <tbody key={`${g[0].game_id}-${g[0].round_number}`} className="break-inside-avoid">
+            {g.map((r, i) => (
+              <tr key={r.round_number} onClick={(e) => !(e.target as HTMLElement).closest("a,button,th") && router.push(withScope(roundHref(r)))} className="group/round h-10 cursor-pointer [&>td]:hover:bg-card">
+                {i === 0 && (
+                  <th scope="rowgroup" rowSpan={g.length} className="cursor-auto border-b border-border pr-6 text-left align-top">
+                    <div className="sticky top-[calc(var(--bug)+var(--desk)+2.25rem)] py-2.5">
+                      <GameHead r={r} n={g.length} />
+                    </div>
+                  </th>
+                )}
+                <td className={cell}>
+                  <OpenRound r={r} />
+                </td>
+                <td className={cell}>
+                  <SideName r={r} />
+                </td>
+                <td className={cell}>{buyType(r.buy)}</td>
+                <td className={cell}>{buyType(r.opp_buy)}</td>
+                <td className={cell}>{r.first_kill === null ? DASH : r.first_kill ? "Yes" : "No"}</td>
+                <td className={cell}>{plant(r)}</td>
+                <td className={cell}>{winType(r.win_type)}</td>
+                <td className={cell}>
+                  <ResultMark won={r.won} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+      <ul className="wide:hidden">
+        {groups.map((g) => (
+          <li key={`${g[0].game_id}-${g[0].round_number}`} className="mb-7">
+            <h3 className="border-b border-line pb-2.5">
+              <GameHead r={g[0]} n={g.length} />
+            </h3>
+            <ul>
+              {g.map((r) => (
+                <li key={r.round_number} className="relative grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border py-2.5 text-sm [&_a]:after:absolute [&_a]:after:inset-0">
+                  <OpenRound r={r} />
+                  <span className="min-w-0 leading-snug">
+                    <span className="block font-medium">
+                      <SideName r={r} />, {buyType(r.buy).toLowerCase()} against {buyType(r.opp_buy).toLowerCase()}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {r.first_kill === null ? "" : r.first_kill ? "First kill, " : "First death, "}
+                      {!r.planted ? "no plant" : r.site ? `plant on ${r.site}` : "plant"}, {winType(r.win_type).toLowerCase()}
+                    </span>
+                  </span>
+                  <ResultMark won={r.won} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
 function NoRounds({ d, words, onAll }: { d: Rounds; words: Words; onAll: () => void }) {
   if (d.total.n === 0)
-    return <EmptyState title="No such rounds with the current filters">{d.team_name} has no round that counts for this metric here. Widen the filters above, or choose another metric.</EmptyState>;
+    return <EmptyState title="No such rounds with the current filters">{d.team_name} has no round that counts for this metric here. Widen the filters, or choose another metric at the top.</EmptyState>;
   const [asked, other] = d.outcome === "success" ? [words.success, words.failure] : [words.failure, words.success];
   return (
     <EmptyState title={`Nothing under "${asked}"`}>

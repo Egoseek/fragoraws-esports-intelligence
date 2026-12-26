@@ -259,6 +259,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maps/outlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Map Outlines
+         * @description The floor of every map as an SVG path. Does not depend on the filters.
+         */
+        get: operations["get_map_outlines_api_v1_maps_outlines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maps/{map_name}/geometry": {
         parameters: {
             query?: never;
@@ -1453,24 +1473,6 @@ export interface components {
              */
             callouts: components["schemas"]["Callout"][];
         };
-        /**
-         * MapFloor
-         * @description Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`.
-         */
-        MapFloor: {
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-            /** Size */
-            size: number;
-            /** Runs */
-            runs: [
-                number,
-                number,
-                number
-            ][];
-        };
         /** MapFrequency */
         MapFrequency: {
             /** Map */
@@ -1481,6 +1483,12 @@ export interface components {
             rounds: number;
             /** Atk Round Win Rate */
             atk_round_win_rate: number | null;
+            /** Atk Low */
+            atk_low: number | null;
+            /** Atk High */
+            atk_high: number | null;
+            /** Favors */
+            favors: ("attack" | "defense") | null;
         };
         /** MapGeometryOut */
         MapGeometryOut: {
@@ -1493,7 +1501,7 @@ export interface components {
             bounds: components["schemas"]["Bounds"] | null;
             /** Site Label Source */
             site_label_source: ("callout" | "positional") | null;
-            floor: components["schemas"]["MapFloor"] | null;
+            outline: components["schemas"]["MapOutline"] | null;
         };
         /** MapMatrixRow */
         MapMatrixRow: {
@@ -1501,6 +1509,30 @@ export interface components {
             map: string;
             a: components["schemas"]["TeamStats"] | null;
             b: components["schemas"]["TeamStats"] | null;
+        };
+        /**
+         * MapOutline
+         * @description The floor as an SVG path in a box of `width` x `height` units, drawn from logged positions.
+         *
+         *     A world position (x, y) is at ((x - min_x) / unit, (max_y - y) / unit) in the drawing.
+         */
+        MapOutline: {
+            /** Map */
+            map: string;
+            /** Path */
+            path: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Min X */
+            min_x: number;
+            /** Max Y */
+            max_y: number;
+            /** Unit */
+            unit: number;
+            /** Sites */
+            sites: components["schemas"]["OutlineSite"][];
         };
         /** MapPlayerStats */
         MapPlayerStats: {
@@ -1594,6 +1626,12 @@ export interface components {
             avg_rounds_per_game: number | null;
             /** Atk Round Win Rate */
             atk_round_win_rate: number | null;
+            /** Atk Low */
+            atk_low: number | null;
+            /** Atk High */
+            atk_high: number | null;
+            /** Favors */
+            favors: ("attack" | "defense") | null;
             /** Pistol Atk Win Rate */
             pistol_atk_win_rate: number | null;
             /** Plant Rate */
@@ -1631,6 +1669,8 @@ export interface components {
             pistols_played: number;
             /** First Kill Rate */
             first_kill_rate: number | null;
+            /** First Kill Rounds */
+            first_kill_rounds: number;
             /** Plant Rate */
             plant_rate: number | null;
             /** Kd */
@@ -1763,6 +1803,68 @@ export interface components {
              */
             verdict: "above" | "below" | "inconclusive" | "insufficient";
             recent: components["schemas"]["Metric"];
+        };
+        /**
+         * Meeting
+         * @description An earlier series between two teams. A record against another line-up says less about the next match.
+         */
+        Meeting: {
+            /** Id */
+            id: string;
+            /**
+             * Scheduled Start
+             * Format: date-time
+             */
+            scheduled_start: string;
+            /** Event */
+            event: string;
+            /** Stage */
+            stage: string | null;
+            /** Circuit */
+            circuit: string;
+            /** Format */
+            format: string | null;
+            /** Valid */
+            valid: boolean;
+            /** Team1 Id */
+            team1_id: string | null;
+            /** Team1 Name */
+            team1_name: string | null;
+            /** Team1 Score */
+            team1_score: number;
+            /** Team2 Id */
+            team2_id: string | null;
+            /** Team2 Name */
+            team2_name: string | null;
+            /** Team2 Score */
+            team2_score: number;
+            /** Winner Team Id */
+            winner_team_id: string | null;
+            /**
+             * Maps
+             * @default []
+             */
+            maps: components["schemas"]["MapScore"][];
+            /**
+             * Lineups
+             * @default []
+             */
+            lineups: components["schemas"]["MeetingLineup"][];
+        };
+        /** MeetingLineup */
+        MeetingLineup: {
+            /** Team Id */
+            team_id: string;
+            /**
+             * Same
+             * @description Players of the team's latest five who also played in this series
+             */
+            same: number;
+            /**
+             * Others
+             * @description Players of this series who are not in the latest five
+             */
+            others: string[];
         };
         /** Metric */
         Metric: {
@@ -1981,6 +2083,15 @@ export interface components {
             total_op_kills: number;
             /** Min Op Rounds */
             min_op_rounds: number;
+        };
+        /** OutlineSite */
+        OutlineSite: {
+            /** Site */
+            site: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** OverviewOut */
         OverviewOut: {
@@ -2239,6 +2350,8 @@ export interface components {
             pistols_played: number;
             /** First Kill Rate */
             first_kill_rate: number | null;
+            /** First Kill Rounds */
+            first_kill_rounds: number;
             /** Plant Rate */
             plant_rate: number | null;
             /** Kd */
@@ -2269,7 +2382,7 @@ export interface components {
             /** Sites */
             sites: components["schemas"]["PrepSite"][];
             /** Head To Head */
-            head_to_head: components["schemas"]["MatchItem"][];
+            head_to_head: components["schemas"]["Meeting"][];
             /** Recent Maps */
             recent_maps: number;
             /** Recent Series */
@@ -3131,6 +3244,8 @@ export interface components {
             pistols_played: number;
             /** First Kill Rate */
             first_kill_rate: number | null;
+            /** First Kill Rounds */
+            first_kill_rounds: number;
             /** Plant Rate */
             plant_rate: number | null;
             /** Kd */
@@ -3172,6 +3287,8 @@ export interface components {
             pistols_played: number;
             /** First Kill Rate */
             first_kill_rate: number | null;
+            /** First Kill Rounds */
+            first_kill_rounds: number;
             /** Plant Rate */
             plant_rate: number | null;
             /** Kd */
@@ -3203,6 +3320,8 @@ export interface components {
             pistols_played: number;
             /** First Kill Rate */
             first_kill_rate: number | null;
+            /** First Kill Rounds */
+            first_kill_rounds: number;
             /** Plant Rate */
             plant_rate: number | null;
             /** Kd */
@@ -4008,6 +4127,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_map_outlines_api_v1_maps_outlines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapOutline"][];
                 };
             };
         };

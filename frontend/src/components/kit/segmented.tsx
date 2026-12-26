@@ -3,7 +3,15 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Compact single-choice control (radiogroup). Options are [value, label] pairs. */
+const ON = {
+  plain: "bg-foreground",
+  us: "bg-us",
+  them: "bg-them",
+  attack: "bg-attack",
+  defense: "bg-defense",
+} as const;
+
+/** One choice out of a few. An option is [value, label], or [value, label, tone] when the choice is a side. */
 export function Segmented<T extends string>({
   label,
   value,
@@ -14,12 +22,12 @@ export function Segmented<T extends string>({
   label: string;
   value: T;
   onChange: (v: T) => void;
-  options: [T, ReactNode][];
+  options: readonly (readonly [T, ReactNode, (keyof typeof ON)?])[];
   className?: string;
 }) {
   return (
-    <div className={cn("flex w-fit rounded-md p-0.5 ring-1 ring-border", className)} role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
+    <div className={cn("flex w-fit max-w-full flex-wrap gap-0.5", className)} role="radiogroup" aria-label={label}>
+      {options.map(([v, text, tone]) => (
         <button
           key={v}
           type="button"
@@ -27,8 +35,8 @@ export function Segmented<T extends string>({
           aria-checked={value === v}
           onClick={() => onChange(v)}
           className={cn(
-            "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] whitespace-nowrap text-muted-foreground hover:text-foreground",
-            value === v && "bg-muted text-foreground",
+            "inline-flex h-7.5 items-center gap-1.5 px-3 text-sm font-semibold whitespace-nowrap focus-visible:z-10",
+            value === v ? cn("text-ink", ON[tone ?? "plain"]) : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
         >
           {text}

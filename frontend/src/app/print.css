@@ -1,66 +1,84 @@
-/* Paper: light colors, no navigation, and panels that are not cut in half. */
+/* Paper: black ink and light colors, no navigation, and rows that are not cut in half. */
 @media print {
   :root,
   .dark {
     --background: #ffffff;
-    --foreground: #14181f;
-    --panel: #ffffff;
-    --card: #ffffff;
-    --card-foreground: #14181f;
-    --popover: #ffffff;
-    --popover-foreground: #14181f;
-    --row-hover: transparent;
-    --row-mark: #eef4fb;
-    --muted: #eceff3;
-    --muted-foreground: #4b5563;
-    --accent: #eceff3;
-    --accent-foreground: #14181f;
-    --secondary: #eceff3;
-    --secondary-foreground: #14181f;
-    --primary: #0b66a8;
+    --foreground: #0b0c0f;
+    --card: #f0f1f0;
+    --card-foreground: #0b0c0f;
+    --popover: #e2e4e3;
+    --popover-foreground: #0b0c0f;
+    --primary: #0b0c0f;
     --primary-foreground: #ffffff;
-    --border: #cfd6df;
-    --input: #cfd6df;
-    --good: #0d7a47;
-    --bad: #b4262a;
-    --warn: #8a5a00;
+    --secondary: #e2e4e3;
+    --secondary-foreground: #0b0c0f;
+    --muted: #e2e4e3;
+    --muted-foreground: #3b4048;
+    --faint: #565c66;
+    --accent: #d5d8d7;
+    --accent-foreground: #0b0c0f;
+    --border: #c6cad0;
+    --line: #8c929b;
+    --input: #c6cad0;
+    --ring: #0b0c0f;
+    --row-mark: #dbe8fb;
+    --shape: #9aa1ab;
+    --us-dim: #bcd7ff;
+    --us-edge: #1558b8;
+    --them-dim: #fcd2b6;
+    --them-edge: #a84306;
+    --mid: #b9bebd;
+    --mid-dim: #d5d8d7;
+    --hollow: #8c929b;
+    --attack-dim: #f7cfc8;
+    --defense-dim: #b9e4e9;
+    --m: 1.5rem;
+    --g: 1.5rem;
     color-scheme: light;
   }
   @page {
-    margin: 12mm;
+    margin: 11mm 10mm;
   }
   html {
-    font-size: 13px;
+    font-size: 11px;
   }
   body {
     background: none !important;
-    /* At 80% the widest tables fit an A4 page, and a match plan takes about four pages. */
-    zoom: 0.8;
+    /* The browser cuts a part of a pixel at the edge of the page. */
+    padding-inline: 1px;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  aside,
-  header,
   .no-print {
     display: none !important;
   }
-  main {
-    max-width: none !important;
-    padding: 0 !important;
-  }
-  .fade-in {
+  .half,
+  .board-dash,
+  .board-seam {
     animation: none !important;
   }
   .avoid-break,
   tr,
-  li {
+  li,
+  figure {
     break-inside: avoid;
   }
-  /* Frames as outlines inside the box: a ring is a shadow, which is cut off at the edge of the paper. */
-  .ring-1:not(.print\:ring-0) {
-    box-shadow: none !important;
-    outline: 1px solid var(--tw-ring-color, currentcolor);
-    outline-offset: -1px;
+  /* The last three rows of a table or a list stay together: no row stands alone on a page. */
+  tr:nth-last-child(-n + 2),
+  li:nth-last-child(-n + 2) {
+    break-before: avoid;
+  }
+  /* Its head neither: an empty block that cannot be cut takes the table to the next page unless the first rows fit here. */
+  .long-table::before {
+    content: "";
+    display: block;
+    height: 12rem;
+    margin-bottom: -12rem;
+    break-inside: avoid;
+  }
+  /* A white block with black ink turns around. */
+  .bg-foreground {
+    color: #ffffff;
   }
   /* Scroll boxes show everything on paper, and nothing stays in place while scrolling. */
   .scrollbar-thin {
@@ -71,5 +89,82 @@
   th,
   td {
     position: static !important;
+  }
+  thead th {
+    white-space: normal !important;
+  }
+  /* Cells that stay in place on the screen are opaque there. On paper they would cover the line above them. */
+  th.bg-background,
+  td.bg-background {
+    background: none !important;
+  }
+  /* The browser leaves out the words of a button when it repeats a table head on the next page. Of the arrows only the one that sorts the table is of use. */
+  thead button {
+    display: contents !important;
+  }
+  thead button .opacity-45 {
+    display: none;
+  }
+
+  /* Charts are drawn for the width of the window. On paper they shrink to their column, with larger words and light lines. */
+  .recharts-responsive-container,
+  .recharts-responsive-container > div,
+  .recharts-wrapper,
+  .recharts-surface {
+    width: 100% !important;
+    height: auto !important;
+  }
+  .recharts-surface text {
+    fill: var(--muted-foreground);
+  }
+  .recharts-text {
+    font-size: 1.5rem;
+  }
+  .recharts-cartesian-grid line {
+    stroke: var(--border);
+  }
+  .recharts-cartesian-axis-line {
+    stroke: var(--line);
+  }
+
+  /* The board, open and smaller. The names keep their proportion to its width. */
+  .board {
+    --p: 0 !important;
+    --h: 14.5rem !important;
+    --lines: 2;
+    --name: min(4.5rem, calc(var(--fit, 0.08) * 60rem)) !important;
+    --name-average: min(2.25rem, calc(var(--fit, 0.08) * 30rem)) !important;
+    --figure: 9rem;
+    --gap: 1rem;
+    position: relative;
+    top: auto;
+    break-inside: avoid;
+  }
+  .board[data-size="versus"] {
+    --h: 17rem !important;
+    --name-top: 1.6rem;
+    --figure: 8.5rem;
+  }
+  .board[data-size="title"] {
+    --h: 8rem !important;
+    --name-bottom: 1.6rem;
+  }
+  .board-bug,
+  .half-top,
+  .board .half-free {
+    display: none !important;
+  }
+  .board .half-facts,
+  .board .board-seam {
+    visibility: visible !important;
+  }
+
+  .map-board,
+  .map-column {
+    break-inside: avoid;
+  }
+  /* The columns are narrow on paper: the words start under the letter of the site. */
+  .map-site > p {
+    grid-column: 1 / -1;
   }
 }

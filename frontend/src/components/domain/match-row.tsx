@@ -2,9 +2,13 @@
 
 import { AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
+import { ResultMark } from "@/components/kit/badges";
 import { InfoTip } from "@/components/kit/info-tip";
 import type { S } from "@/lib/api";
-import { date, mapName } from "@/lib/format";
+import { date, DASH, mapName } from "@/lib/format";
+import { facing, type Contestant } from "@/lib/match";
+import { useOurs } from "@/lib/queries";
+import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 import { ScopedLink, TeamLink } from "./links";
 
@@ -12,94 +16,102 @@ import { ScopedLink, TeamLink } from "./links";
 export const REPLAY_NOTE = "GRID counts a replayed round here, so the official score may differ.";
 
 /** What to know before reading the numbers: one line above them. */
-export function DataNote({ warn, children }: { warn?: boolean; children: ReactNode }) {
+export function DataNote({ warn, children, className }: { warn?: boolean; children: ReactNode; className?: string }) {
   return (
-    <p className={cn("flex items-start gap-2 rounded-lg px-3 py-2 text-xs text-pretty ring-1", warn ? "bg-warn/10 text-warn ring-warn/30" : "bg-muted/60 text-muted-foreground ring-border")}>
-      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+    <p className={cn("flex max-w-[92ch] items-start gap-2.5 text-sm text-pretty text-muted-foreground", className)}>
+      <span className={cn("grid size-5 shrink-0 place-items-center", warn ? "bg-warn text-ink" : "bg-mid-dim text-foreground")}>
+        <AlertTriangle className="size-3.5" strokeWidth={2.4} aria-hidden />
+      </span>
       <span>{children}</span>
     </p>
   );
 }
 
+/** Blue is ours, orange is the team that the page is about. Everybody else is white when they won, gray when they lost. */
+const SCORE = {
+  us: ["bg-us-dim text-foreground", "bg-us text-ink"],
+  them: ["bg-them-dim text-foreground", "bg-them text-ink"],
+  other: ["bg-accent text-muted-foreground", "bg-foreground text-ink"],
+} as const;
+
 /**
- * One series. A wide list shows it on one line in fixed columns; narrow panels and phones put the
- * teams first and wrap the rest below. The whole row opens the series, team names and maps have
- * links of their own. With `focusTeam`, W and L are the results of that team.
+ * One series, the two scores in the middle of the row. Our team stands on the left, or `focusTeam` with its result
+ * in front. A list over the whole page has one line per match; narrow columns put the maps below the names. The whole
+ * row opens the match, team names and maps have links of their own. `compact` leaves the maps out, `note` is a line
+ * below the match. On a page about two teams, `rival` is the second one: it is orange and `focusTeam` is blue.
  */
-export function MatchRow({ m, focusTeam, compact }: { m: S["MatchItem"]; focusTeam?: string; compact?: boolean }) {
-  const won = (teamId: string | null) => !!m.winner_team_id && m.winner_team_id === teamId;
-  const team = (id: string | null, name: string | null, className: string) => (
-    <TeamLink id={id} name={name} className={cn("relative z-10 max-w-full truncate", !!m.winner_team_id && !won(id) && "text-muted-foreground", className)} />
+export function MatchRow({ m, focusTeam, rival, compact, note }: { m: S["MatchItem"]; focusTeam?: string; rival?: string; compact?: boolean; note?: string }) {
+  const ours = useOurs();
+  const f = facing(m, focusTeam ?? ours);
+  const name = (t: Contestant, className: string) => (
+    <TeamLink id={t.id} name={t.name} className={cn("relative z-10 min-w-0 truncate text-base leading-6", m.winner_team_id && !t.won && "text-muted-foreground", className)} />
+  );
+  const score = (t: Contestant) => {
+    const tone = SCORE[rival ? (t.id === rival ? "them" : "us") : t.id && ours.has(t.id) ? "us" : focusTeam && t.id === focusTeam ? "them" : "other"];
+    return <b className={cn("grid h-7 w-7.5 place-items-center", tone[Number(t.won)])}>{t.score}</b>;
+  };
+  const maps = !compact && (m.maps ?? []).length > 0 && (
+    <span className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 @4xl:justify-end">
+      {m.maps!.map((g) => (
+        <MapResult key={g.game_id} g={g} {...f.map(g)} />
+      ))}
+    </span>
   );
   return (
-    <div className="@container border-t border-border/60 first:border-t-0">
-      <div className="relative isolate flex gap-2.5 px-3 py-2.5 transition-colors hover:bg-accent/30 @4xl:items-center">
-        {focusTeam && <Result won={m.winner_team_id ? won(focusTeam) : null} />}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5 @4xl:grid @4xl:gap-x-4",
-            compact ? "@4xl:grid-cols-[5rem_14.5rem_minmax(0,1fr)]" : "@4xl:grid-cols-[4.5rem_12.5rem_minmax(0,1fr)_17.25rem] @5xl:grid-cols-[5rem_14.5rem_minmax(0,1fr)_18.5rem]",
-          )}
-        >
-          {/* From a middle width on, the first line keeps room for the date. */}
-          <div className="flex min-w-0 basis-full items-center gap-2 text-[13px] @sm:basis-[calc(100%-6rem)] @4xl:order-3 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            {team(m.team1_id, m.team1_name, "@4xl:justify-self-end")}
-            <ScopedLink
-              href={`/matches/${m.id}`}
-              className="tabular shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold after:absolute after:inset-0 hover:bg-primary/20"
-              aria-label={`Open the match ${m.team1_name ?? "?"} ${m.team1_score}–${m.team2_score} ${m.team2_name ?? "?"}`}
-            >
-              <span className={cn(!won(m.team1_id) && "text-muted-foreground")}>{m.team1_score}</span>
-              <span className="mx-1 text-muted-foreground">–</span>
-              <span className={cn(!won(m.team2_id) && "text-muted-foreground")}>{m.team2_score}</span>
-            </ScopedLink>
-            {team(m.team2_id, m.team2_name, "@4xl:justify-self-start")}
-          </div>
-          <span className="tabular shrink-0 text-[11px] whitespace-nowrap text-muted-foreground @sm:ml-auto @4xl:order-1 @4xl:ml-0">{date(m.scheduled_start)}</span>
-          <span title={m.event} className="min-w-0 text-[11px] text-foreground/75 @sm:grow @4xl:order-2 @4xl:truncate">
-            {m.event}
+    <div className="@container avoid-break">
+      <div className="relative isolate grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 bg-card px-3.5 py-2.5 hover:bg-popover">
+        <div className="flex min-w-0 items-center gap-x-3">
+          {focusTeam && <ResultMark won={m.winner_team_id ? f.left.won : null} />}
+          <span className="hidden min-w-0 flex-1 gap-x-4 text-xs text-muted-foreground @4xl:flex">
+            <span className="tabular w-22 shrink-0">{date(m.scheduled_start)}</span>
+            <span className="min-w-0 truncate" {...tip(m.event)}>
+              {m.event}
+            </span>
           </span>
-          {!compact && (
-            <div className="flex basis-full flex-wrap gap-1 @sm:basis-auto @4xl:order-4">
-              {m.maps.map((g) => (
-                <MapChip key={g.game_id} g={g} team1={m.team1_id} team2={m.team2_id} />
-              ))}
-            </div>
-          )}
+          {name(f.left, "ml-auto max-w-full text-right @4xl:max-w-[60%] @4xl:shrink-0")}
         </div>
+        <ScopedLink
+          href={`/matches/${encodeURIComponent(m.id)}`}
+          className="type-figure flex gap-0.5 text-[1.375rem] after:absolute after:inset-0"
+          aria-label={`Open the match ${f.left.name} ${f.left.score}–${f.right.score} ${f.right.name}, ${date(m.scheduled_start)}`}
+        >
+          {score(f.left)}
+          {score(f.right)}
+        </ScopedLink>
+        <div className="flex min-w-0 items-center gap-x-3">
+          {name(f.right, "max-w-full @4xl:max-w-[60%] @4xl:shrink-0")}
+          {maps && <span className="ml-auto hidden min-w-0 @4xl:block">{maps}</span>}
+        </div>
+        <div className="col-span-full flex flex-col items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground @lg:flex-row @lg:items-baseline @4xl:hidden">
+          <span className="order-2 max-w-full truncate @lg:order-none @lg:flex-1" {...tip(m.event)}>
+            <span className="tabular @lg:hidden">{date(m.scheduled_start)}, </span>
+            {m.event.replace(/^Game Changers /, "GC ")}
+          </span>
+          {maps}
+          <span className="tabular hidden shrink-0 text-right @lg:block @lg:flex-1">{date(m.scheduled_start)}</span>
+        </div>
+        {note && <p className="col-span-full text-center text-xs text-pretty text-muted-foreground">{note}</p>}
       </div>
     </div>
   );
 }
 
-function Result({ won }: { won: boolean | null }) {
+/** "Lotus 13–11", a link to the map. The winner's rounds stand in stronger ink. */
+function MapResult({ g, left, right, winner }: { g: S["MapScore"]; left: number | null; right: number | null; winner: "left" | "right" | null }) {
   return (
-    <span className={cn("w-4 shrink-0 text-center text-[11px] leading-5 font-bold", won === null ? "text-muted-foreground" : won ? "text-good" : "text-bad")}>
-      <span aria-hidden>{won === null ? "–" : won ? "W" : "L"}</span>
-      <span className="sr-only">{won === null ? "No result" : won ? "Won" : "Lost"}</span>
-    </span>
-  );
-}
-
-/** Map and score in the order of the row's teams, with the winner's rounds in stronger ink. */
-function MapChip({ g, team1, team2 }: { g: S["MapScore"]; team1: string | null; team2: string | null }) {
-  const score = (value: number | null, teamId: string | null) => <span className={cn(g.winner_team_id && g.winner_team_id === teamId && "text-foreground")}>{value ?? "?"}</span>;
-  return (
-    <span className="relative z-10 inline-flex items-center gap-1">
-      <ScopedLink
-        href={`/games/${g.game_id}`}
-        className="tabular inline-flex justify-between gap-1.5 rounded px-1.5 py-1 text-[11px] text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-primary/50 @4xl:min-w-[5.5rem] @4xl:py-0.5"
-        title={g.valid ? undefined : "GRID marks this map as invalid"}
-      >
-        <span>
-          {mapName(g.map)}
-          {!g.valid && <span className="text-warn"> invalid</span>}
-        </span>
-        <span>
-          {score(g.team1_score, team1)}–{score(g.team2_score, team2)}
-        </span>
+    <span className="relative z-10 inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <ScopedLink href={`/games/${encodeURIComponent(g.game_id)}`} {...(g.valid ? {} : tip("GRID marks this map as invalid"))} className="tabular whitespace-nowrap underline-offset-3 hover:text-foreground hover:underline">
+        {mapName(g.map)} <span className={cn(winner === "left" && "font-semibold text-foreground")}>{left ?? DASH}</span>
+        <span className="px-px">–</span>
+        <span className={cn(winner === "right" && "font-semibold text-foreground")}>{right ?? DASH}</span>
+        {!g.valid && <span className="ml-1.5 bg-warn px-1 font-semibold text-ink">invalid</span>}
       </ScopedLink>
       {g.replay_counted && <InfoTip label="About this score">{REPLAY_NOTE}</InfoTip>}
     </span>
   );
+}
+
+/** A list of matches. */
+export function MatchList({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("grid gap-[3px]", className)}>{children}</div>;
 }

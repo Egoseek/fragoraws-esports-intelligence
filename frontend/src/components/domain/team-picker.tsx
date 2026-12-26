@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, ChevronsUpDown } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
+import { BoardField, BoardFieldButton, type FieldTone } from "@/components/kit/board-field";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,6 +16,8 @@ export function TeamPicker({
   placeholder = "Select team",
   exclude,
   label = "Team",
+  trigger,
+  align = "start",
   className,
 }: {
   value: string | undefined;
@@ -22,6 +25,9 @@ export function TeamPicker({
   placeholder?: string;
   exclude?: string;
   label?: string;
+  /** The button that opens the list. Without it: a field with the chosen team. */
+  trigger?: ReactElement;
+  align?: "start" | "end";
   className?: string;
 }) {
   const { data } = useFilters();
@@ -31,12 +37,14 @@ export function TeamPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} aria-label={selected ? `${label}: ${selected.name}` : label} className={cn("h-8 w-56 justify-between text-xs font-normal", className)}>
-          <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected?.name ?? placeholder}</span>
-          <ChevronsUpDown className="opacity-50" />
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" role="combobox" aria-expanded={open} aria-label={selected ? `${label}: ${selected.name}` : label} className={cn("w-56 justify-between", className)}>
+            <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected?.name ?? placeholder}</span>
+            <ChevronsUpDown className="text-faint" />
+          </Button>
+        )}
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
+      <PopoverContent className="w-72 p-0" align={align} aria-label={label}>
         <Command>
           <CommandInput placeholder="Search teams…" />
           <CommandList>
@@ -54,7 +62,7 @@ export function TeamPicker({
                         setOpen(false);
                       }}
                     >
-                      <Check className={cn("size-3.5", value === t.id ? "opacity-100" : "opacity-0")} />
+                      <Check className={cn("size-4", value !== t.id && "invisible")} strokeWidth={2.4} aria-hidden />
                       {t.name}
                     </CommandItem>
                   ))}
@@ -64,5 +72,34 @@ export function TeamPicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** A team as a big field, for example on the board of a list. It has the color that the team has in the list below. */
+export function BoardTeamField({
+  value,
+  onChange,
+  tone = "open",
+  exclude,
+  label,
+  placeholder,
+  required,
+}: {
+  value: string | undefined;
+  /** null: no team any more. */
+  onChange: (id: string | null) => void;
+  tone?: FieldTone;
+  exclude?: string;
+  label: string;
+  placeholder: string;
+  /** There is always a team, so it can be changed but not cleared. */
+  required?: boolean;
+}) {
+  const { data } = useFilters();
+  const name = data?.teams.find((t) => t.id === value)?.name;
+  return (
+    <BoardField tone={value ? tone : "open"} label={label} onClear={value && !required ? () => onChange(null) : undefined}>
+      <TeamPicker value={value} onChange={onChange} exclude={exclude} label={label} trigger={<BoardFieldButton label={label} name={name} placeholder={placeholder} />} />
+    </BoardField>
   );
 }

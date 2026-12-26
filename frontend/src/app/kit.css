@@ -1,0 +1,1448 @@
+/*
+ * Charts that hang on the seam in the middle of the page. On phones each row is rearranged, so their layout is
+ * here and not in class names. Used by src/components/kit/{points,duel,spread,tally}.tsx.
+ */
+
+/* ── Points: what stands out | two blocks that meet at the seam | what it may mean ── */
+.points-head,
+.point {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: var(--g);
+}
+.points-head {
+  align-items: center;
+  min-height: 1.875rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+.points {
+  display: grid;
+  gap: 3px;
+}
+.point {
+  min-height: clamp(8.75rem, 11.4vw, 13.75rem);
+  background: var(--card);
+  break-inside: avoid;
+}
+.point[data-lead] {
+  min-height: clamp(14.375rem, 18.6vw, 21.875rem);
+}
+/* With a small table under the words, the blocks and the plan stand beside both. */
+.point:has(> .point-detail) {
+  grid-template-rows: auto 1fr;
+  row-gap: 0;
+}
+.point:has(> .point-detail) > :is(.point-pair, .point-plan) {
+  grid-row: 1 / span 2;
+}
+.point:has(> .point-detail) > .point-pair {
+  grid-column: 2;
+}
+.point-detail {
+  grid-area: 2 / 1;
+  align-self: end;
+  padding: 0 0 0.875rem 1.125rem;
+}
+.point-what {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5625rem;
+  padding: 1rem 0 1rem 1.125rem;
+}
+.point-title {
+  font-size: clamp(1.125rem, 1.45vw, 1.625rem);
+  font-weight: 700;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+.point-title[data-name] {
+  font-size: clamp(1.25rem, 1.75vw, 2rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.point[data-lead] .point-title {
+  font-size: clamp(1.75rem, 2.65vw, 2.875rem);
+}
+.point-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.point-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5625rem;
+  margin-left: calc(var(--g) * -0.25);
+  padding: 1rem 1.125rem;
+  border-left: 1.5px dashed var(--line);
+}
+.point-silhouette {
+  display: none;
+}
+.point-phone {
+  display: none;
+}
+
+/* One block. --r is the rate and --a the average, both from 0 to 100. The text has --room, from --from on. */
+.point-side {
+  container-type: inline-size;
+  position: relative;
+  min-width: 0;
+  --block: var(--mid);
+  --text: var(--ink);
+}
+.point-side[data-tone="us"] {
+  --block: var(--us-dim);
+  --text: var(--foreground);
+}
+.point-side[data-tone="them"] {
+  --block: var(--them-dim);
+  --text: var(--foreground);
+}
+.point-side[data-tone="us"][data-lit] {
+  --block: var(--us);
+  --text: var(--ink);
+}
+.point-side[data-tone="them"][data-lit] {
+  --block: var(--them);
+  --text: var(--ink);
+}
+.point-track {
+  position: absolute;
+  inset: 0;
+}
+.point-track > i {
+  position: absolute;
+  inset-block: 0;
+}
+.point-track > i:first-child {
+  width: calc(var(--r) * 1%);
+  background: var(--block);
+}
+.point-track > i + i {
+  width: 2px;
+  background: var(--foreground);
+}
+.point-side:first-child .point-track > i:first-child {
+  right: 0;
+}
+.point-side:first-child .point-track > i + i {
+  right: calc(var(--a) * 1% - 1px);
+}
+.point-side:last-child .point-track > i:first-child {
+  left: 0;
+}
+.point-side:last-child .point-track > i + i {
+  left: calc(var(--a) * 1% - 1px);
+}
+.point-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.625rem;
+  width: calc(var(--room) * 1%);
+  height: 100%;
+  margin-left: calc(var(--from) * 1%);
+  padding: 1rem 0.375rem 0.75rem 0.875rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.point-side:first-child .point-text {
+  align-items: flex-end;
+  margin-right: calc(var(--from) * 1%);
+  margin-left: auto;
+  padding: 1rem 0.875rem 0.75rem 0.375rem;
+  text-align: right;
+}
+/* A short block has no room for its text: the text stands next to it. */
+.point-side[data-beside] .point-text {
+  color: var(--foreground);
+}
+/* The average line stops behind the words. */
+.point-side:not([data-beside]) :is(.point-figure, .point-line) {
+  background: var(--block);
+  box-decoration-break: clone;
+}
+.point-figure {
+  font-size: min(clamp(2.875rem, 4.35vw, 5.25rem), (var(--room) * 1cqw - 1.25rem) / 2.1);
+  line-height: 0.72;
+}
+.point-map {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  margin: 0.5rem 0;
+}
+.point-map > svg {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+}
+
+/* ── Duels: one row per situation, two rates that meet at the seam ── */
+.duel {
+  --figure-column: 8.75rem;
+  padding: 0.5625rem 0 0.5rem;
+  border-top: 1px solid var(--border);
+  break-inside: avoid;
+}
+.duel[data-lit] {
+  padding: 1.0625rem 0 1rem;
+}
+.duel-names {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.duel-names > h3 {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.duel[data-lit] .duel-names > h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.duel-names > span:last-child {
+  text-align: right;
+}
+.duel-bars,
+.duel-counts {
+  display: grid;
+  grid-template-columns: var(--figure-column) 1fr 1fr var(--figure-column);
+}
+.duel-bars {
+  align-items: center;
+  margin-top: 0.375rem;
+}
+.duel[data-lit] .duel-bars {
+  margin-top: 0.5625rem;
+}
+.duel-figure {
+  font-size: 2rem;
+  line-height: 0.72;
+}
+.duel[data-lit] .duel-figure {
+  font-size: 3.625rem;
+}
+.duel-figure:last-child {
+  text-align: right;
+}
+.duel-bar {
+  height: 1rem;
+}
+.duel[data-lit] .duel-bar {
+  height: 2.5rem;
+}
+.duel-counts {
+  position: relative;
+  align-items: start;
+  min-height: 1.25rem;
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.duel[data-lit] .duel-counts {
+  margin-top: 0.625rem;
+}
+.duel-counts > span:nth-child(4) {
+  text-align: right;
+}
+/* The average, written under its line. --x is its place from the seam, --label the number of its letters. */
+.duel-average {
+  position: relative;
+  height: 1.125rem;
+}
+.duel-average > span {
+  position: absolute;
+  right: max(var(--x), var(--label) * 0.205rem + 0.3rem);
+  transform: translateX(50%);
+  white-space: nowrap;
+}
+.duel-average + .duel-average > span {
+  right: auto;
+  left: max(var(--x), var(--label) * 0.205rem + 0.3rem);
+  transform: translateX(-50%);
+}
+/* The verdict stands on the seam: an average close to it moves its label aside, by half the length of the verdict. */
+.duel-counts:has(> .duel-verdict):not([data-long]) > .duel-average > span {
+  right: max(var(--x), (var(--verdict) + var(--label)) * 0.205rem + 1.9rem);
+}
+.duel-counts:has(> .duel-verdict):not([data-long]) > .duel-average + .duel-average > span {
+  right: auto;
+  left: max(var(--x), (var(--verdict) + var(--label)) * 0.205rem + 1.9rem);
+}
+.duel-verdict {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: 0 0.625rem;
+  background: var(--background);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.duel-counts[data-long] {
+  min-height: 2.5rem;
+}
+.duel-counts[data-long] > .duel-verdict {
+  top: 1.3125rem;
+}
+
+/* ── Spread: every metric against the average. The seam is the average, more is to the right ── */
+.spread {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.spread::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--foreground);
+}
+.spread-head,
+.spread-row {
+  display: grid;
+  grid-template-columns: 17.5% 8.5% 46% 8.5% 6.5% 5% 8%;
+  color: var(--muted-foreground);
+}
+.spread-head {
+  align-items: end;
+  padding-bottom: 0.5625rem;
+  font-size: 0.8125rem;
+}
+.spread-head > span:nth-child(2),
+.spread-head > span:nth-child(n + 4),
+.spread-row > span:nth-child(n + 4) {
+  text-align: right;
+}
+.spread-head > span:nth-child(3) {
+  display: grid;
+  /* The seam is 24% of the page to the right of this column's start, and the column is 46% wide. */
+  grid-template-columns: 52.174% 1fr;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.spread-head > span:nth-child(3) > span:first-child {
+  padding-right: 0.875rem;
+  text-align: right;
+}
+.spread-head > span:nth-child(3) > span:last-child {
+  padding-left: 0.875rem;
+}
+.spread-row {
+  align-items: center;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  break-inside: avoid;
+}
+.spread-row[data-lit] {
+  min-height: 3.75rem;
+}
+.spread-row > h3 {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+}
+.spread-row[data-lit] > h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.spread-figure {
+  color: var(--foreground);
+  font-size: 1.625rem;
+  text-align: right;
+}
+.spread-row[data-lit] .spread-figure {
+  font-size: 2.375rem;
+}
+/* The bar is centered on the seam: its column starts at 26% of the page, so it ends at 74% and overlaps the next one's margin. */
+.spread-bar {
+  width: 104.348%;
+  height: 1.125rem;
+}
+.spread-row[data-lit] .spread-bar {
+  height: 2rem;
+}
+
+/* ── Tally: two counts that grow away from the seam ── */
+.tally {
+  border-bottom: 1px solid var(--border);
+}
+.tally-row {
+  display: grid;
+  grid-template-columns: 16.5% 8.5% 1fr 1fr 25%;
+  align-items: center;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  break-inside: avoid;
+}
+.tally-row > h3 {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.tally-bar {
+  position: relative;
+  height: 1.375rem;
+}
+.tally-bar > i,
+.tally-bar > b {
+  position: absolute;
+  inset-block: 0;
+}
+.tally-bar > i {
+  width: calc(var(--v) * 1%);
+}
+.tally-bar > b {
+  color: var(--foreground);
+  font-weight: 600;
+  line-height: 1.375rem;
+  white-space: nowrap;
+}
+.tally-bar[data-from="right"] > i {
+  right: 0;
+}
+.tally-bar[data-from="right"] > b {
+  right: calc(var(--v) * 1% + 0.625rem);
+}
+.tally-bar[data-from="left"] > i {
+  left: 0;
+}
+.tally-bar[data-from="left"] > b {
+  left: calc(var(--v) * 1% + 0.625rem);
+}
+.tally-row > :last-child {
+  text-align: right;
+}
+
+/* ── The map board: one column per map, rows that can be read across. Used by components/domain/map-board.tsx ── */
+.map-board {
+  display: grid;
+  grid-template-rows: repeat(13, auto);
+  column-gap: 2px;
+}
+.map-column {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.map-column > div {
+  padding: 0.8125rem clamp(0.5rem, 0.85vw, 1.125rem);
+}
+.map-label {
+  z-index: 1;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.375rem 0 0.5rem;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.map-label > b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.map-head {
+  display: flex;
+  flex-direction: column;
+  color: var(--shape);
+}
+.map-drawing {
+  height: clamp(6.875rem, 10.4vw, 12.5rem);
+  margin-bottom: 0.875rem;
+}
+.map-head > h3 {
+  color: var(--foreground);
+  font-size: clamp(0.9375rem, 1.4vw, 1.5625rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.map-head > p {
+  margin-top: 0.375rem;
+  color: var(--muted-foreground);
+  line-height: 1.25;
+}
+.map-column[data-edge] > .map-head,
+.map-column[data-edge] > .map-head > :is(h3, p) {
+  color: var(--ink);
+}
+.map-column[data-edge="us"] > .map-head {
+  background: var(--us);
+}
+.map-column[data-edge="them"] > .map-head {
+  background: var(--them);
+}
+.map-column b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.map-rates {
+  display: grid;
+  align-content: start;
+  gap: 0.8125rem;
+}
+.map-sites {
+  padding-bottom: 0.25rem;
+}
+.map-site {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.375rem;
+  padding-bottom: 0.75rem;
+  line-height: 1.0625rem;
+}
+.map-site > b {
+  font-size: 0.875rem;
+}
+.map-site > p {
+  grid-column: 2 / -1;
+  margin-top: 0.25rem;
+}
+.map-comp > b {
+  display: block;
+  font-weight: 500;
+}
+.map-toggle,
+.map-phone {
+  display: none;
+}
+/* The other direction of the attack. On paper both are printed. */
+@media not print {
+  .map-sites-off,
+  .map-label-off {
+    display: none;
+  }
+}
+
+/* The map pool: one column per map with how often it was played, its floor, and which side wins on it. */
+.map-pool {
+  display: grid;
+  grid-template-columns: repeat(var(--maps), minmax(0, 11rem));
+  gap: 3px;
+}
+.map-pool a {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.pool-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: clamp(9.375rem, 14vw, 16.875rem);
+}
+.pool-count > b {
+  margin-bottom: 0.5625rem;
+  font-size: clamp(1.25rem, 1.95vw, 2.25rem);
+  line-height: 0.72;
+}
+.pool-count > i {
+  width: 100%;
+  height: calc((100% - clamp(1.75rem, 2.6vw, 2.875rem)) * var(--v));
+  background: var(--mid-dim);
+}
+.map-pool a:hover .pool-count > i {
+  background: var(--faint);
+}
+.map-pool [data-top] .pool-count > i {
+  background: var(--foreground);
+}
+.pool-shape {
+  width: 100%;
+  height: clamp(4.5rem, 6.4vw, 7.375rem);
+  padding: 0.75rem 0.5rem 0.625rem;
+}
+.map-pool [data-top] .pool-shape {
+  color: var(--foreground);
+}
+.pool-name {
+  max-width: 100%;
+  font-size: clamp(0.8125rem, 0.93vw, 1.0625rem);
+  letter-spacing: -0.02em;
+}
+/* The line is 50%: attack grows up, defense down. */
+.pool-lean {
+  position: relative;
+  width: calc(100% + 3px);
+  height: 3.25rem;
+  margin-top: 0.625rem;
+}
+.pool-lean::before {
+  content: "";
+  position: absolute;
+  inset: 2.375rem 0 auto;
+  height: 2px;
+  background: var(--line);
+}
+.pool-lean > i {
+  position: absolute;
+  right: 32%;
+  bottom: 0.875rem;
+  left: 32%;
+  height: calc(var(--d) * 0.25rem);
+  min-height: 2px;
+}
+.pool-lean > i[data-down] {
+  top: 2.5rem;
+  bottom: auto;
+}
+.pool-rate {
+  display: grid;
+  gap: 0.4375rem;
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.pool-rate > :first-child {
+  color: var(--foreground);
+  font-size: clamp(1.125rem, 1.4vw, 1.625rem);
+  line-height: 0.72;
+}
+
+/* The maps list and the maps of one team: attack and defense as two bars that meet at the seam. */
+.team-map {
+  display: grid;
+  grid-template-columns: 4.6% 14.4% 5.6% 7.6% 35.6% 7.6% 8.4% 8% 8.2%;
+  align-items: center;
+  min-height: 4.125rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  break-inside: avoid;
+}
+.team-maps > ul {
+  border-bottom: 1px solid var(--border);
+}
+.team-map:not(.team-map-head, .team-map-axis):hover {
+  background: var(--card);
+}
+.team-map-head {
+  align-items: end;
+  min-height: 0;
+  padding-bottom: 0.5625rem;
+  border: 0;
+  font-size: 0.8125rem;
+}
+.team-map-head > :first-child {
+  grid-column: 2;
+}
+.team-map-head > :nth-child(3) {
+  grid-column: 5;
+}
+.team-map-head > :nth-child(n + 4) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem;
+}
+.team-map-head > :nth-child(4) {
+  grid-column: 7;
+}
+/* The scale under the last row. */
+.team-map-axis {
+  min-height: 0;
+  padding-top: 0.4375rem;
+  border: 0;
+  font-size: 0.8125rem;
+}
+.team-map-axis > * {
+  display: flex;
+  grid-column: 5;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.team-map-shape {
+  width: 3.25rem;
+  max-width: calc(100% - 0.625rem);
+  height: 2.75rem;
+}
+.team-map-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-right: 1rem;
+}
+.team-map-record,
+.team-map-rate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.team-map-record > b,
+.team-map-rate > :first-child {
+  line-height: 0.8;
+}
+.team-map-rate {
+  align-items: flex-end;
+}
+.team-map-record + .team-map-rate {
+  padding-right: 0.875rem;
+}
+.team-map-bars + .team-map-rate {
+  align-items: flex-start;
+  padding-left: 0.875rem;
+}
+
+/* Middle widths: the blocks get more room, and the buttons their own row. */
+@media print, (min-width: 1000px) and (max-width: 1279px) {
+  .points-head,
+  .point {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.8fr) minmax(0, 1fr);
+  }
+  .points-head > :first-child {
+    grid-column: 1 / -1;
+  }
+  .points-head > :nth-child(2) {
+    grid-column: 2;
+  }
+  .spread-head,
+  .spread-row {
+    grid-template-columns: 23.5% 9% 35% 10% 6.5% 5% 11%;
+  }
+  .spread-head > span:nth-child(3) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .spread-bar {
+    width: 100%;
+  }
+  .team-map {
+    grid-template-columns: 5% 16.5% 6% 8.5% 28% 8.5% 9% 9.5% 9%;
+  }
+}
+
+@media screen and (max-width: 999px) {
+  /* The words above, the bars below them, still meeting at the seam. */
+  .points-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+  }
+  .points-head > .points-key,
+  .points-head:has(> :first-child:empty) {
+    display: none;
+  }
+  .point,
+  .point[data-lead] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+  }
+  .point-what {
+    position: relative;
+    padding: 0.875rem 1rem 1rem;
+  }
+  .point-title[data-name],
+  .point[data-lead] .point-title {
+    font-size: 1.625rem;
+  }
+  .point[data-lead] .point-title {
+    margin-top: 1.625rem;
+  }
+  .point:has(> .point-detail) > :is(.point-pair, .point-plan) {
+    grid-area: auto;
+  }
+  .point-detail {
+    grid-area: auto;
+    padding: 0.875rem 1rem;
+  }
+  .point-silhouette {
+    display: block;
+    position: absolute;
+    top: 0.875rem;
+    right: 1rem;
+    width: 7.375rem;
+    height: 4.75rem;
+    color: var(--them);
+  }
+  .point-silhouette[data-tone="us"] {
+    color: var(--us);
+  }
+  .point-side {
+    display: flex;
+    flex-direction: column;
+  }
+  .point-side .point-text,
+  .point-side:first-child .point-text {
+    order: 1;
+    flex: 1;
+    justify-content: flex-start;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 2px 0.75rem 0.75rem;
+    color: var(--foreground);
+  }
+  .point-side:not([data-beside]) :is(.point-figure, .point-line) {
+    background: none;
+  }
+  .point-figure {
+    font-size: min(3.25rem, (100cqw - 1.5rem) / 2.1);
+  }
+  .point-map {
+    display: none;
+  }
+  .point-track {
+    position: relative;
+    inset: auto;
+    order: 2;
+    height: 2.5rem;
+    background: var(--popover);
+  }
+  .point-plan {
+    margin: 0;
+    padding: 0.875rem 1rem 1rem;
+    border-top: 1.5px dashed var(--line);
+    border-left: 0;
+  }
+  .point-phone {
+    display: block;
+  }
+  .point-phone[data-wide] {
+    padding: 0 1rem 0.625rem;
+  }
+
+  .duel,
+  .duel[data-lit] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 0.875rem 0;
+  }
+  .duel-names,
+  .duel-bars,
+  .duel-counts {
+    display: contents;
+  }
+  .duel-names > h3,
+  .duel[data-lit] .duel-names > h3 {
+    grid-column: 1 / -1;
+    order: 1;
+    font-size: 1.125rem;
+    line-height: 1.375rem;
+    text-align: left;
+  }
+  .duel-verdict {
+    position: static;
+    grid-column: 1 / -1;
+    order: 2;
+    padding: 3px 0 0;
+    transform: none;
+  }
+  .duel-names > span {
+    order: 3;
+    margin-top: 0.625rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.0625rem;
+  }
+  .duel-names > span:last-child {
+    order: 4;
+  }
+  .duel-figure,
+  .duel[data-lit] .duel-figure {
+    order: 5;
+    margin-top: 0.75rem;
+    font-size: 2.5rem;
+  }
+  .duel-figure:last-child {
+    order: 6;
+  }
+  .duel-counts > span:first-child {
+    order: 7;
+    margin-top: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+  .duel-counts > span:nth-child(4) {
+    order: 8;
+    margin-top: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+  .duel-bar,
+  .duel[data-lit] .duel-bar {
+    order: 9;
+    height: 1.625rem;
+    margin-top: 0.625rem;
+  }
+  .duel-bar + .duel-bar {
+    order: 10;
+  }
+  .duel-average {
+    order: 11;
+    margin-top: 0.6875rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+  .duel-average + .duel-average {
+    order: 12;
+  }
+  /* Here the verdict does not stand on the seam. */
+  .duel-counts:has(> .duel-verdict) > .duel-average > span {
+    right: max(var(--x), var(--label) * 0.205rem + 0.3rem);
+  }
+  .duel-counts:has(> .duel-verdict) > .duel-average + .duel-average > span {
+    right: auto;
+    left: max(var(--x), var(--label) * 0.205rem + 0.3rem);
+  }
+  /* Rows without a clear edge stay short: the verdict stands next to the title. */
+  .duel:not([data-lit]) .duel-names > h3 {
+    grid-row: 1;
+    font-size: 1rem;
+  }
+  .duel:not([data-lit]) .duel-counts:not([data-long]) > .duel-verdict {
+    grid-row: 1;
+    justify-self: end;
+    padding: 2px 0 0;
+    font-size: 0.8125rem;
+  }
+  .duel:not([data-lit]):has(.duel-counts:not([data-long]) > .duel-verdict) h3 {
+    padding-right: 6.75rem;
+  }
+  .duel:not([data-lit]) .duel-figure {
+    margin-top: 0.5625rem;
+    font-size: 2rem;
+  }
+  .duel:not([data-lit]) .duel-bar {
+    height: 1.125rem;
+  }
+
+  .spread-head {
+    display: none;
+  }
+  .spread::before {
+    display: none;
+  }
+  .spread-row,
+  .spread-row[data-lit] {
+    grid-template-columns: 1fr auto;
+    gap: 0.375rem 1rem;
+    padding: 0.75rem 0;
+  }
+  .spread-row > .spread-figure {
+    font-size: 1.75rem;
+  }
+  .spread-row > .spread-bar {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .spread-row > span:nth-child(n + 4) {
+    text-align: left;
+  }
+  .spread-row > span:nth-child(7) {
+    text-align: right;
+  }
+  .spread-row [data-phone]::before {
+    content: attr(data-phone) " ";
+  }
+
+  .tally-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 0;
+    padding: 0.625rem 0;
+  }
+  .tally-row > :last-child {
+    order: 1;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .tally-row > h3 + * {
+    text-align: right;
+  }
+  /* Shorter bars, so that a count and its share fit next to the longest one. */
+  .tally-bar > i {
+    width: calc(var(--v) * 0.74%);
+  }
+  .tally-bar[data-from="right"] > b {
+    right: calc(var(--v) * 0.74% + 0.5rem);
+  }
+  .tally-bar[data-from="left"] > b {
+    left: calc(var(--v) * 0.74% + 0.5rem);
+  }
+
+  /* One block per map. The clear ones are open, the others show their rates and open on a tap. */
+  .map-board {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .map-label {
+    display: none;
+  }
+  .map-label-sites:not(.map-label-off) {
+    display: block;
+    order: -1;
+    padding: 0 0 0.5625rem;
+  }
+  .map-label-sites > span {
+    display: block;
+    margin-top: 0.5rem;
+  }
+  .map-column {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: 0.875rem;
+  }
+  .map-column > div {
+    grid-row: auto !important;
+    padding: 0.875rem 0.75rem 0;
+  }
+  .map-column > .map-head {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template: 1fr 1fr / 5.75rem 1fr 2rem;
+    column-gap: 1rem;
+    padding: 0.75rem;
+  }
+  .map-column[data-open] > .map-head {
+    grid-template-columns: 8.625rem 1fr 2rem;
+  }
+  .map-drawing {
+    grid-row: 1 / 3;
+    height: 4.375rem;
+    margin: 0;
+  }
+  .map-column[data-open] .map-drawing {
+    height: 6.625rem;
+  }
+  .map-head > h3 {
+    align-self: end;
+    font-size: 1.375rem;
+  }
+  .map-toggle {
+    display: grid;
+    grid-area: 1 / 3 / 3 / 4;
+    place-items: center;
+    color: var(--muted-foreground);
+  }
+  .map-column[data-edge] .map-toggle {
+    color: var(--ink);
+  }
+  .map-column > .map-rates {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  .map-column > .map-sites,
+  .map-column > .map-comp {
+    grid-column: 1 / -1;
+  }
+  .map-sites:not(.map-sites-off) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+  }
+  .map-sites > .map-phone,
+  .map-sites > p {
+    grid-column: 1 / -1;
+  }
+  .map-site {
+    padding-bottom: 0.25rem;
+  }
+  .map-site > p {
+    grid-column: 1 / -1;
+  }
+  .map-column:not([data-open]) > div:not(.map-head, .map-rates) {
+    display: none;
+  }
+  .map-phone {
+    display: block;
+    margin-bottom: 0.5625rem;
+    color: var(--faint);
+    line-height: 1.0625rem;
+  }
+  .map-sites > .map-phone {
+    margin: 0.25rem 0 0;
+  }
+}
+
+@media screen and (max-width: 999px) {
+  .map-pool {
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: 0 calc(var(--g) * 2);
+  }
+  .map-pool a {
+    grid-template: "shape name rate" auto "shape count rate" auto / 3.25rem minmax(0, 1fr) auto;
+    gap: 0.125rem 0.875rem;
+    justify-items: stretch;
+    align-items: center;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  .pool-shape {
+    grid-area: shape;
+    height: 2.75rem;
+    padding: 0;
+  }
+  .pool-name {
+    grid-area: name;
+    font-size: 1rem;
+  }
+  .pool-count {
+    grid-area: count;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    height: 1.25rem;
+  }
+  .pool-count > b {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+  .pool-count > i {
+    width: calc((100% - 3rem) * var(--v));
+    height: 0.5rem;
+  }
+  .pool-lean {
+    display: none;
+  }
+  .pool-rate {
+    grid-area: rate;
+    margin: 0;
+    text-align: right;
+  }
+}
+
+@media screen and (max-width: 999px) {
+  .team-map {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.75rem 0;
+    padding: 0.875rem 0 1rem;
+  }
+  .team-map:not(.team-map-head, .team-map-axis):hover {
+    background: none;
+  }
+  .team-map-head {
+    padding: 0 0 0.625rem;
+  }
+  .team-map-head > :not(:nth-child(3)) {
+    display: none;
+  }
+  .team-map-head > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .team-map-shape {
+    grid-column: 1;
+  }
+  .team-map-name {
+    grid-column: 2 / 6;
+    padding-left: 0.375rem;
+  }
+  .team-map-record {
+    align-items: flex-end;
+  }
+  .team-map-record + .team-map-rate {
+    grid-row: 2;
+    grid-column: 1 / 4;
+    align-items: flex-start;
+    padding: 0;
+  }
+  .team-map-bars + .team-map-rate {
+    grid-row: 2;
+    grid-column: 4 / 7;
+    align-items: flex-end;
+    padding: 0;
+  }
+  .team-map-bars {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+  .team-map-rate[data-phone] {
+    grid-row: 4;
+    grid-column: span 2;
+    align-items: flex-start;
+  }
+  .team-map-rate:nth-last-child(2) {
+    align-items: center;
+  }
+  .team-map-rate:last-child {
+    align-items: flex-end;
+  }
+  .team-map-axis {
+    padding: 0.25rem 0 0;
+  }
+  .team-map-axis > * {
+    grid-column: 1 / -1;
+  }
+  .team-map-rate[data-phone]::before {
+    content: attr(data-phone);
+    margin-bottom: 0.125rem;
+  }
+}
+
+/*
+ * ── The sheet: a whole map, every round a column from the lead down to the plant. Used by
+ * components/domain/round-sheet.tsx. The names of the rows stand in the first column; phones show the halves on top
+ * of each other and write the names above the rows.
+ */
+.sheet {
+  --rows: 0 8.25rem 0.75rem 4.75rem 2rem 4.75rem 0.5rem 2rem 0 1.5rem 0 1.75rem;
+  display: grid;
+  grid-template-columns: 9rem var(--columns);
+  align-items: end;
+  column-gap: 1.25rem;
+}
+.sheet-names,
+.sheet-caps,
+.sheet-round {
+  display: grid;
+  grid-template-rows: var(--rows);
+}
+.sheet-names {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+.sheet-names > span {
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-names > [data-row="up"] {
+  align-self: end;
+  padding-bottom: 0.25rem;
+}
+.sheet-names > [data-row="down"] {
+  align-self: start;
+  padding-top: 0.25rem;
+}
+.sheet [data-row="lead"] {
+  grid-row: 2;
+}
+.sheet [data-row="up"] {
+  grid-row: 4;
+}
+.sheet [data-row="block"] {
+  grid-row: 5;
+}
+.sheet [data-row="down"] {
+  grid-row: 6;
+}
+.sheet [data-row="end"] {
+  grid-row: 8;
+}
+.sheet [data-row="first"] {
+  grid-row: 10;
+}
+.sheet [data-row="plant"] {
+  grid-row: 12;
+}
+.sheet-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.sheet-head > b {
+  flex: none;
+  font-size: 1.5rem;
+}
+.sheet-rounds {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  max-width: calc(var(--n) * 5rem);
+}
+.sheet-caps {
+  display: none;
+}
+.sheet-round {
+  position: relative;
+  min-width: 0;
+  padding: 0 1.5px;
+}
+.sheet-round:hover {
+  background: var(--card);
+}
+.sheet-round[aria-checked="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 3px 0 var(--foreground);
+}
+.sheet-round:focus-visible {
+  z-index: 1;
+  outline-offset: -3px;
+}
+.sheet-round > span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.sheet-round > [data-row="lead"] {
+  place-items: stretch;
+  padding: 1.375rem 0;
+}
+/* The zero line of the lead. It runs through the gaps between the columns. */
+.lead-bar {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+.lead-bar::before {
+  content: "";
+  position: absolute;
+  top: var(--zero);
+  right: -1.5px;
+  left: -1.5px;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--line);
+}
+.lead-bar > i {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% - var(--zero));
+  height: var(--size);
+}
+.lead-bar > i[data-down] {
+  top: var(--zero);
+  bottom: auto;
+}
+.lead-bar b {
+  font-style: normal;
+  position: absolute;
+  inset: auto 0 calc(100% + 0.3125rem);
+  color: var(--foreground);
+  font-size: 1.125rem;
+  text-align: center;
+}
+.lead-bar > [data-down] b {
+  inset: calc(100% + 0.3125rem) 0 auto;
+}
+/* The loadouts of both teams, with the line from which a team has a full buy. */
+.sheet-round > :is([data-row="up"], [data-row="down"]) {
+  position: relative;
+  display: block;
+}
+.sheet-round > :is([data-row="up"], [data-row="down"])::before {
+  content: "";
+  position: absolute;
+  inset-inline: -1.5px;
+  bottom: var(--full);
+  border-top: 2px dashed var(--line);
+}
+.sheet-round > [data-row="down"]::before {
+  top: var(--full);
+  bottom: auto;
+}
+.sheet-round > :is([data-row="up"], [data-row="down"]) > i {
+  position: absolute;
+  inset: auto 0 0;
+}
+.sheet-round > [data-row="down"] > i {
+  inset: 0 0 auto;
+}
+.sheet-round > [data-row="block"] {
+  font-size: 1.1875rem;
+}
+.sheet-round > [data-row="first"] > i {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.sheet-round > [data-row="plant"] {
+  font-size: 1.1875rem;
+}
+
+/* The lead of a map as a small picture, without buttons. */
+.lead-bars {
+  display: flex;
+  gap: calc(100% / var(--longest) * 0.5);
+  height: 100%;
+}
+.lead-bars > span {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 3px;
+  width: calc(var(--n) / var(--longest) * 94%);
+}
+
+@media screen and (max-width: 999px) {
+  .sheet {
+    --rows: 1.375rem 7rem 1.375rem 3.75rem 1.875rem 3.75rem 1.5rem 1.625rem 1.375rem 1.25rem 1.25rem 1.625rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .sheet-rounds {
+    grid-template-columns: repeat(var(--n-phone), minmax(0, 1fr));
+    max-width: none;
+  }
+  .sheet-names {
+    display: none;
+  }
+  .sheet-caps {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    align-items: end;
+    pointer-events: none;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+  .sheet-caps > [data-row="lead"] {
+    grid-row: 1;
+  }
+  .sheet-caps > [data-row="up"] {
+    grid-row: 3;
+  }
+  .sheet-caps > [data-row="end"] {
+    grid-row: 7;
+  }
+  .sheet-caps > [data-row="first"] {
+    grid-row: 9;
+  }
+  .sheet-caps > [data-row="plant"] {
+    grid-row: 11;
+  }
+}

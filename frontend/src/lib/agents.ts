@@ -18,3 +18,12 @@ export function useAgents() {
 }
 
 export const ROLE_ORDER = ["Duelist", "Initiator", "Controller", "Sentinel"] as const;
+
+/** Sorts by role: duelists first, then initiators, controllers and sentinels. */
+export function byRole(a: string | null, b: string | null): number {
+  const rank = (role: string | null) => {
+    const at = (ROLE_ORDER as readonly (string | null)[]).indexOf(role);
+    return at < 0 ? ROLE_ORDER.length : at;
+  };
+  return rank(a) - rank(b);
+}

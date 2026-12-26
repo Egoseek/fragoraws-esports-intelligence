@@ -1,6 +1,7 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { SERIES } from "@/lib/palette";
+import type { CSSProperties, ReactNode } from "react";
+import { ScopedLink } from "@/components/domain/links";
+import { INK } from "@/lib/palette";
+import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
 export type BarRow = {
@@ -10,21 +11,22 @@ export type BarRow = {
   display: ReactNode;
   sub?: ReactNode;
   href?: string;
+  /** Only when the color means something: a team, a side. Counts stay gray. */
   color?: string;
+  /** Too few rounds: the bar is only an outline. */
+  few?: boolean;
   title?: string;
 };
 
-/**
- * Horizontal bars in HTML: thin rounded bars from one baseline, value printed at
- * the tip, optional dashed reference line (e.g. league baseline) named in the legend.
- */
+/** Flat bars from one baseline with the figure at the end of the row, and an optional white line to compare with. */
 export function BarList({
   rows,
   max,
   reference,
   referenceLabel,
   className,
-  barHeight = 8,
+  barHeight = 12,
+  wide,
 }: {
   rows: BarRow[];
   max?: number;
@@ -32,64 +34,55 @@ export function BarList({
   referenceLabel?: string;
   className?: string;
   barHeight?: number;
+  /** More room for the names and their second line. */
+  wide?: boolean;
 }) {
   const top = max ?? Math.max(1e-9, ...rows.map((r) => r.value ?? 0), reference ?? 0);
+  const line = reference !== undefined && reference !== null;
   return (
-    <div className={cn("flex flex-col gap-2.5", className)}>
-      {rows.map((r) => {
-        const w = r.value === null ? 0 : Math.max(0, Math.min(1, r.value / top));
-        const label = r.href ? (
-          <Link href={r.href} className="truncate hover:text-primary hover:underline">
-            {r.label}
-          </Link>
-        ) : (
-          <span className="truncate">{r.label}</span>
-        );
-        return (
-          <div key={r.key} className="group grid grid-cols-[minmax(0,9.5rem)_1fr_auto] items-center gap-3" title={r.title}>
-            <div className="flex min-w-0 flex-col text-[13px]">
-              {label}
-              {r.sub && <span className="truncate text-[11px] text-muted-foreground">{r.sub}</span>}
-            </div>
-            <div className="relative h-4">
-              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-border" aria-hidden />
-              <div
-                className="absolute top-1/2 left-0 -translate-y-1/2 rounded-r-[4px] transition-[width] duration-500 group-hover:brightness-110"
-                style={{ width: `${w * 100}%`, height: barHeight, background: r.color ?? SERIES[0] }}
-                aria-hidden
-              />
-              {reference !== undefined && reference !== null && (
-                <div
-                  className="absolute -top-0.5 -bottom-0.5 border-l-[1.5px] border-dashed border-muted-foreground"
-                  style={{ left: `${Math.min(1, reference / top) * 100}%` }}
-                  aria-hidden
-                />
-              )}
-            </div>
-            <div className="tabular min-w-12 text-right text-[13px] font-medium">{r.display}</div>
-          </div>
-        );
-      })}
-      {reference !== undefined && reference !== null && referenceLabel && (
-        <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-          <span className="inline-block h-3 border-l-[1.5px] border-dashed border-muted-foreground" aria-hidden />
+    <div className={className}>
+      <ul className="border-b border-border">
+        {rows.map((r) => {
+          const w = r.value === null ? 0 : Math.max(0, Math.min(1, r.value / top)) * 100;
+          const color = r.color ?? INK.bar;
+          return (
+            <li key={r.key} className={cn("grid min-h-11 items-center gap-3.5 border-t border-border py-1.5", wide ? "grid-cols-[minmax(0,13.5rem)_1fr_auto] phone:grid-cols-[minmax(0,10rem)_1fr_auto]" : "grid-cols-[minmax(0,10rem)_1fr_auto]")} {...(r.title ? tip(r.title) : {})}>
+              <span className="flex min-w-0 flex-col text-[0.9375rem] leading-tight font-semibold">
+                {r.href ? (
+                  <ScopedLink href={r.href} className={cn("hover:underline", wide ? "text-balance" : "truncate")}>
+                    {r.label}
+                  </ScopedLink>
+                ) : (
+                  <span className={wide ? "text-balance" : "truncate"}>{r.label}</span>
+                )}
+                {r.sub && <span className={cn("text-xs leading-snug font-normal text-muted-foreground", wide ? "wide:truncate" : "truncate")}>{r.sub}</span>}
+              </span>
+              <span className="relative" style={{ height: barHeight }} aria-hidden>
+                <i className={cn("absolute inset-y-0 left-0", r.few && "sketched")} style={{ width: `${w.toFixed(2)}%`, ...(r.few ? { "--sketch": color } : { background: color }) } as CSSProperties} />
+                {line && <i className="absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: `${Math.min(1, reference / top) * 100}%` }} />}
+              </span>
+              <span className="type-figure min-w-14 text-right text-[1.375rem]">{r.display}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {line && referenceLabel && (
+        <p className="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground">
+          <i className="h-3.5 w-0.5 bg-foreground" aria-hidden />
           {referenceLabel}
-        </div>
+        </p>
       )}
     </div>
   );
 }
 
-/** Inline rate meter for table cells: thin bar + optional baseline tick. */
-export function RateMeter({ value, baseline, color = SERIES[0], className }: { value: number | null | undefined; baseline?: number | null; color?: string; className?: string }) {
+/** A small rate bar for table cells, with an optional line to compare with. */
+export function RateMeter({ value, baseline, color = INK.bar, className }: { value: number | null | undefined; baseline?: number | null; color?: string; className?: string }) {
+  const at = (v: number) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(2)}%`;
   return (
-    <div className={cn("relative h-1.5 w-16 rounded-full bg-muted", className)} aria-hidden>
-      {value !== null && value !== undefined && (
-        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
-      )}
-      {baseline !== null && baseline !== undefined && (
-        <div className="absolute -top-0.5 -bottom-0.5 w-px bg-foreground/70" style={{ left: `${Math.max(0, Math.min(1, baseline)) * 100}%` }} />
-      )}
-    </div>
+    <span className={cn("relative block h-2 w-16 bg-muted", className)} aria-hidden>
+      {value !== null && value !== undefined && <i className="absolute inset-y-0 left-0" style={{ width: at(value), background: color }} />}
+      {baseline !== null && baseline !== undefined && <i className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: at(baseline) }} />}
+    </span>
   );
 }

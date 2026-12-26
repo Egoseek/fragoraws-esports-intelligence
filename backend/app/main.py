@@ -23,6 +23,7 @@ def _prewarm() -> None:
     from app.db import SessionLocal
     from app.scope import Scope
     from app.services.clutch import league_result
+    from app.services.maps import map_outlines
     from app.services.reliability import design_effects
     from app.services.rounds import baseline_metrics
 
@@ -30,6 +31,7 @@ def _prewarm() -> None:
     try:
         scope = Scope()
         design_effects(db)
+        map_outlines(db)
         for circuit in ("vct", "gc"):
             baseline_metrics(db, Scope(circuit=circuit))
             league_result(db, Scope(circuit=circuit))

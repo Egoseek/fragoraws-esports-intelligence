@@ -10,7 +10,6 @@ import type { Params } from "./api";
  * withScope().
  */
 export const SCOPE_KEYS = ["circuit", "date_from", "date_to", "event", "map", "include_invalid"] as const;
-export type ScopeKey = (typeof SCOPE_KEYS)[number];
 
 export type Scope = {
   circuit: "all" | "vct" | "gc";

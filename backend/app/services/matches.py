@@ -87,9 +87,11 @@ def game_detail(db: Session, game_id: str) -> dict:
         FROM game g JOIN series s ON s.id = g.series_id WHERE g.id = :id""", {"id": game_id})
     if not g:
         raise NotFound("Game", game_id)
+    # In the order of the series, so that a team stays on its side from map to map.
     g["teams"] = rows(db, """
         SELECT gt.*, t.name FROM game_team gt JOIN team t ON t.id = gt.team_id
-        WHERE gt.game_id = :id ORDER BY gt.won DESC""", {"id": game_id})
+        JOIN game g ON g.id = gt.game_id JOIN series s ON s.id = g.series_id
+        WHERE gt.game_id = :id ORDER BY (gt.team_id = s.team1_id) DESC, gt.team_id""", {"id": game_id})
     g["replay_counted"] = len(g["teams"]) == 2 and counts_a_replay(*(t["score"] for t in g["teams"]), g["valid"])
     players = rows(db, """
         SELECT gp.*, pl.name, a.name AS agent_name, a.role AS agent_role, gt.won AS maps_won_flag

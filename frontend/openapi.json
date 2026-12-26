@@ -1910,6 +1910,32 @@
     }
    }
   },
+  "/api/v1/maps/outlines": {
+   "get": {
+    "tags": [
+     "maps"
+    ],
+    "summary": "Get Map Outlines",
+    "description": "The floor of every map as an SVG path. Does not depend on the filters.",
+    "operationId": "get_map_outlines_api_v1_maps_outlines_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MapOutline"
+         },
+         "type": "array",
+         "title": "Response Get Map Outlines Api V1 Maps Outlines Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/maps/{map_name}/geometry": {
    "get": {
     "tags": [
@@ -6525,51 +6551,6 @@
     ],
     "title": "MapDetail"
    },
-   "MapFloor": {
-    "properties": {
-     "x": {
-      "type": "number",
-      "title": "X"
-     },
-     "y": {
-      "type": "number",
-      "title": "Y"
-     },
-     "size": {
-      "type": "number",
-      "title": "Size"
-     },
-     "runs": {
-      "items": {
-       "prefixItems": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "integer"
-        },
-        {
-         "type": "integer"
-        }
-       ],
-       "type": "array",
-       "maxItems": 3,
-       "minItems": 3
-      },
-      "type": "array",
-      "title": "Runs"
-     }
-    },
-    "type": "object",
-    "required": [
-     "x",
-     "y",
-     "size",
-     "runs"
-    ],
-    "title": "MapFloor",
-    "description": "Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`."
-   },
    "MapFrequency": {
     "properties": {
      "map": {
@@ -6594,6 +6575,43 @@
        }
       ],
       "title": "Atk Round Win Rate"
+     },
+     "atk_low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atk Low"
+     },
+     "atk_high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atk High"
+     },
+     "favors": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "attack",
+         "defense"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favors"
      }
     },
     "type": "object",
@@ -6601,7 +6619,10 @@
      "map",
      "games",
      "rounds",
-     "atk_round_win_rate"
+     "atk_round_win_rate",
+     "atk_low",
+     "atk_high",
+     "favors"
     ],
     "title": "MapFrequency"
    },
@@ -6650,10 +6671,10 @@
       ],
       "title": "Site Label Source"
      },
-     "floor": {
+     "outline": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/MapFloor"
+        "$ref": "#/components/schemas/MapOutline"
        },
        {
         "type": "null"
@@ -6668,7 +6689,7 @@
      "sites",
      "bounds",
      "site_label_source",
-     "floor"
+     "outline"
     ],
     "title": "MapGeometryOut"
    },
@@ -6706,6 +6727,58 @@
      "b"
     ],
     "title": "MapMatrixRow"
+   },
+   "MapOutline": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "path": {
+      "type": "string",
+      "title": "Path"
+     },
+     "width": {
+      "type": "integer",
+      "title": "Width"
+     },
+     "height": {
+      "type": "integer",
+      "title": "Height"
+     },
+     "min_x": {
+      "type": "number",
+      "title": "Min X"
+     },
+     "max_y": {
+      "type": "number",
+      "title": "Max Y"
+     },
+     "unit": {
+      "type": "number",
+      "title": "Unit"
+     },
+     "sites": {
+      "items": {
+       "$ref": "#/components/schemas/OutlineSite"
+      },
+      "type": "array",
+      "title": "Sites"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "path",
+     "width",
+     "height",
+     "min_x",
+     "max_y",
+     "unit",
+     "sites"
+    ],
+    "title": "MapOutline",
+    "description": "The floor as an SVG path in a box of `width` x `height` units, drawn from logged positions.\n\nA world position (x, y) is at ((x - min_x) / unit, (max_y - y) / unit) in the drawing."
    },
    "MapPlayerStats": {
     "properties": {
@@ -7056,6 +7129,43 @@
       ],
       "title": "Atk Round Win Rate"
      },
+     "atk_low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atk Low"
+     },
+     "atk_high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atk High"
+     },
+     "favors": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "attack",
+         "defense"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favors"
+     },
      "pistol_atk_win_rate": {
       "anyOf": [
        {
@@ -7104,6 +7214,9 @@
      "rounds",
      "avg_rounds_per_game",
      "atk_round_win_rate",
+     "atk_low",
+     "atk_high",
+     "favors",
      "pistol_atk_win_rate",
      "plant_rate",
      "post_plant_atk_win_rate",
@@ -7203,6 +7316,10 @@
       ],
       "title": "First Kill Rate"
      },
+     "first_kill_rounds": {
+      "type": "integer",
+      "title": "First Kill Rounds"
+     },
      "plant_rate": {
       "anyOf": [
        {
@@ -7254,6 +7371,7 @@
      "pistol_win_rate",
      "pistols_played",
      "first_kill_rate",
+     "first_kill_rounds",
      "plant_rate",
      "kd",
      "map",
@@ -7613,6 +7731,179 @@
      "recent"
     ],
     "title": "MatchupSide"
+   },
+   "Meeting": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "scheduled_start": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled Start"
+     },
+     "event": {
+      "type": "string",
+      "title": "Event"
+     },
+     "stage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stage"
+     },
+     "circuit": {
+      "type": "string",
+      "title": "Circuit"
+     },
+     "format": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Format"
+     },
+     "valid": {
+      "type": "boolean",
+      "title": "Valid"
+     },
+     "team1_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team1 Id"
+     },
+     "team1_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team1 Name"
+     },
+     "team1_score": {
+      "type": "integer",
+      "title": "Team1 Score"
+     },
+     "team2_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team2 Id"
+     },
+     "team2_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team2 Name"
+     },
+     "team2_score": {
+      "type": "integer",
+      "title": "Team2 Score"
+     },
+     "winner_team_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner Team Id"
+     },
+     "maps": {
+      "items": {
+       "$ref": "#/components/schemas/MapScore"
+      },
+      "type": "array",
+      "title": "Maps",
+      "default": []
+     },
+     "lineups": {
+      "items": {
+       "$ref": "#/components/schemas/MeetingLineup"
+      },
+      "type": "array",
+      "title": "Lineups",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "scheduled_start",
+     "event",
+     "stage",
+     "circuit",
+     "format",
+     "valid",
+     "team1_id",
+     "team1_name",
+     "team1_score",
+     "team2_id",
+     "team2_name",
+     "team2_score",
+     "winner_team_id"
+    ],
+    "title": "Meeting",
+    "description": "An earlier series between two teams. A record against another line-up says less about the next match."
+   },
+   "MeetingLineup": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "same": {
+      "type": "integer",
+      "title": "Same",
+      "description": "Players of the team's latest five who also played in this series"
+     },
+     "others": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Others",
+      "description": "Players of this series who are not in the latest five"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "same",
+     "others"
+    ],
+    "title": "MeetingLineup"
    },
    "Metric": {
     "properties": {
@@ -8399,6 +8690,29 @@
      "min_op_rounds"
     ],
     "title": "OperatorBoard"
+   },
+   "OutlineSite": {
+    "properties": {
+     "site": {
+      "type": "string",
+      "title": "Site"
+     },
+     "x": {
+      "type": "integer",
+      "title": "X"
+     },
+     "y": {
+      "type": "integer",
+      "title": "Y"
+     }
+    },
+    "type": "object",
+    "required": [
+     "site",
+     "x",
+     "y"
+    ],
+    "title": "OutlineSite"
    },
    "OverviewOut": {
     "properties": {
@@ -9305,6 +9619,10 @@
       ],
       "title": "First Kill Rate"
      },
+     "first_kill_rounds": {
+      "type": "integer",
+      "title": "First Kill Rounds"
+     },
      "plant_rate": {
       "anyOf": [
        {
@@ -9355,6 +9673,7 @@
      "pistol_win_rate",
      "pistols_played",
      "first_kill_rate",
+     "first_kill_rounds",
      "plant_rate",
      "kd",
      "rounds_won",
@@ -9410,7 +9729,7 @@
      },
      "head_to_head": {
       "items": {
-       "$ref": "#/components/schemas/MatchItem"
+       "$ref": "#/components/schemas/Meeting"
       },
       "type": "array",
       "title": "Head To Head"
@@ -12326,6 +12645,10 @@
       ],
       "title": "First Kill Rate"
      },
+     "first_kill_rounds": {
+      "type": "integer",
+      "title": "First Kill Rounds"
+     },
      "plant_rate": {
       "anyOf": [
        {
@@ -12405,6 +12728,7 @@
      "pistol_win_rate",
      "pistols_played",
      "first_kill_rate",
+     "first_kill_rounds",
      "plant_rate",
      "kd",
      "team_id",
@@ -12504,6 +12828,10 @@
       ],
       "title": "First Kill Rate"
      },
+     "first_kill_rounds": {
+      "type": "integer",
+      "title": "First Kill Rounds"
+     },
      "plant_rate": {
       "anyOf": [
        {
@@ -12541,6 +12869,7 @@
      "pistol_win_rate",
      "pistols_played",
      "first_kill_rate",
+     "first_kill_rounds",
      "plant_rate",
      "kd"
     ],
@@ -12638,6 +12967,10 @@
       ],
       "title": "First Kill Rate"
      },
+     "first_kill_rounds": {
+      "type": "integer",
+      "title": "First Kill Rounds"
+     },
      "plant_rate": {
       "anyOf": [
        {
@@ -12683,6 +13016,7 @@
      "pistol_win_rate",
      "pistols_played",
      "first_kill_rate",
+     "first_kill_rounds",
      "plant_rate",
      "kd",
      "series_won",

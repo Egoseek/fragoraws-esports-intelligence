@@ -1,12 +1,19 @@
 """Map analytics: pool overview and per-map detail (sides, sites, teams, agents, positions)."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from sqlalchemy.orm import Session
 
+from app.cache import data_version
+from app.db import SessionLocal
 from app.errors import NotFound
 from app.scope import Scope
+from app.services import outline
 from app.services.common import TEAM_AGG, callouts_for, shape_team_stats, site_label_source
+from app.services.reliability import design_effects
 from app.sql import one, ratio, rows
+from app.stats import compare_to_baseline, wilson_interval
 
 FIRST_KILL_SAMPLE = 1500
 ZONE_MIN_DEATHS = 30
@@ -15,8 +22,16 @@ ROUND_FROM = """
 """
 
 
+def favored_side(atk_won: int, rounds: int, effect: float) -> dict:
+    """Which side a map clearly favors: the one with more than half of the rounds in the whole 90% interval."""
+    low, high = wilson_interval(atk_won, rounds, design_effect=effect) or (None, None)
+    verdict = compare_to_baseline(atk_won, rounds, 0.5, design_effect=effect)
+    return {"atk_low": low, "atk_high": high, "favors": {"above": "attack", "below": "defense"}.get(verdict)}
+
+
 def list_maps(db: Session, scope: Scope) -> list[dict]:
     where, p = scope.where()
+    effect = design_effects(db).get("atk_round_win", 1.0)
     res = rows(db, f"""
         SELECT g.map, count(DISTINCT g.id) AS games, count(*) AS rounds,
                sum((r.winner_team_id = r.attacker_team_id)::int) AS atk_won,
@@ -33,6 +48,7 @@ def list_maps(db: Session, scope: Scope) -> list[dict]:
         "map": r["map"], "games": r["games"], "rounds": r["rounds"],
         "avg_rounds_per_game": ratio(r["rounds"], r["games"], 1),
         "atk_round_win_rate": ratio(r["atk_won"], r["rounds"]),
+        **favored_side(r["atk_won"], r["rounds"], effect),
         "pistol_atk_win_rate": ratio(r["pistol_atk_won"], r["pistols"]),
         "plant_rate": ratio(r["plants"], r["rounds"]),
         "post_plant_atk_win_rate": ratio(r["post_plant_won"], r["plants"]),
@@ -129,41 +145,77 @@ def map_geometry(db: Session, map_name: str) -> dict:
     sites = rows(db, """SELECT site, centroid_x, centroid_y, n_plants, label_source
                         FROM map_site WHERE map = :m ORDER BY site""", {"m": map_name})
     return {"map": map_name, "callouts": callouts, "sites": sites, "bounds": bounds,
-            "site_label_source": site_label_source(db, map_name), "floor": floor_shape(db, map_name, bounds)}
+            "site_label_source": site_label_source(db, map_name), "outline": map_outlines(db).get(map_name)}
 
 
-FLOOR_CELLS = 96
+FLOOR_CELLS = 96  # along the longer side of the map
 FLOOR_MIN_POSITIONS = 3000
+FLOOR_MIN_PER_CELL = 3
+FLOOR_MIN_SHARE = 0.05  # of the map's average cell: maps with many games have more stray positions
 
 
-def floor_shape(db: Session, map_name: str, bounds: dict | None) -> dict | None:
-    """The playable floor, drawn from where players were logged: grid cells with 2+ kill or death positions.
+@lru_cache(maxsize=2)
+def _outlines_cached(version: str) -> dict[str, dict]:
+    """`version` is only part of the cache key: new matches can add to the floor."""
+    db = SessionLocal()
+    try:
+        return _outlines(db)
+    finally:
+        db.close()
 
-    Horizontal runs of cells [row, first column, length], so the outline stays small. None when a
-    map has too few positions to give a recognisable shape.
+
+def map_outlines(db: Session) -> dict[str, dict]:
+    """The floor of every map as one smooth SVG path, drawn from where players were logged.
+
+    Positions: kills, deaths and ability uses. `min_x`, `max_y` and `unit` turn world coordinates into
+    drawing units. A map with too few positions to give a recognisable shape is left out.
     """
-    if not bounds or bounds["min_x"] is None:
-        return None
-    size = max(bounds["max_x"] - bounds["min_x"], bounds["max_y"] - bounds["min_y"]) / FLOOR_CELLS
-    cells = rows(db, """
-        WITH pos AS (
-            SELECT k.killer_x AS x, k.killer_y AS y FROM kill k JOIN game g ON g.id = k.game_id WHERE g.map = :m
-            UNION ALL
-            SELECT k.victim_x, k.victim_y FROM kill k JOIN game g ON g.id = k.game_id WHERE g.map = :m)
-        SELECT floor((y - :min_y) / :size)::int AS row, floor((x - :min_x) / :size)::int AS col, count(*) AS n
-        FROM pos WHERE x BETWEEN :min_x AND :max_x AND y BETWEEN :min_y AND :max_y
-        GROUP BY 1, 2 ORDER BY 1, 2""", {"m": map_name, "size": size, **bounds})
-    if sum(c["n"] for c in cells) < FLOOR_MIN_POSITIONS:
-        return None
-    runs: list[list[int]] = []
-    for c in cells:
-        if c["n"] < 2:
+    return _outlines_cached(data_version(db))
+
+
+def _outlines(db: Session) -> dict[str, dict]:
+    found = rows(db, """
+        WITH frame AS (
+            SELECT map, min(map_min_x) AS min_x, max(map_max_x) AS max_x, min(map_min_y) AS min_y, max(map_max_y) AS max_y,
+                   greatest(max(map_max_x) - min(map_min_x), max(map_max_y) - min(map_min_y)) / :cells AS size
+            FROM game WHERE map_min_x IS NOT NULL GROUP BY map),
+        pos AS (
+            SELECT game_id, killer_x AS x, killer_y AS y FROM kill
+            UNION ALL SELECT game_id, victim_x, victim_y FROM kill
+            UNION ALL SELECT game_id, x, y FROM ability_cast WHERE pos_quality = 'ok')
+        SELECT f.map, f.min_x, f.min_y, f.size, floor((pos.y - f.min_y) / f.size)::int AS row,
+               floor((pos.x - f.min_x) / f.size)::int AS col, count(*) AS n
+        FROM pos JOIN game g ON g.id = pos.game_id JOIN frame f ON f.map = g.map
+        WHERE pos.x BETWEEN f.min_x AND f.max_x AND pos.y BETWEEN f.min_y AND f.max_y
+        GROUP BY f.map, f.min_x, f.min_y, f.size, row, col""", {"cells": FLOOR_CELLS})
+    by_map: dict[str, list[dict]] = {}
+    for r in found:
+        by_map.setdefault(r["map"], []).append(r)
+    sites: dict[str, list[dict]] = {}
+    for s in rows(db, "SELECT map, site, centroid_x, centroid_y FROM map_site ORDER BY map, site"):
+        sites.setdefault(s["map"], []).append(s)
+
+    out = {}
+    for name, cells in sorted(by_map.items()):
+        total = sum(c["n"] for c in cells)
+        if total < FLOOR_MIN_POSITIONS:
             continue
-        if runs and runs[-1][0] == c["row"] and runs[-1][1] + runs[-1][2] == c["col"]:
-            runs[-1][2] += 1
-        else:
-            runs.append([c["row"], c["col"], 1])
-    return {"x": bounds["min_x"], "y": bounds["min_y"], "size": round(size, 2), "runs": runs}
+        enough = max(FLOOR_MIN_PER_CELL, FLOOR_MIN_SHARE * total / len(cells))
+        loops = outline.trace((c["row"], c["col"]) for c in cells if c["n"] >= enough)
+        if not loops:
+            continue
+        drawing = outline.svg(loops)
+        first = cells[0]
+        min_x = first["min_x"] + drawing["left"] * first["size"]
+        max_y = first["min_y"] + drawing["top"] * first["size"]
+        unit = first["size"] / drawing["scale"]
+        out[name] = {
+            "map": name, "path": drawing["path"], "width": drawing["width"], "height": drawing["height"],
+            "min_x": min_x, "max_y": max_y, "unit": unit,
+            "sites": [{"site": s["site"], "x": round((s["centroid_x"] - min_x) / unit),
+                       "y": round((max_y - s["centroid_y"]) / unit)} for s in sites.get(name, [])],
+        }
+    return out
 
 
 def kill_zones(db: Session, where: str, p: dict, min_events: int = ZONE_MIN_DEATHS) -> list[dict]:

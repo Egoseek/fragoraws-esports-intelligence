@@ -1,540 +1,414 @@
 "use client";
 
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Equal, UserRound } from "lucide-react";
+import { FileText, Printer, Table2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { MapLink, PlayerLink, ScopedLink, TeamLink } from "@/components/domain/links";
-import { MatchRow } from "@/components/domain/match-row";
-import { CircuitBadge, EvidenceBadge, Pill } from "@/components/kit/badges";
-import { DataTable } from "@/components/kit/data-table";
-import { GapBar, IntervalBar, IntervalLegend, type IntervalTone } from "@/components/kit/interval";
-import { Panel } from "@/components/kit/panel";
+import { PlayerLink, ScopedLink } from "@/components/domain/links";
+import { Flag } from "@/components/kit/badges";
+import { Duel, Duels, type DuelSide } from "@/components/kit/duel";
+import { Count, Rate } from "@/components/kit/figure";
+import { BarLegend } from "@/components/kit/interval";
+import { Note } from "@/components/kit/panel";
+import { Point, Points } from "@/components/kit/points";
+import { Section } from "@/components/kit/sections";
+import { SeriesScore, SplitScore } from "@/components/kit/split-score";
 import { EmptyState } from "@/components/kit/states";
 import { useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
-import { date, mapName, num, pct, plural, points } from "@/lib/format";
+import { date, DASH, mapName, num, pct, plural, points, title } from "@/lib/format";
 import { STRENGTH_METHOD } from "@/lib/metrics";
-import { SERIES } from "@/lib/palette";
-import { currentMaps, opener, prepPoints, roundsHref, type Benefit } from "@/lib/prep";
+import { useOutlines } from "@/lib/outlines";
+import { isClear, lineupNote, meetingNote, opener, prepPoints, record, roundsHref, type Benefit } from "@/lib/prep";
 import { averageName } from "@/lib/teams";
+import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
 type Prep = S["PrepOut"];
 type Team = S["PrepTeam"];
 
-/** One color per team on the whole page: ours, theirs. */
-const COLOR = { us: SERIES[0], them: SERIES[1] } as const;
-const linkText = "font-medium text-primary underline-offset-2 hover:underline";
+const FLAG: Record<Benefit, { tone: "good" | "bad" | "warn"; sign: "up" | "down" | "equal" }> = {
+  us: { tone: "good", sign: "up" },
+  them: { tone: "bad", sign: "down" },
+  both: { tone: "warn", sign: "equal" },
+};
 
+/** "VCT average", or a longer name when the teams come from different circuits. */
 function averagesOf(d: Prep): string {
   const [a, b] = [averageName(d.us.baseline_circuit), averageName(d.them.baseline_circuit)];
   return a === b ? a : "average of each team's own circuit";
 }
 
-/* ───────────── who meets whom ───────────── */
-
-/** `narrowed`: an event, a map or dates are chosen, so the latest match shown may not be the team's latest. */
-export function VersusHeader({ d, filters, narrowed }: { d: Prep; filters: string; narrowed: boolean }) {
-  const latest = narrowed ? "Latest match with these filters" : "Latest match in the data";
-  const won = d.head_to_head.filter((m) => m.winner_team_id === d.us.team_id).length;
-  const lost = d.head_to_head.filter((m) => m.winner_team_id === d.them.team_id).length;
-  return (
-    <section className="avoid-break fade-in rounded-xl bg-card px-5 py-4 ring-1 ring-border" aria-label={`${d.us.name} against ${d.them.name}`}>
-      <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <TeamHead team={d.us} color={COLOR.us} latest={latest} />
-        <div className="order-last border-t border-border pt-3 text-center sm:order-none sm:border-0 sm:px-4 sm:pt-0">
-          <div className="tabular text-2xl font-semibold tracking-tight">{d.head_to_head.length ? `${won}–${lost}` : "–"}</div>
-          <div className="text-[11px] text-muted-foreground">{d.head_to_head.length ? `series against each other, ${d.us.name} first` : "no series against each other"}</div>
-        </div>
-        <TeamHead team={d.them} color={COLOR.them} latest={latest} right />
-      </div>
-      <p className="mt-3 border-t border-border pt-2.5 text-[11px] text-muted-foreground">
-        Based on: {filters}.
-        {d.us.circuit !== d.them.circuit && " These teams play in different circuits and have no common opponents, so each one is compared with its own circuit."}
-      </p>
-    </section>
-  );
-}
-
-function TeamHead({ team, color, latest, right }: { team: Team; color: string; latest: string; right?: boolean }) {
-  return (
-    <div className={cn("min-w-0 border-l-2 pl-3", right && "sm:border-r-2 sm:border-l-0 sm:pr-3 sm:pl-0 sm:text-right")} style={{ borderColor: color }}>
-      <div className={cn("flex items-center gap-2", right && "sm:flex-row-reverse")}>
-        <TeamLink id={team.team_id} name={team.name} className="truncate text-xl font-semibold tracking-tight" />
-        <CircuitBadge circuit={team.circuit} />
-      </div>
-      <div className="tabular mt-1 text-[13px]">
-        {team.maps_won}–{team.maps - team.maps_won} maps · {pct(team.rounds ? team.rounds_won / team.rounds : null, 1)} of {num(team.rounds)} rounds won
-      </div>
-      <div className="mt-0.5 text-[11px] text-muted-foreground">
-        {latest}: {date(team.last_played)}
-      </div>
-    </div>
-  );
-}
-
 /* ───────────── the short version ───────────── */
 
-const BENEFIT: Record<Benefit, { icon: typeof Equal; className: string }> = {
-  us: { icon: ArrowUpRight, className: "bg-good/10 text-good ring-good/30" },
-  them: { icon: ArrowDownRight, className: "bg-bad/10 text-bad ring-bad/30" },
-  both: { icon: Equal, className: "bg-warn/10 text-warn ring-warn/30" },
-};
-
-/** Columns that leave no card alone in the last row. */
-function cardColumns(cards: number): string {
-  if (cards === 1) return "";
-  if (cards === 2) return "md:grid-cols-2";
-  return cn("md:grid-cols-2", cards % 3 === 1 ? "xl:grid-cols-4" : "xl:grid-cols-3");
-}
-
-export function ShortVersion({ d }: { d: Prep }) {
-  const points = prepPoints(d);
+export function ShortVersion({ d, filters }: { d: Prep; filters: string }) {
+  const outlines = useOutlines();
+  const list = prepPoints(d);
   const star = opener(d.them);
-  const cards = Math.max(1, points.length) + (star ? 1 : 0);
+  const ours = opener(d.us);
+  const [won, lost] = record(d);
+  const note = lineupNote(d);
+  const duel = (p: S["PrepPlayer"]) => ({ rate: p.opening_win_rate, lines: [`${num(p.first_kills)} of ${num(p.first_kills + p.first_deaths)}`, `${p.name}, opening duels`] });
   return (
-    <section aria-labelledby="short-version">
-      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <h2 id="short-version" className="text-base font-semibold tracking-tight">
-          The short version
-        </h2>
-        <p className="text-xs text-muted-foreground">What stands out, what it may mean, and which rounds to watch. Everything else is close to average.</p>
-      </div>
-      <ul className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 print:grid-cols-2", cardColumns(cards))}>
-        {points.map((p) => {
-          const { icon: Icon, className } = BENEFIT[p.benefit];
+    <Section
+      id="short-version"
+      title="The short version"
+      aside={
+        <>
+          <p>What stands out, what it may mean, and which rounds to watch. Everything else is too close to call.</p>
+          {note && (
+            <p>
+              {d.us.name} won {won} and lost {lost} {won + lost === 1 ? "series" : "of the series"} against {d.them.name}
+              {note.startsWith("The players") ? ", but the players of both latest line-ups have not met yet." : `, but it is ${note}.`}
+            </p>
+          )}
+          {d.us.circuit !== d.them.circuit && <p>These teams play in different circuits and have no common opponents, so each one is compared with its own circuit.</p>}
+          <p className="hidden print:block">Based on: {filters}.</p>
+        </>
+      }
+    >
+      <Points
+        actions={
+          <>
+            <Action onClick={() => window.print()} icon={Printer}>
+              Print or save as PDF
+            </Action>
+            <Action href={`/teams/compare?a=${encodeURIComponent(d.us.team_id)}&b=${encodeURIComponent(d.them.team_id)}`} icon={Table2}>
+              All numbers
+            </Action>
+            <Action href={`/assistant?kind=compare&team=${encodeURIComponent(d.us.team_id)}&team_b=${encodeURIComponent(d.them.team_id)}`} icon={FileText}>
+              AI matchup report
+            </Action>
+          </>
+        }
+      >
+        {list.map((p, i) => {
+          const outline = p.map ? outlines.get(p.map) : undefined;
           return (
-            <PointCard key={p.key} label={p.label} icon={<Icon className="size-3.5" aria-hidden />} badge={className} title={p.title} facts={p.facts} plan={p.plan} href={p.watch.href} link={`Watch: ${p.watch.label}`} />
+            <Point
+              key={p.key}
+              id={`point-${p.key}`}
+              n={i + 1}
+              flag={<Flag {...FLAG[p.benefit]}>{p.label}</Flag>}
+              title={p.title}
+              isName={!!p.map}
+              left={{ ...p.us, tone: "us", outline: p.benefit === "us" ? outline : null }}
+              right={{ ...p.them, tone: "them", outline: p.benefit === "them" ? outline : null }}
+              plan={p.plan}
+              detail={p.map && <MapReasons d={d} map={p.map} />}
+              follow={{ href: p.watch.href, label: `Watch: ${p.watch.label}`, watch: true }}
+            >
+              {p.say}
+            </Point>
           );
         })}
-        {!points.length && (
-          <li className="avoid-break rounded-xl bg-card p-4 text-[13px] ring-1 ring-border">
-            <h3 className="font-semibold">No clear edge for either team</h3>
-            <p className="mt-1.5 text-muted-foreground">In every situation and on every map, both teams are too close to average, or the sample is too small, to say who is better. The sites and players below may help more.</p>
+        {!list.length && (
+          <li className="bg-card px-4.5 py-5">
+            <h3 className="point-title">No clear edge for either team</h3>
+            <p className="mt-2 max-w-3xl text-sm text-pretty text-muted-foreground">In every situation and on every map, both teams are too close to average, or the sample is too small, to say who is better. The sites and players below may help more.</p>
           </li>
         )}
         {star && (
-          <PointCard
-            label="Player to plan for"
-            icon={<UserRound className="size-3.5" aria-hidden />}
-            badge="bg-primary/10 text-primary ring-primary/30"
-            title={`${star.name} opens most rounds for ${d.them.name}`}
-            facts={[
-              `${num(star.first_kills)} first kills and ${num(star.first_deaths)} first deaths in ${num(star.rounds)} rounds, the most first kills of the five.`,
-              `Wins ${pct(star.opening_win_rate, 1)} of ${num(star.first_kills + star.first_deaths)} opening duels.`,
-            ]}
+          <Point
+            id="point-player"
+            n={list.length + 1}
+            flag={<Flag sign="user">Player to plan for</Flag>}
+            title={star.name}
+            isName
+            left={ours ? { ...duel(ours), tone: "us" } : { tone: "us", rate: null, lines: [`Nobody of ${d.us.name} has`, "enough rounds yet"] }}
+            right={{ ...duel(star), tone: "them" }}
             plan={`Early duels with ${star.name} may shape many rounds. Decide who takes them and who trades.`}
-            href={`/players/${encodeURIComponent(star.player_id)}`}
-            link={`Open: ${star.name}'s profile`}
-          />
+            follow={{ href: `/players/${encodeURIComponent(star.player_id)}`, label: `Open: ${star.name}'s profile` }}
+          >
+            Opens most rounds for {d.them.name}: {num(star.first_kills)} first kills and {num(star.first_deaths)} first deaths in {num(star.rounds)} rounds, the most first kills of the five.
+          </Point>
         )}
-      </ul>
-    </section>
+      </Points>
+    </Section>
   );
 }
 
-function PointCard({ label, icon, badge, title, facts, plan, href, link }: { label: string; icon: ReactNode; badge: string; title: string; facts: string[]; plan: string; href: string; link: string }) {
+const REASONS: { name: string; rate: (t: S["PrepMapTeam"]) => number | null; n: (t: S["PrepMapTeam"]) => number }[] = [
+  { name: "Attack", rate: (t) => t.atk_round_win_rate, n: (t) => t.atk_rounds },
+  { name: "Defense", rate: (t) => t.def_round_win_rate, n: (t) => t.def_rounds },
+  { name: "First kills", rate: (t) => t.first_kill_rate, n: (t) => t.first_kill_rounds },
+];
+
+/** Where the difference on a map comes from: the two sides of the map, and the first kill of the round. */
+function MapReasons({ d, map }: { d: Prep; map: string }) {
+  const m = d.maps.find((x) => x.map === map);
+  if (!m?.us || !m.them) return null;
+  const teams = [
+    { key: "us", name: d.us.name, stats: m.us, color: "bg-us" },
+    { key: "them", name: d.them.name, stats: m.them, color: "bg-them" },
+  ];
   return (
-    <li className="avoid-break fade-in flex flex-col gap-2.5 rounded-xl bg-card p-4 ring-1 ring-border">
-      <span className={cn("inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1", badge)}>
-        {icon}
-        {label}
-      </span>
-      <h3 className="text-sm font-semibold tracking-tight text-balance">{title}</h3>
-      <div className="tabular flex flex-col gap-1 text-[13px] text-pretty text-muted-foreground">
-        {facts.map((f) => (
-          <p key={f}>{f}</p>
+    <table className="w-full max-w-88 table-fixed text-xs text-muted-foreground">
+      <caption className="sr-only">Where the difference on {mapName(map)} comes from</caption>
+      <thead>
+        <tr className="[&>th]:pb-1.5 [&>th]:text-left [&>th]:font-medium">
+          <td className="w-17 print:w-14" />
+          {teams.map((t) => (
+            <th key={t.key} scope="col" className="pr-2 print:pr-1">
+              <span className="flex min-w-0 items-center gap-1.5 text-foreground">
+                <i className={cn("size-2.5 shrink-0 print:hidden", t.color)} aria-hidden />
+                <span className="truncate">{t.name}</span>
+              </span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {REASONS.map((r) => (
+          <tr key={r.name} className="border-t border-border">
+            <th scope="row" className="py-1.5 pr-2 text-left font-medium whitespace-nowrap">
+              {r.name}
+            </th>
+            {teams.map((t) => (
+              <td key={t.key} className="py-1.5 pr-2">
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <Rate value={r.rate(t.stats)} className="type-figure text-[1.1875rem] text-foreground" />
+                  of {num(r.n(t.stats))}
+                </span>
+              </td>
+            ))}
+          </tr>
         ))}
-      </div>
-      <div className="mt-auto flex flex-col gap-1.5 border-t border-border pt-2.5">
-        <EvidenceBadge kind="hypothesis" className="w-fit" />
-        <p className="text-[13px] text-pretty">{plan}</p>
-        <ScopedLink href={href} className={cn(linkText, "inline-flex items-center gap-1 text-xs")}>
-          {link}
-          <ArrowRight className="size-3 shrink-0" aria-hidden />
-        </ScopedLink>
-      </div>
-    </li>
+      </tbody>
+    </table>
+  );
+}
+
+function Action({ icon: Icon, children, href, onClick }: { icon: typeof Printer; children: ReactNode; href?: string; onClick?: () => void }) {
+  const look = "group inline-flex min-h-7 items-center gap-1.5 text-sm font-semibold whitespace-nowrap";
+  const inner = (
+    <>
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="underline-offset-3 group-hover:underline">{children}</span>
+    </>
+  );
+  return href ? (
+    <ScopedLink href={href} className={look}>
+      {inner}
+    </ScopedLink>
+  ) : (
+    <button type="button" onClick={onClick} className={look}>
+      {inner}
+    </button>
   );
 }
 
 /* ───────────── ten situations ───────────── */
 
-/** Green helps us, red helps them: the opponent being above average is red. */
-function toneFor(verdict: S["MatchupSide"]["verdict"], ours: boolean): IntervalTone {
-  if (verdict !== "above" && verdict !== "below") return "neutral";
-  return (verdict === "above") === ours ? "good" : "bad";
+function sideOf(d: Prep, team: Team, s: S["MatchupSide"], tone: "us" | "them"): DuelSide {
+  const recent = s.recent.n > 0 && s.recent.n < s.n ? { name: `Last ${d.recent_maps} maps`, rate: s.recent.rate, n: s.recent.n } : null;
+  return {
+    tone,
+    label: s.label,
+    rate: s.rate,
+    low: s.low,
+    high: s.high,
+    average: s.league,
+    recent,
+    lit: isClear(s),
+    count: s.n ? <Count hits={s.successes} n={s.n} href={roundsHref(team.team_id, s.metric)} title={`Open these rounds of ${team.name}`} /> : "no rounds",
+    tip: `${team.name}, ${s.label.toLowerCase()}: ${pct(s.rate, 1)} (${num(s.successes)} of ${num(s.n)}). 90% interval ${points(s.low)} to ${pct(s.high, 1)}. ${title(averageName(team.baseline_circuit))} ${pct(s.league, 1)}.${recent ? ` ${recent.name}: ${pct(recent.rate, 1)} (${num(s.recent.successes)} of ${num(s.recent.n)}).` : ""}`,
+  };
+}
+
+function verdictOf(m: S["Matchup"], d: Prep): { text: string; benefit?: Benefit } {
+  if (m.lean === "even" || m.lean === "unknown") return { text: m.lean === "even" ? "No clear edge" : "Too few rounds" };
+  if (m.lean === "clash") return { text: m.us.verdict === "above" ? "Both above" : "Both below", benefit: "both" };
+  return { text: `Helps ${d[m.lean].name}`, benefit: m.lean };
 }
 
 export function Situations({ d, reliability }: { d: Prep; reliability: S["ReliabilityOut"] | undefined }) {
-  // Every bar is centered on its own average and has the same scale, so dots can be compared down the page.
-  const distances = d.matchups.flatMap((m) => [m.us, m.them]).flatMap((s) => (s.league === null || s.low === null || s.high === null || s.n < 20 ? [] : [Math.abs(s.low - s.league), Math.abs(s.high - s.league)]));
-  const reach = Math.min(0.3, Math.max(0.1, Math.ceil(Math.max(0, ...distances) * 20) / 20));
   const order = { us: 0, them: 0, clash: 1, even: 2, unknown: 3 };
   const rows = [...d.matchups].sort((a, b) => order[a.lean] - order[b.lean] || b.signals - a.signals);
   const b = reliability?.teams.backtest;
   return (
-    <Panel
+    <Section
+      id="situations"
       title="Ten situations"
-      description={`${d.us.name} first, then ${d.them.name}'s answer. The line in the middle of each bar is the ${averagesOf(d)}.`}
       info={STRENGTH_METHOD}
-      footer={
-        b?.flagged.rate && b.not_flagged.rate ? (
-          <>
-            How far to trust a color: across {b.subjects} teams, {pct(b.flagged.rate)} of {num(b.flagged.n)} flags from the first half of a team&apos;s matches pointed the same way in the second half. Without a flag it was {pct(b.not_flagged.rate)}, and a coin toss would give 50%. The flagged gaps to the average were {points(b.flagged.gap_before)} points at first and {points(b.flagged.gap_after)} later.
-          </>
-        ) : undefined
+      aside={
+        <p>
+          {d.us.name} first, then {d.them.name}&apos;s answer. Full color means that the 90% interval stays clear of the average.
+        </p>
       }
     >
-      <ul>
-        {rows.map((m) => (
-          <li key={m.key} className="avoid-break grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-t border-border/60 py-3 first:border-0 first:pt-0 lg:grid-cols-[12.5rem_minmax(0,1fr)_minmax(0,1fr)_8.5rem] print:grid-cols-2 print:gap-y-1 print:py-2">
-            <h3 className="text-[13px] font-medium text-balance">{m.title}</h3>
-            <div className="text-right lg:order-last print:order-none">
-              <Lean m={m} d={d} />
-            </div>
-            <Side team={d.us} side={m.us} ours reach={reach} maps={d.recent_maps} />
-            <Side team={d.them} side={m.them} reach={reach} maps={d.recent_maps} />
-          </li>
-        ))}
-      </ul>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px] text-muted-foreground">
-        <IntervalLegend league="average" />
-        <span>
-          <span className="font-medium text-good">Green</span> helps {d.us.name}, <span className="font-medium text-bad">red</span> helps {d.them.name}. Bars reach {num(reach * 100)} points to each side of the average.
-        </span>
-      </div>
-    </Panel>
+      <BarLegend average={title(averagesOf(d))} recent={`Last ${d.recent_maps} maps`} className="mb-3" />
+      <Duels>
+        {rows.map((m) => {
+          const { text, benefit } = verdictOf(m, d);
+          const verdict = benefit ? <Flag {...FLAG[benefit]}>{text}</Flag> : <span className="text-faint">{text}</span>;
+          return <Duel key={m.key} title={m.title} left={sideOf(d, d.us, m.us, "us")} right={sideOf(d, d.them, m.them, "them")} verdict={verdict} verdictLength={text.length} lit={!!benefit} />;
+        })}
+      </Duels>
+      {b?.flagged.rate && b.not_flagged.rate ? (
+        <Note>
+          How far to trust a full color: across {b.subjects} teams, {pct(b.flagged.rate)} of {num(b.flagged.n)} flags from the first half of a team&apos;s matches pointed the same way in the second half. Without a flag it was {pct(b.not_flagged.rate)}, and a coin toss would give 50%. The flagged gaps to
+          the average were {points(b.flagged.gap_before)} points at first and {points(b.flagged.gap_after)} later.
+        </Note>
+      ) : null}
+    </Section>
   );
 }
 
-function Lean({ m, d }: { m: S["Matchup"]; d: Prep }) {
-  if (m.lean === "even" || m.lean === "unknown") return <span className="text-[11px] text-muted-foreground">{m.lean === "even" ? "No clear edge" : "Too few rounds"}</span>;
-  const benefit: Benefit = m.lean === "clash" ? "both" : m.lean;
-  const { icon: Icon, className } = BENEFIT[benefit];
-  const text = benefit === "us" ? `Helps ${d.us.name}` : benefit === "them" ? `Helps ${d.them.name}` : m.us.verdict === "above" ? "Both above" : "Both below";
-  return (
-    <span className={cn("inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1", className)}>
-      <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{text}</span>
-    </span>
-  );
-}
+/* ───────────── line-ups ───────────── */
 
-function Side({ team, side, ours = false, reach, maps }: { team: Team; side: S["MatchupSide"]; ours?: boolean; reach: number; maps: number }) {
-  const middle = side.league ?? side.rate ?? 0.5;
+const COLUMNS: { key: string; name: string; about?: string; tag?: S["PrepPlayer"]["tags"][number]; cell: (p: S["PrepPlayer"]) => string }[] = [
+  { key: "adr", name: "ADR", about: "Average damage per round", tag: "damage", cell: (p) => num(p.adr, 1) },
+  { key: "kd", name: "K/D", about: "Kills divided by deaths", cell: (p) => num(p.kd, 2) },
+  { key: "kast", name: "KAST", about: "Share of rounds with a kill, an assist, a survival or a traded death", cell: (p) => pct(p.kast) },
+  { key: "fkpr", name: "FK", about: "First kills per round", tag: "opener", cell: (p) => num(p.fkpr, 2) },
+  { key: "fdpr", name: "FD", about: "First deaths per round", cell: (p) => num(p.fdpr, 2) },
+  { key: "operator", name: "Operator", about: "Rounds with an Operator", tag: "operator", cell: (p) => num(p.operator_rounds) },
+  { key: "rounds", name: "Rounds", cell: (p) => num(p.rounds) },
+];
+/** On a phone these two stand under the name. */
+const PHONE_LINE = new Set(["operator", "rounds"]);
+const TAG: Partial<Record<S["PrepPlayer"]["tags"][number], string>> = { opener: "the most first kills", damage: "the most damage", operator: "the most Operator rounds" };
+
+function Lineup({ team, tone }: { team: Team; tone: "us" | "them" }) {
+  const agents = useAgents();
+  const most = tone === "us" ? "bg-us" : "bg-them";
   return (
-    <div className="col-span-2 min-w-0 lg:col-span-1 print:col-span-1">
-      <div className="flex items-baseline justify-between gap-3 text-[11px] text-muted-foreground">
-        <span className="truncate">
-          <span className="mr-1.5 inline-block size-2 rounded-[2px]" style={{ background: ours ? COLOR.us : COLOR.them }} aria-hidden />
-          {team.name}: {side.label.toLowerCase()}
-        </span>
-        <span className="tabular shrink-0">avg {pct(side.league, 1)}</span>
+    <div className="min-w-0">
+      <div className={cn("flex h-13 items-center gap-3 px-4 text-sm font-medium text-ink", most)}>
+        <span className="type-wide truncate text-2xl tracking-[-0.02em]">{team.name}</span>
+        <span className="phone:hidden">The five from their latest map</span>
       </div>
-      <div className="mt-1 flex items-center gap-3">
-        <IntervalBar rate={side.rate} low={side.low} high={side.high} league={side.league} tone={toneFor(side.verdict, ours)} domain={[middle - reach, middle + reach]} className="flex-1" />
-        <span className="tabular w-12 shrink-0 text-right text-[13px] font-semibold">{pct(side.rate, 1)}</span>
-        <span className="tabular min-w-[76px] shrink-0 text-right text-[11px] whitespace-nowrap">
-          {side.n ? (
-            <ScopedLink href={roundsHref(team.team_id, side.metric)} className="text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-primary" aria-label={`${team.name}, ${side.label.toLowerCase()}: open the ${side.n} rounds`}>
-              {num(side.successes)} of {num(side.n)}
-            </ScopedLink>
-          ) : (
-            <span className="text-muted-foreground">no rounds</span>
-          )}
-        </span>
-      </div>
-      {side.recent.n > 0 && side.recent.n < side.n && (
-        <div className="tabular mt-0.5 text-[11px] text-muted-foreground">
-          Last {maps} maps: {pct(side.recent.rate)} of {num(side.recent.n)}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ───────────── maps ───────────── */
-
-export function MapBoard({ d }: { d: Prep }) {
-  const record = (t: S["PrepMapTeam"] | null) => (t ? `${t.maps_won}–${t.maps - t.maps_won}` : "–");
-  const rounds = (t: S["PrepMapTeam"] | null) =>
-    t ? (
-      <>
-        {pct(t.round_win_rate, 1)} <span className="text-[11px] text-muted-foreground">of {num(t.rounds_played)}</span>
-      </>
-    ) : (
-      <span className="text-muted-foreground">not played</span>
-    );
-  return (
-    <Panel
-      className="avoid-break"
-      title="Maps"
-      description={`Round win rate per map, and the difference with its 90% interval. Maps that the circuit still played in the last ${d.rotation_days} days of the data come first.`}
-      info={`A map counts as clearly stronger only with at least ${d.min_maps} maps by each team and when the whole interval lies on one side of zero.`}
-      footer="The match feed has no map picks and bans, so this page does not predict the veto. It shows what each team has played and how it went."
-    >
-      <DataTable
-        dense
-        caption={`Maps of ${d.us.name} and ${d.them.name}`}
-        rows={d.maps}
-        rowKey={(r) => r.map}
-        columns={[
-          {
-            key: "map",
-            header: "Map",
-            cell: (r) => (
-              <span className={cn("flex flex-col", !r.in_rotation && "opacity-70")}>
-                <MapLink map={r.map} />
-                {!r.in_rotation && <span className="text-[11px] text-muted-foreground">last played {date(r.league_last_played)}</span>}
-              </span>
-            ),
-          },
-          { key: "us_maps", header: `${d.us.name} maps`, align: "right", cell: (r) => record(r.us) },
-          { key: "us_rounds", header: "Rounds won", align: "right", cell: (r) => rounds(r.us) },
-          { key: "them_maps", header: `${d.them.name} maps`, align: "right", cell: (r) => record(r.them) },
-          { key: "them_rounds", header: "Rounds won", align: "right", cell: (r) => rounds(r.them) },
-          {
-            key: "gap",
-            header: `${d.us.name} ← better → ${d.them.name}`,
-            align: "center",
-            className: "min-w-52 print:min-w-48",
-            headerClassName: "whitespace-normal",
-            // Turned around, so that the dot moves towards the better team's side of the page.
-            cell: (r) =>
-              r.gap ? <GapBar diff={-r.gap.diff} low={-r.gap.high} high={-r.gap.low} tone={r.edge === "us" ? "good" : r.edge === "them" ? "bad" : "neutral"} /> : <span className="text-[11px] text-muted-foreground">only one team played it</span>,
-          },
-          {
-            key: "edge",
-            header: "Verdict",
-            className: "print:min-w-[120px] print:whitespace-normal",
-            cell: (r) =>
-              r.edge === "us" || r.edge === "them" ? (
-                <span className={cn("text-xs font-semibold", r.edge === "us" ? "text-good" : "text-bad")}>
-                  {r.edge === "us" ? d.us.name : d.them.name} clearly stronger, {num(Math.abs((r.gap?.diff ?? 0) * 100), 1)} points
+      <table className="w-full text-sm">
+        <caption className="sr-only">{team.name}: the five from their latest map</caption>
+        <thead>
+          <tr className="text-xs text-muted-foreground [&>th]:pt-2.5 [&>th]:pb-2 [&>th]:font-medium">
+            <th scope="col" className="text-left">
+              Player
+            </th>
+            {COLUMNS.map((c) => (
+              <th key={c.key} scope="col" className={cn("px-2 text-right last:pr-0 phone:px-1.5", PHONE_LINE.has(c.key) && "phone:hidden")}>
+                {c.about ? (
+                  <span tabIndex={0} {...tip(c.about)}>
+                    {c.name}
+                  </span>
+                ) : (
+                  c.name
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {team.lineup.map((p) => (
+            <tr key={p.player_id} className="border-t border-border last:border-b">
+              <th scope="row" className="h-15.5 py-1 text-left font-normal">
+                <PlayerLink id={p.player_id} name={p.name} className="type-wide block text-[1.1875rem] leading-[1.1] phone:wrap-anywhere" />
+                <span className="mt-0.5 block text-xs text-muted-foreground">{p.agents.map(agents.name).join(", ") || DASH}</span>
+                <span className="block text-xs text-muted-foreground wide:hidden">
+                  {plural(p.rounds, "round")}, <span className={cn(p.tags.includes("operator") && ["px-1 py-px font-semibold text-ink", most])}>{num(p.operator_rounds)} with an Operator</span>
                 </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">{r.edge === "even" ? "No clear difference" : `Fewer than ${d.min_maps} maps`}</span>
-              ),
-          },
-          {
-            key: "recent",
-            header: `${d.them.name}, last ${d.recent_series} series`,
-            align: "right",
-            cell: (r) => (r.them ? `in ${r.them.recent_series}` : "–"),
-            info: `In how many of the latest ${d.recent_series} series ${d.them.name} played this map.`,
-          },
-        ]}
-      />
-    </Panel>
-  );
-}
-
-/* ───────────── sites ───────────── */
-
-type SiteRow = { map: string; site: string; plants: S["Metric"]; retakes: S["Metric"] };
-
-export function Sites({ d }: { d: Prep }) {
-  const maps = currentMaps(d).map((m) => m.map);
-  const rows = (attack: "their_plants" | "our_plants", retake: "our_retakes" | "their_retakes"): SiteRow[] =>
-    maps.flatMap((map) => d.sites.filter((s) => s.map === map && d.sites.some((x) => x.map === map && x[attack].n > 0)).map((s) => ({ map, site: s.site, plants: s[attack], retakes: s[retake] })));
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2 print:block print:space-y-4">
-      <SitePanel attacker={d.them} defender={d.us} color={COLOR.them} rows={rows("their_plants", "our_retakes")} />
-      <SitePanel attacker={d.us} defender={d.them} color={COLOR.us} rows={rows("our_plants", "their_retakes")} />
-    </div>
-  );
-}
-
-function SitePanel({ attacker, defender, color, rows }: { attacker: Team; defender: Team; color: string; rows: SiteRow[] }) {
-  const total = (map: string) => rows.filter((r) => r.map === map).reduce((n, r) => n + r.plants.n, 0);
-  const won = (m: S["Metric"]) => (m.n ? `${num(m.successes)} of ${num(m.n)}` : "–");
-  return (
-    <Panel
-      className="avoid-break"
-      title={`When ${attacker.name} attack: where the spike goes`}
-      description={`Plants per site on ${new Set(rows.map((r) => r.map)).size === 1 ? mapName(rows[0].map) : "the maps in rotation"}, and how ${defender.name} do when they have to retake that site against other teams too.`}
-      footer="Few rounds per site: use this to choose what to watch, not as proof. Plants without a logged site are left out."
-    >
-      {rows.length ? (
-        <div className="relative scrollbar-thin overflow-x-auto rounded-lg ring-1 ring-border">
-          <table className="w-full text-[13px]">
-            <thead className="bg-panel text-[11px] tracking-wide text-muted-foreground uppercase">
-              <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Site
-                </th>
-                <th scope="col" className="px-2 py-2 text-left font-semibold">
-                  {attacker.name} plants
-                </th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">
-                  Won after it
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-semibold">
-                  {defender.name} retakes won
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => {
-                const share = total(r.map) ? r.plants.n / total(r.map) : 0;
+              </th>
+              {COLUMNS.map((c) => {
+                const top = !!c.tag && p.tags.includes(c.tag);
+                const value = c.key === "adr" ? <span className="type-figure text-[1.875rem] phone:text-[1.625rem]">{c.cell(p)}</span> : c.cell(p);
                 return (
-                  <tr key={`${r.map}-${r.site}`} className={cn("tabular", rows[i - 1]?.map !== r.map && "border-t border-border/60")}>
-                    <th scope="row" className="px-3 py-1.5 text-left font-medium whitespace-nowrap">
-                      {mapName(r.map)} {r.site}
-                    </th>
-                    <td className="w-1/3 min-w-32 px-2 py-1.5">
-                      <span className="flex items-center gap-2">
-                        <span className="relative h-2 flex-1 rounded-r-[3px] bg-muted/50" aria-hidden>
-                          <span className="absolute inset-y-0 left-0 rounded-r-[3px]" style={{ width: `${share * 100}%`, background: color }} />
-                        </span>
-                        <span className="w-16 text-right">
-                          {num(r.plants.n)} <span className="text-[11px] text-muted-foreground">({pct(share)})</span>
-                        </span>
+                  <td key={c.key} className={cn("tabular px-2 text-right whitespace-nowrap last:pr-0 phone:px-1.5", PHONE_LINE.has(c.key) && "phone:hidden")}>
+                    {top && c.tag ? (
+                      <span className={cn("-mx-1.5 inline-block px-1.5 py-[3px] font-semibold text-ink", most)}>
+                        {value}
+                        <span className="sr-only">, {TAG[c.tag]}</span>
                       </span>
-                    </td>
-                    <td className="px-2 py-1.5 text-right whitespace-nowrap">{won(r.plants)}</td>
-                    <td className="px-3 py-1.5 text-right whitespace-nowrap">{won(r.retakes)}</td>
-                  </tr>
+                    ) : (
+                      value
+                    )}
+                  </td>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <EmptyState title="No plants with a site">For the current filters the feed logged no site for {attacker.name} plants.</EmptyState>
-      )}
-    </Panel>
-  );
-}
-
-/* ───────────── players ───────────── */
-
-const TAG: Record<S["PrepPlayer"]["tags"][number], string> = { opener: "First kills", first_to_die: "First deaths", damage: "Damage", operator: "Operator" };
-
-export function Lineup({ team, color }: { team: Team; color: string }) {
-  const agents = useAgents();
-  return (
-    <Panel
-      className="avoid-break"
-      title={
-        <>
-          <span className="inline-block size-2 rounded-[2px]" style={{ background: color }} aria-hidden />
-          {team.name}: the five from their latest map
-        </>
-      }
-      description="Labels name the player with the most of each, among those with at least 100 rounds."
-      info="ADR: average damage per round. KAST: share of rounds with a kill, an assist, a survival or a traded death. FK and FD: first kills and first deaths per round. All numbers are for this team and the current filters."
-    >
-      <DataTable
-        dense
-        caption={`${team.name} players`}
-        rows={team.lineup}
-        rowKey={(p) => p.player_id}
-        columns={[
-          {
-            key: "player",
-            header: "Player",
-            cell: (p) => (
-              <span className="flex flex-col gap-1">
-                <PlayerLink id={p.player_id} name={p.name} />
-                {p.tags.length > 0 && (
-                  <span className="flex flex-wrap gap-1">
-                    {p.tags.map((t) => (
-                      <Pill key={t}>{TAG[t]}</Pill>
-                    ))}
-                  </span>
-                )}
-              </span>
-            ),
-          },
-          { key: "agents", header: "Main agents", cell: (p) => <span className="text-xs text-muted-foreground">{p.agents.map(agents.name).join(", ") || "–"}</span>, className: "whitespace-normal min-w-32" },
-          { key: "rounds", header: "Rounds", align: "right", cell: (p) => num(p.rounds) },
-          { key: "adr", header: "ADR", align: "right", cell: (p) => num(p.adr, 1) },
-          { key: "kd", header: "K/D", align: "right", cell: (p) => num(p.kd, 2) },
-          { key: "kast", header: "KAST", align: "right", cell: (p) => pct(p.kast) },
-          { key: "fkpr", header: "FK", align: "right", cell: (p) => num(p.fkpr, 2) },
-          { key: "fdpr", header: "FD", align: "right", cell: (p) => num(p.fdpr, 2) },
-        ]}
-      />
-    </Panel>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 export function Lineups({ d }: { d: Prep }) {
+  const operator = (team: Team, tone: "us" | "them"): DuelSide => {
+    const { team: own, league } = team.operator;
+    return {
+      tone,
+      label: team.name,
+      rate: own.op_round_share,
+      average: league.op_round_share,
+      count: <Count hits={own.with_op} n={own.team_rounds} href={`/operator?team=${encodeURIComponent(team.team_id)}`} title={`Open the Operator page for ${team.name}`} />,
+      tip: `${team.name}: an Operator in ${pct(own.op_round_share, 1)} of the rounds (${num(own.with_op)} of ${num(own.team_rounds)}). ${title(averageName(team.baseline_circuit))} ${pct(league.op_round_share, 1)}.`,
+    };
+  };
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2 print:block print:space-y-4">
-      <Lineup team={d.them} color={COLOR.them} />
-      <Lineup team={d.us} color={COLOR.us} />
-    </div>
-  );
-}
-
-/* ───────────── compositions and Operator ───────────── */
-
-export function Setups({ d }: { d: Prep }) {
-  const agents = useAgents();
-  const order = new Map(d.maps.map((m, i) => [m.map, m.in_rotation ? i : 100 + i]));
-  const comps = [...d.them.comps].sort((a, b) => (order.get(a.map) ?? 999) - (order.get(b.map) ?? 999));
-  const played = new Map(d.maps.map((m) => [m.map, m.them?.maps ?? 0]));
-  const operator = [
-    { team: d.us, color: COLOR.us },
-    { team: d.them, color: COLOR.them },
-  ];
-  const top = Math.max(0.01, ...operator.flatMap(({ team }) => [team.operator.team.op_round_share ?? 0, team.operator.league.op_round_share ?? 0]));
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-5 print:block print:space-y-4">
-      <Panel className="avoid-break xl:col-span-3" title={`${d.them.name}: most played composition per map`} description="How often the same five agents were picked, and how many of those maps were won.">
-        <ul className="grid gap-x-6 sm:grid-cols-2">
-          {comps.map((c) => (
-            <li key={c.map} className="avoid-break border-t border-border/60 py-2 text-[13px] first:border-0 sm:[&:nth-child(2)]:border-0">
-              <div className="flex items-baseline justify-between gap-3">
-                <MapLink map={c.map} />
-                <span className="tabular text-[11px] text-muted-foreground">
-                  {c.played} of {plural(played.get(c.map) ?? c.played, "map")}, won {c.won}
-                </span>
-              </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{c.composition.map(agents.name).join(", ")}</div>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      <Panel className="avoid-break xl:col-span-2" title="Operator" description="Share of rounds in which at least one player had an Operator after the buy phase.">
-        <ul className="flex flex-col gap-3.5">
-          {operator.map(({ team, color }) => {
-            const { team: own, league } = team.operator;
-            return (
-              <li key={team.team_id}>
-                <div className="flex items-baseline justify-between gap-3 text-[13px]">
-                  <ScopedLink href={`/operator?team=${encodeURIComponent(team.team_id)}`} className="font-medium underline-offset-2 hover:text-primary hover:underline">
-                    {team.name}
-                  </ScopedLink>
-                  <span className="tabular">
-                    <span className="font-semibold">{pct(own.op_round_share, 1)}</span> <span className="text-[11px] text-muted-foreground">({num(own.with_op)} of {num(own.team_rounds)} rounds)</span>
-                  </span>
-                </div>
-                <div className="relative mt-1.5 h-2 rounded-r-[3px] bg-muted/50" aria-hidden>
-                  <div className="absolute inset-y-0 left-0 rounded-r-[3px]" style={{ width: `${((own.op_round_share ?? 0) / top) * 100}%`, background: color }} />
-                  {league.op_round_share !== null && <div className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground/75" style={{ left: `${(league.op_round_share / top) * 100}%` }} />}
-                </div>
-                <div className="tabular mt-1.5 text-[11px] text-muted-foreground">
-                  Line: {averageName(team.baseline_circuit)} {pct(league.op_round_share, 1)}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Panel>
-    </div>
+    <Section
+      id="lineups"
+      title="Line-ups"
+      info="ADR: average damage per round. KAST: share of rounds with a kill, an assist, a survival or a traded death. FK and FD: first kills and first deaths per round. All numbers are for this team and the current filters."
+      aside={<p>A filled number is the most of the five, among players with at least 100 rounds. All numbers are for this team and the current filters.</p>}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--g) max-xl:gap-y-8 xl:grid-cols-2">
+        <Lineup team={d.us} tone="us" />
+        <Lineup team={d.them} tone="them" />
+      </div>
+      <Duels className="mt-6.5">
+        <Duel title="Rounds with at least one Operator after the buy phase" left={operator(d.us, "us")} right={operator(d.them, "them")} />
+      </Duels>
+    </Section>
   );
 }
 
 /* ───────────── earlier meetings ───────────── */
 
 export function Meetings({ d }: { d: Prep }) {
+  const us = d.us.team_id;
+  const side = (winner: string | null) => (winner === null ? null : winner === us ? "left" : "right");
   return (
     // On paper, an empty box would only cost space: the top of the page already says that they have not met.
-    <Panel className={cn("avoid-break", !d.head_to_head.length && "print:hidden")} title="Earlier meetings" description={d.head_to_head.length ? `Win (W) and loss (L) from ${d.us.name}'s side.` : undefined} bodyClassName="p-2">
-      {d.head_to_head.length ? d.head_to_head.map((m) => <MatchRow key={m.id} m={m} focusTeam={d.us.team_id} />) : <EmptyState title="No earlier meetings">These teams have not met in the matches of the current filters.</EmptyState>}
-    </Panel>
+    <Section id="meetings" title="Earlier meetings" className={cn(!d.head_to_head.length && "print:hidden")} aside={d.head_to_head.length ? <p>Every bar is one map, split by the rounds that each team won. The full color is the winner.</p> : undefined}>
+      {d.head_to_head.length ? (
+        <ul className="grid gap-x-(--g) gap-y-8 wide:grid-cols-2 xl:grid-cols-3">
+          {d.head_to_head.map((m) => {
+            const first = m.team1_id === us;
+            const own = first ? m.team1_score : m.team2_score;
+            const other = first ? m.team2_score : m.team1_score;
+            return (
+              <li key={m.id} className="min-w-0 break-inside-avoid">
+                <div className="mb-2.5 flex items-baseline justify-between gap-4 text-xs text-muted-foreground">
+                  <span className="truncate" title={m.event}>
+                    {m.event}
+                  </span>
+                  <span className="shrink-0">{date(m.scheduled_start)}</span>
+                </div>
+                <ScopedLink href={`/matches/${m.id}`} aria-label={`Open the match: ${d.us.name} ${own}–${other} ${d.them.name}`} className="block hover:brightness-110">
+                  <SeriesScore left={d.us.name} right={d.them.name} scores={[own, other]} winner={side(m.winner_team_id)} />
+                </ScopedLink>
+                {m.maps.map((g) => (
+                  <ScopedLink key={g.game_id} href={`/games/${g.game_id}`} className="mt-[3px] block hover:brightness-110">
+                    <SplitScore
+                      name={
+                        <>
+                          {mapName(g.map)}
+                          {!g.valid && <span className="ml-1.5 bg-warn px-1 text-xs font-semibold text-ink">invalid</span>}
+                        </>
+                      }
+                      left={first ? g.team1_score : g.team2_score}
+                      right={first ? g.team2_score : g.team1_score}
+                      winner={side(g.winner_team_id)}
+                    />
+                  </ScopedLink>
+                ))}
+                <p className="mt-2.5 text-xs text-muted-foreground">{meetingNote(d, m)}</p>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <EmptyState title="No earlier meetings">These teams have not met in the matches of the current filters.</EmptyState>
+      )}
+    </Section>
   );
 }

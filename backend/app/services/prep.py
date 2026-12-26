@@ -86,8 +86,10 @@ READS = {
     "our_low_buys": ("{us} low buys may take rounds off {them}.",
                      "Low buys may rarely pay off against {them}. Weigh saving for a full buy."),
 }
+# One of the two always wins the round: two flags in the same direction work against each other.
 CLASH_READS = {"above": "Both teams are above average here, so the flags alone do not say who has the edge.",
-               "below": "Both teams are below average here, so neither should count on these rounds."}
+               "below": "Both teams are below average here, so the flags alone do not say who has the edge. "
+                        "The rounds {us} lost may show the most."}
 RECENT_MAPS = 10
 RECENT_SERIES = 10
 MIN_MAPS = 3
@@ -124,7 +126,7 @@ def _side(key: str, team: dict, effects: dict) -> dict:
 
 def _read(key: str, points_to: str, verdict: str, names: dict[str, str]) -> str | None:
     if points_to == "clash":
-        return CLASH_READS[verdict]
+        return CLASH_READS[verdict].format(**names)
     if points_to in ("us", "them"):
         return READS[key][0 if points_to == "us" else 1].format(**names)
     return None
@@ -225,6 +227,26 @@ def _lineup(db: Session, scope: Scope, team_id: str) -> list[dict]:
     return sorted(players, key=lambda x: -(x["adr"] or 0))
 
 
+def _meetings(db: Session, scope: Scope, fives: dict[str, list[dict]]) -> list[dict]:
+    """Every series between the two teams, with how much of each latest five (`fives`, by team) played in it."""
+    us, them = fives
+    items = list_matches(db, scope, team=us, opponent=them, limit=50)["items"]
+    played = rows(db, """
+        SELECT g.series_id, gp.team_id, gp.player_id, pl.name
+        FROM game_player gp JOIN game g ON g.id = gp.game_id JOIN player pl ON pl.id = gp.player_id
+        WHERE g.series_id = ANY(:ids) AND gp.team_id = ANY(:teams)
+        GROUP BY g.series_id, gp.team_id, gp.player_id, pl.name ORDER BY count(*) DESC, pl.name""",
+                  {"ids": [m["id"] for m in items], "teams": [us, them]})
+    for m in items:
+        m["lineups"] = []
+        for team, five in fives.items():
+            latest = {x["player_id"] for x in five}
+            then = [x for x in played if (x["series_id"], x["team_id"]) == (m["id"], team)]
+            m["lineups"].append({"team_id": team, "same": sum(x["player_id"] in latest for x in then),
+                                 "others": [x["name"] for x in then if x["player_id"] not in latest]})
+    return items
+
+
 def _comps(db: Session, scope: Scope, team_id: str) -> list[dict]:
     """The most played composition per map."""
     where, p = scope.where()
@@ -259,14 +281,14 @@ def match_prep(db: Session, scope: Scope, us: str, them: str) -> dict:
                 "operator": {"team": presence(db, scope, side["team"]["id"]), "league": presence(db, side["peers"])},
                 "lineup": _lineup(db, scope, side["team"]["id"]), "comps": _comps(db, scope, side["team"]["id"])}
 
+    heads = {key: head(side) for key, side in sides.items()}
     return {
-        "us": head(sides["us"]),
-        "them": head(sides["them"]),
+        **heads,
         "matchups": _matchups(sides["us"], sides["them"], effects),
         "maps": _map_board(db, sides["them"]["peers"], sides["us"]["maps"], sides["them"]["maps"],
                            effects["round_win"]),
         "sites": _sites(sides["us"]["df"], sides["them"]["df"]),
-        "head_to_head": list_matches(db, scope, team=us, opponent=them, limit=50)["items"],
+        "head_to_head": _meetings(db, scope, {t["team_id"]: t["lineup"] for t in heads.values()}),
         "recent_maps": RECENT_MAPS,
         "recent_series": RECENT_SERIES,
         "min_maps": MIN_MAPS,

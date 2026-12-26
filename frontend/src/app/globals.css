@@ -3,160 +3,293 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-good: var(--good);
-  --color-bad: var(--bad);
-  --color-warn: var(--warn);
-  --color-attack: var(--attack);
-  --color-defense: var(--defense);
-  --color-panel: var(--panel);
-  --color-row-hover: var(--row-hover);
-  --color-row-mark: var(--row-mark);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+/* The two layouts of a page. Below 1000px the rows that hang on the seam are rearranged (see board.css and kit.css). Paper has the wide one. */
+@custom-variant phone (@media screen and (max-width: 999px));
+@custom-variant wide {
+  @media print, (min-width: 1000px) {
+    @slot;
+  }
 }
 
 /*
- * The app is dark-only. Both :root and .dark carry the same palette so that
- * portalled shadcn content (popovers, dialogs) renders identically.
- * Palette: near-black navy surfaces, Cloud9-style sky-blue accent.
+ * The look: a broadcast desk.
+ *
+ * - Every page opens with a board of two flat halves that meet at a seam in the middle of the screen: the subject
+ *   (ours is blue) on the left, the opponent (orange), the average (gray) or an open question on the right. Charts
+ *   that compare two sides hang on the same seam: left is ours, right is theirs, longer is more.
+ * - Full color is earned: a mark is lit only when the data shows a clear difference, otherwise it is dim or hollow.
+ *   Every bar ends at its rate, with the 90% interval as a thin line. Dashed is not proven: too few rounds, or a
+ *   hypothesis.
+ * - One typeface in three widths: wide for names, narrow for figures, normal for reading. Corners are square.
+ * - Blue and orange say who, as areas with black ink on them. Green, red and amber are verdicts and always come
+ *   with a sign and a word. Attack and defense colors stay away from pages about two teams.
  */
+@theme inline {
+  --font-sans: var(--font-special-gothic);
+  --font-heading: var(--font-special-gothic);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-us: var(--us);
+  --color-us-dim: var(--us-dim);
+  --color-them: var(--them);
+  --color-them-dim: var(--them-dim);
+  --color-mid: var(--mid);
+  --color-mid-dim: var(--mid-dim);
+  --color-hollow: var(--hollow);
+  --color-attack: var(--attack);
+  --color-attack-dim: var(--attack-dim);
+  --color-defense: var(--defense);
+  --color-defense-dim: var(--defense-dim);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+  --color-row-mark: var(--row-mark);
+  --color-shape: var(--shape);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+}
+
+/* Reading sizes: nothing on a page is smaller than 13px. */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+}
+
+/* Dark only. Both :root and .dark carry the palette, so that popovers and dialogs outside the page have it too. */
 :root,
 .dark {
-  --background: oklch(0.155 0.022 255);
-  --foreground: oklch(0.96 0.008 250);
-  --panel: oklch(0.185 0.026 255);
-  --row-hover: oklch(0.225 0.033 253);
-  --row-mark: oklch(0.226 0.035 252);
-  --card: oklch(0.195 0.028 255);
-  --card-foreground: oklch(0.96 0.008 250);
-  --popover: oklch(0.21 0.03 255);
-  --popover-foreground: oklch(0.96 0.008 250);
-  --primary: oklch(0.72 0.14 235);
-  --primary-foreground: oklch(0.16 0.03 255);
-  --secondary: oklch(0.25 0.03 255);
-  --secondary-foreground: oklch(0.94 0.01 250);
-  --muted: oklch(0.24 0.028 255);
-  --muted-foreground: oklch(0.68 0.025 250);
-  --accent: oklch(0.27 0.04 250);
-  --accent-foreground: oklch(0.97 0.01 250);
-  --destructive: oklch(0.66 0.19 22);
-  --border: oklch(0.9 0.03 250 / 9%);
-  --input: oklch(0.9 0.03 250 / 13%);
-  --ring: oklch(0.72 0.14 235 / 60%);
-  --good: oklch(0.74 0.15 158);
-  --bad: oklch(0.68 0.18 22);
-  --warn: oklch(0.8 0.14 80);
-  /* Side colors and categorical slots validated (CVD, contrast, lightness band)
-     against the card surface #0c1521 - see src/lib/palette.ts. */
+  --background: #0c0d10;
+  --foreground: #f3f4f2;
+  --card: #15171b;
+  --card-foreground: #f3f4f2;
+  --popover: #1f2228;
+  --popover-foreground: #f3f4f2;
+  --primary: #f3f4f2;
+  --primary-foreground: #0b0c0f;
+  --secondary: #1f2228;
+  --secondary-foreground: #f3f4f2;
+  --muted: #1f2228;
+  --muted-foreground: #b9bec6;
+  --faint: #9097a1;
+  --accent: #282c34;
+  --accent-foreground: #f3f4f2;
+  --border: #2a2e36;
+  --line: #4a505b;
+  --input: #3b4049;
+  --ring: #f3f4f2;
+  --row-mark: #17263e;
+  /* The floor of a map, seen from above, as a quiet picture next to its name. */
+  --shape: #5b626e;
+  /* Text on the colored blocks. */
+  --ink: #0b0c0f;
+  /* Who: ours, theirs, everybody. "dim" is the same block without a clear difference, "edge" a mark on it. */
+  --us: #2f8bff;
+  --us-dim: #2b5ba5;
+  --us-edge: #7db4ff;
+  --them: #f26a1b;
+  --them-dim: #95491a;
+  --them-edge: #ff9d63;
+  --mid: #d9dcda;
+  --mid-dim: #3b4049;
+  /* The outline of a mark that is not clear. */
+  --hollow: #7d8591;
   --attack: #ea6c5a;
-  --defense: #00acc1;
-  --chart-1: #338ced;
-  --chart-2: #e76624;
-  --chart-3: #00a888;
-  --chart-4: #d28e05;
-  --chart-5: #e24d8b;
-  --radius: 0.625rem;
-  --sidebar: oklch(0.13 0.022 255);
-  --sidebar-foreground: oklch(0.9 0.01 250);
-  --sidebar-primary: oklch(0.72 0.14 235);
-  --sidebar-primary-foreground: oklch(0.16 0.03 255);
-  --sidebar-accent: oklch(0.22 0.035 250);
-  --sidebar-accent-foreground: oklch(0.97 0.01 250);
-  --sidebar-border: oklch(0.9 0.03 250 / 8%);
-  --sidebar-ring: oklch(0.72 0.14 235 / 60%);
+  --attack-dim: #9a4b3f;
+  --defense: #12abbd;
+  --defense-dim: #16707c;
+  --good: #3ccf7e;
+  --bad: #ff4d5e;
+  --warn: #ffc83d;
+  --destructive: #ff4d5e;
+  --radius: 0rem;
+  /* The page: margins at both sides, the gap between columns, and the two bars that stay at the top. */
+  --m: clamp(1rem, 2.78vw, 3.75rem);
+  --g: clamp(1rem, 1.67vw, 2rem);
+  --bug: 3.25rem;
+  --desk: 2.75rem;
+  --below-header: calc(var(--bug) + var(--desk) + 1.25rem);
   color-scheme: dark;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+  html {
+    @apply bg-background font-sans;
+    -webkit-text-size-adjust: 100%;
+    /* The page is drawn for 1440px. On a larger screen everything grows with it: 120% at 1920px. */
+    font-size: clamp(100%, 40% + 0.66667vw, 137.5%);
   }
   body {
-    @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(1200px 600px at 85% -10%, oklch(0.72 0.14 235 / 7%), transparent 60%),
-      radial-gradient(900px 500px at -10% 110%, oklch(0.6 0.12 260 / 6%), transparent 60%);
-    background-attachment: fixed;
+    @apply text-foreground;
+    font-size: 0.9375rem;
+    font-weight: 450;
+    line-height: 1.45;
+    letter-spacing: 0.005em;
+    overflow-x: clip;
+  }
+  b,
+  strong {
+    font-weight: 700;
+  }
+  :focus-visible {
+    outline: 3px solid var(--foreground);
+    outline-offset: 2px;
+  }
+  .on-color :focus-visible {
+    outline-color: var(--ink);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
-  }
   ::selection {
-    background: oklch(0.72 0.14 235 / 35%);
+    background: var(--us);
+    color: var(--ink);
   }
 }
 
-@layer utilities {
-  .tabular {
-    font-variant-numeric: tabular-nums;
+/* The three widths of the one typeface. */
+@utility type-wide {
+  font-stretch: 125%;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility type-figure {
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 0.8;
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+/* Two columns on both sides of the seam, like the halves of the board. Phones put them on top of each other. */
+@utility halves {
+  display: grid;
+  gap: 3.25rem calc(var(--g) * 2);
+  @media print, (min-width: 1000px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+}
+/* A quiet underline for a number or a word that opens something. */
+@utility quiet-link {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--foreground);
+    text-decoration-color: currentcolor;
+  }
+}
+/* The color of a table row reaches a little beyond its first and its last cell, whose text stands on the edge of the page. */
+@utility band-start {
+  box-shadow: -0.625rem 0 0 var(--band, transparent);
+}
+@utility band-end {
+  box-shadow: 0.625rem 0 0 var(--band, transparent);
+}
+/* Too few rounds to trust: only a dashed outline. Set --sketch to its color. */
+@utility sketched {
+  border: 2px dashed var(--sketch, var(--hollow));
+}
+/* One end of a 90% interval, as a thin line with a cap in the text color. */
+@utility whisker {
+  position: absolute;
+  inset-block: 27%;
+  border-color: currentcolor;
+  background: linear-gradient(currentcolor, currentcolor) center / 100% 2px no-repeat;
+}
+
+@layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: oklch(0.9 0.03 250 / 15%) transparent;
+    scrollbar-color: var(--line) transparent;
   }
-  .fade-in {
-    animation: fade-in 0.35s ease-out both;
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  /* A range input without a track of its own: the page draws one behind it, for example with events on it. */
+  .scrub {
+    appearance: none;
+    height: 1.5rem;
+    background: none;
+    cursor: pointer;
+  }
+  .scrub::-webkit-slider-runnable-track {
+    height: 1.5rem;
+    background: none;
+  }
+  .scrub::-moz-range-track {
+    background: none;
+  }
+  .scrub::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.625rem;
+    height: 1.5rem;
+    background: var(--foreground);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .scrub::-moz-range-thumb {
+    width: 0.625rem;
+    height: 1.5rem;
+    border: 0;
+    border-radius: 0;
+    background: var(--foreground);
+    box-shadow: 0 0 0 2px var(--background);
   }
 }
 
 @keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fade-in {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* The duels of a map draw themselves in the order of the rounds, once, when the reader gets to them. */
+@media (prefers-reduced-motion: no-preference) {
+  .duels-draw [data-duel] {
+    animation: fade-in 0.12s calc(var(--i) * 45ms) backwards;
+  }
+  .duels-draw line[data-duel] {
+    stroke-dasharray: 1;
+    animation: draw 0.38s calc(var(--i) * 45ms) cubic-bezier(0.3, 0.6, 0.3, 1) backwards;
+  }
+  .duels-draw g[data-duel="end"] {
+    animation-delay: calc(var(--i) * 45ms + 0.34s);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
   }
 }

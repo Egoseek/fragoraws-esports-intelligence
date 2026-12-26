@@ -1,48 +1,38 @@
 "use client";
 
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import {
-  Bot,
-  Check,
-  CircleAlert,
-  CircleStop,
-  Cpu,
-  Database,
-  Eye,
-  FlaskConical,
-  Loader2,
-  MessageSquareText,
-  Save,
-  ShieldCheck,
-  ShieldHalf,
-  Square,
-  Swords,
-  UserRound,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, Loader2, MessageSquareText, Save, ShieldHalf, Square, Swords, UserRound, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ScopedLink } from "@/components/domain/links";
-import { PlayerPicker } from "@/components/domain/player-picker";
-import { GROUNDING_INFO, GroundingSummary, OFFLINE_RULES, ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
-import { TeamPicker } from "@/components/domain/team-picker";
+import { MoreLink, ScopedLink } from "@/components/domain/links";
+import { BoardPlayerField, PlayerPicker } from "@/components/domain/player-picker";
+import { ReportList, useReports } from "@/components/domain/report-list";
+import { OFFLINE_RULES, ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
+import { BoardTeamField, TeamPicker } from "@/components/domain/team-picker";
+import { Flag, type FlagSign, type FlagTone } from "@/components/kit/badges";
+import { TitleBoard } from "@/components/kit/board";
 import { Panel } from "@/components/kit/panel";
+import { Section, Sections } from "@/components/kit/sections";
 import { Segmented } from "@/components/kit/segmented";
 import { ErrorState } from "@/components/kit/states";
+import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, type Params, type S } from "@/lib/api";
 import { runAssistant, useAssistantStatus, type ReportKind, type RunBody, type RunEvent, type RunResult } from "@/lib/assistant";
 import { date, mapName, num } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
-import { useFilters } from "@/lib/queries";
+import { useFilters, useOurs } from "@/lib/queries";
 import { useScope, type Scope } from "@/lib/scope";
 import { circuitName, homeTeams } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
-const KINDS: ReportKind[] = ["team", "player", "compare", "question"];
+const KINDS: { kind: ReportKind; icon: LucideIcon; name: string; about: string }[] = [
+  { kind: "team", icon: ShieldHalf, name: "Team report", about: "One team: strengths and weaknesses, maps, players." },
+  { kind: "player", icon: UserRound, name: "Player report", about: "One player: habits, agents, sides, clutches." },
+  { kind: "compare", icon: Swords, name: "Matchup", about: "Two teams: where they meet and what is clearly different." },
+  { kind: "question", icon: MessageSquareText, name: "Ask a question", about: "Your own question about the matches in this app." },
+];
 const MIN_QUESTION = 8;
 const LOST = "The connection to the API was lost before the report was finished.";
 const SUGGESTED = [
@@ -53,10 +43,7 @@ const SUGGESTED = [
 ];
 
 type Engine = "claude" | "template";
-const ENGINE: Record<Engine, { name: string; icon: LucideIcon }> = {
-  claude: { name: "AI", icon: Bot },
-  template: { name: OFFLINE_RULES, icon: Cpu },
-};
+const ENGINE: Record<Engine, string> = { claude: "AI", template: OFFLINE_RULES };
 
 type Step = { key: string; kind: "status" | "tool"; label: string; status: "info" | "running" | "ok" | "error"; ms?: number; error?: string };
 type Saving = { state: "saving" } | { state: "saved"; id: number } | { state: "failed"; message: string };
@@ -126,7 +113,9 @@ function whatIsMissing(kind: ReportKind, engine: Engine, c: { team?: string; opp
 export function AssistantView() {
   const { scope, params, searchParams, setParams } = useScope();
   const status = useAssistantStatus();
-  const teams = useFilters().data?.teams ?? [];
+  const filters = useFilters().data;
+  const teams = filters?.teams ?? [];
+  const ours = useOurs();
   const qc = useQueryClient();
   const hintId = useId();
 
@@ -134,7 +123,7 @@ export function AssistantView() {
   const opponent = searchParams.get("team_b") ?? undefined;
   const player = searchParams.get("player") ?? undefined;
   const kindParam = searchParams.get("kind") as ReportKind;
-  const kind: ReportKind = KINDS.includes(kindParam) ? kindParam : player && !chosenTeam ? "player" : "team";
+  const kind: ReportKind = KINDS.some((k) => k.kind === kindParam) ? kindParam : player && !chosenTeam ? "player" : "team";
   // A matchup is prepared for our own team, so that one is filled in until another is chosen.
   const team = chosenTeam ?? (kind === "compare" ? ownTeam(teams, opponent) : undefined);
 
@@ -236,152 +225,168 @@ export function AssistantView() {
     }
   }
 
-  const GenerateIcon = running ? Loader2 : ENGINE[engine].icon;
+  const go = (
+    <div className="flex min-w-0 flex-col gap-4">
+      <Engines query={status} engine={engine} onChange={setPreferred} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button size="lg" onClick={start} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
+          {running && <Loader2 className="animate-spin" />}
+          {running ? "Generating…" : "Generate report"}
+        </Button>
+        {running && (
+          <Button size="lg" variant="outline" onClick={() => abort.current?.abort()}>
+            <Square /> Stop
+          </Button>
+        )}
+        {hint && (
+          <span id={hintId} className="text-sm text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+  const toneOf = (teamId: string | null | undefined) => (ours.has(teamId ?? "") ? "us" : "them");
   return (
-    <div className="flex flex-col gap-4 print:block">
-      <ModeBanner query={status} />
+    <Sections>
+      <TitleBoard title="Scouting Assistant" className="no-print">
+        <p>
+          Reports on a team, a player or a matchup, and answers to your own questions, built from the statistics in this app. Every finding is marked as an observation or a hypothesis. Figures are compared with the data, except whole numbers up to
+          10, and any that do not match are listed.
+        </p>
+      </TitleBoard>
+      <Desk />
+      <PageBody>
+        <div>
+          <Section
+            id="new"
+            label="New report"
+            title="New report"
+            className="no-print"
+            aside={
+              <p>
+                The filters in the strip above decide which matches are used. Now: <span className="font-semibold text-foreground">{describeFilters(scope)}</span>.
+              </p>
+            }
+          >
+            <KindChoice value={kind} onChange={pickKind} />
+            <div className="halves mt-6 items-start gap-y-6">
+              {kind === "team" && (
+                <Field label="Team to scout">
+                  <BoardTeamField label="Team to scout" tone={toneOf(team)} value={team} onChange={(id) => setParams({ team: id })} placeholder="Choose a team" />
+                </Field>
+              )}
+              {kind === "player" && (
+                <Field label="Player to scout">
+                  <BoardPlayerField label="Player to scout" tone={toneOf(filters?.players.find((p) => p.id === player)?.team_id)} value={player} onChange={(id) => setParams({ player: id })} placeholder="Choose a player" />
+                </Field>
+              )}
+              {kind === "compare" && (
+                <>
+                  <Field label="Our team">
+                    <BoardTeamField required label="Our team" tone="us" value={team} exclude={opponent} onChange={(id) => setParams({ team: id })} placeholder="Choose our team" />
+                  </Field>
+                  <Field label="Opponent">
+                    <BoardTeamField label="Opponent" tone="them" value={opponent} exclude={team} onChange={(id) => setParams({ team_b: id })} placeholder="Choose the opponent" />
+                  </Field>
+                </>
+              )}
+              {kind === "question" && engine === "claude" && (
+                <>
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <TextField label="Your question" value={question} onChange={setQuestion} rows={3} placeholder="For example: How does Cloud9's attack side differ between Haven and Lotus?" describedBy={hint ? hintId : undefined} />
+                    <ul className="border-b border-border" aria-label="Examples">
+                      {SUGGESTED.map((s) => (
+                        <li key={s} className="border-t border-border">
+                          <button type="button" onClick={() => setQuestion(s)} className="w-full py-2 text-left text-sm text-pretty text-muted-foreground hover:text-foreground">
+                            {s}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-6">
+                    <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+                      <Field label="About a team (optional)">
+                        <TeamPicker label="About a team (optional)" value={team} onChange={(id) => setParams({ team: id })} placeholder="Any team" className="w-52" />
+                      </Field>
+                      <Field label="About a player (optional)">
+                        <PlayerPicker label="About a player (optional)" value={player} teamId={team} onChange={(id) => setParams({ player: id })} placeholder="Any player" className="w-52" />
+                      </Field>
+                      {(team || player) && (
+                        <Button variant="ghost" onClick={() => setParams({ team: null, player: null })}>
+                          <X /> Clear team and player
+                        </Button>
+                      )}
+                    </div>
+                    {go}
+                  </div>
+                </>
+              )}
+              {kind === "question" && engine !== "claude" && status.data && (
+                <p className="border-[1.5px] border-dashed border-line px-5 py-4 text-pretty text-muted-foreground">Your own questions need the AI. The offline rules can only put together team, player and matchup reports.</p>
+              )}
+              {kind !== "question" && engine === "claude" && (
+                <TextField label="Focus (optional)" value={focus} onChange={setFocus} rows={3} placeholder="For example: We expect Haven and Lotus. Focus on their defensive setups and Operator use." />
+              )}
+              {!(kind === "question" && engine === "claude") && <div className={cn("min-w-0 wide:col-start-2", kind !== "compare" && "wide:row-span-2 wide:row-start-1")}>{go}</div>}
+            </div>
+          </Section>
 
-      <Panel className="no-print" title="New report" description="Choose what to scout. The filters at the top of the page (circuit, event, map, dates) decide which matches are used.">
-        <div className="flex flex-col gap-3">
-          <Segmented
-            label="Report type"
-            value={kind}
-            onChange={pickKind}
-            className="max-w-full flex-wrap"
-            options={[
-              ["team", <><ShieldHalf className="size-3.5" aria-hidden /> Team report</>],
-              ["player", <><UserRound className="size-3.5" aria-hidden /> Player report</>],
-              ["compare", <><Swords className="size-3.5" aria-hidden /> Matchup</>],
-              ["question", <><MessageSquareText className="size-3.5" aria-hidden /> Ask a question</>],
-            ]}
-          />
-
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-            {kind === "team" && (
-              <Field label="Team to scout">
-                <TeamPicker label="Team to scout" value={team} onChange={(id) => setParams({ team: id })} placeholder="Choose a team" className="w-60" />
-              </Field>
-            )}
-            {kind === "player" && (
-              <Field label="Player to scout">
-                <PlayerPicker value={player} onChange={(id) => setParams({ player: id })} placeholder="Choose a player" className="w-60" />
-              </Field>
-            )}
-            {kind === "compare" && (
-              <>
-                <Field label="Our team">
-                  <TeamPicker label="Our team" value={team} exclude={opponent} onChange={(id) => setParams({ team: id })} placeholder="Choose our team" className="w-52" />
-                </Field>
-                <Field label="Opponent">
-                  <TeamPicker label="Opponent" value={opponent} exclude={team} onChange={(id) => setParams({ team_b: id })} placeholder="Choose the opponent" className="w-52" />
-                </Field>
-              </>
-            )}
-            {kind === "question" && engine === "claude" && (
-              <>
-                <Field label="About a team (optional)">
-                  <TeamPicker label="About a team (optional)" value={team} onChange={(id) => setParams({ team: id })} placeholder="Any team" className="w-52" />
-                </Field>
-                <Field label="About a player (optional)">
-                  <PlayerPicker value={player} teamId={team} onChange={(id) => setParams({ player: id })} placeholder="Any player" className="w-52" />
-                </Field>
-                {(team || player) && (
-                  <Button variant="ghost" size="sm" onClick={() => setParams({ team: null, player: null })}>
-                    <X /> Clear team and player
+          {current ? (
+            <RunView key={current.id} run={current} onRetry={start} onSave={() => save(current)} />
+          ) : (
+            <>
+              {run?.result && (
+                <div className="no-print mt-8 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 bg-card px-5 py-3.5 text-sm">
+                  <span className="min-w-0">
+                    Your last report, <b>{run.result.report.title}</b>, was made for another choice or other filters.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setParams(run.choice)}>
+                    Show it again
                   </Button>
-                )}
-              </>
-            )}
-            {claudeAvailable && (
-              <Field label="Written by">
-                <Segmented
-                  label="Written by"
-                  value={engine}
-                  onChange={setPreferred}
-                  className="h-8 items-center"
-                  options={[
-                    ["claude", <><Bot className="size-3.5" aria-hidden /> {ENGINE.claude.name}</>],
-                    ["template", <><Cpu className="size-3.5" aria-hidden /> {OFFLINE_RULES}</>],
-                  ]}
-                />
-              </Field>
-            )}
-          </div>
-
-          {kind === "question" && engine === "claude" && (
-            <div className="flex flex-col gap-2">
-              <TextField label="Your question" value={question} onChange={setQuestion} rows={3} placeholder="For example: How does Cloud9's attack side differ between Haven and Lotus?" describedBy={hint ? hintId : undefined} />
-              <div className="flex flex-wrap gap-1.5">
-                {SUGGESTED.map((s) => (
-                  <button key={s} type="button" onClick={() => setQuestion(s)} className="rounded-md bg-muted/60 px-2 py-1 text-left text-[11px] text-muted-foreground ring-1 ring-border hover:text-foreground">
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {kind === "question" && engine !== "claude" && status.data && (
-            <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
-              Your own questions need the AI. The offline rules can only put together team, player and matchup reports.
-            </p>
-          )}
-          {kind !== "question" && engine === "claude" && (
-            <TextField label="Focus (optional)" value={focus} onChange={setFocus} rows={2} placeholder="For example: We expect Haven and Lotus. Focus on their defensive setups and Operator use." />
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
-            <p className="min-w-0 text-[11px] text-muted-foreground">
-              Current filters: <span className="text-foreground">{describeFilters(scope)}</span>
-            </p>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              {hint && (
-                <span id={hintId} className="text-[11px] text-muted-foreground">
-                  {hint}
-                </span>
+                </div>
               )}
-              {running && (
-                <Button variant="outline" onClick={() => abort.current?.abort()}>
-                  <Square /> Stop
-                </Button>
-              )}
-              <Button onClick={start} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
-                <GenerateIcon className={cn(running && "animate-spin")} />
-                {running ? "Generating…" : "Generate report"}
-              </Button>
-            </div>
-          </div>
+              <Saved />
+              <HowItWorks />
+            </>
+          )}
         </div>
-      </Panel>
+      </PageBody>
+    </Sections>
+  );
+}
 
-      {current ? (
-        <RunView run={current} onRetry={start} onSave={() => save(current)} />
-      ) : (
-        <>
-          {run?.result && (
-            <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs ring-1 ring-border">
-              <span className="min-w-0">
-                Your last report, <span className="font-medium">{run.result.report.title}</span>, was made for another choice or other filters.
-              </span>
-              <Button size="sm" variant="outline" onClick={() => setParams(run.choice)}>
-                Show it again
-              </Button>
-            </div>
-          )}
-          <HowItWorks />
-        </>
-      )}
+/* ───────────── the form ───────────── */
+
+/** What kind of report. The chosen one is a white block, like every choice that is on. */
+function KindChoice({ value, onChange }: { value: ReportKind; onChange: (kind: ReportKind) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Report type" className="grid grid-cols-4 gap-0.5 max-[1199px]:grid-cols-2">
+      {KINDS.map(({ kind, icon: Icon, name, about }) => {
+        const on = kind === value;
+        return (
+          <button key={kind} type="button" role="radio" aria-checked={on} onClick={() => onChange(kind)} className={cn("flex min-h-13 flex-col items-start gap-1.5 px-4 py-3 text-left focus-visible:z-10 phone:justify-center wide:min-h-24 wide:py-4", on ? "bg-foreground text-ink" : "bg-card hover:bg-accent")}>
+            <span className="flex items-center gap-2.5 text-lg leading-tight font-bold phone:text-base">
+              <Icon className="size-5 shrink-0 phone:size-4.5" strokeWidth={2.2} aria-hidden />
+              {name}
+            </span>
+            <span className={cn("text-sm text-pretty phone:hidden", !on && "text-muted-foreground")}>{about}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {/* The control inside has its own name for screen readers. */}
-      <span className="text-[11px] text-muted-foreground" aria-hidden>
+      <span className="text-sm font-semibold" aria-hidden>
         {label}
       </span>
-      {children}
+      <div className="flex min-w-0">{children}</div>
     </div>
   );
 }
@@ -389,56 +394,95 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function TextField({ label, value, onChange, rows, placeholder, describedBy }: { label: string; value: string; onChange: (v: string) => void; rows: number; placeholder: string; describedBy?: string }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
-      <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={1500} rows={rows} placeholder={placeholder} aria-describedby={describedBy} className="text-sm" />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={1500} rows={rows} placeholder={placeholder} aria-describedby={describedBy} />
     </div>
   );
 }
 
-
-function ModeBanner({ query }: { query: UseQueryResult<S["AssistantStatus"], Error> }) {
+/** Who writes the report, and what leaves this computer when it is the AI. */
+function Engines({ query, engine, onChange }: { query: UseQueryResult<S["AssistantStatus"], Error>; engine: Engine; onChange: (engine: Engine) => void }) {
   const status = query.data;
-  if (!status) return query.error ? <ErrorState error={query.error} onRetry={() => query.refetch()} className="no-print" /> : <Skeleton className="h-[72px] rounded-xl" />;
-  const claude = status.mode === "claude";
-  const { name, icon: Icon } = ENGINE[status.mode];
+  if (!status) return query.error ? <ErrorState error={query.error} onRetry={() => query.refetch()} /> : <p className="min-h-24 text-sm text-muted-foreground">Checking the assistant…</p>;
+  const connected = status.mode === "claude";
   return (
-    <div className={cn("no-print flex items-start gap-3 rounded-xl px-4 py-3 ring-1", claude ? "bg-primary/[0.06] ring-primary/25" : "bg-card ring-border")}>
-      <div className={cn("grid size-9 shrink-0 place-items-center rounded-lg", claude ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-        <Icon className="size-5" aria-hidden />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{claude ? "The AI is connected" : name}</div>
-        <p className="mt-1 max-w-4xl text-xs text-pretty text-muted-foreground">
-          {claude
+    <div className="flex flex-col gap-3">
+      {connected ? (
+        <Field label="Written by">
+          <Segmented
+            label="Written by"
+            value={engine}
+            onChange={onChange}
+            className="[&_button]:h-9"
+            options={[
+              ["claude", ENGINE.claude],
+              ["template", ENGINE.template],
+            ]}
+          />
+        </Field>
+      ) : (
+        <Flag tone="plain" sign="check">
+          Written by: {ENGINE.template}
+        </Flag>
+      )}
+      <p className="max-w-xl text-sm text-pretty text-muted-foreground">
+        {!connected
+          ? "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."
+          : engine === "claude"
             ? status.data_notice
-            : "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."}
-        </p>
-      </div>
+            : "The rules put the report together from the same statistics. Nothing leaves this computer."}
+      </p>
     </div>
   );
 }
 
-const HOW: { icon: LucideIcon; title: string; body: string }[] = [
+/* ───────────── while there is no report ───────────── */
+
+/** The latest saved reports, so there is something to read without a new run. */
+function Saved() {
+  const reports = useReports().data;
+  if (!reports?.length) return null;
+  return (
+    <Section
+      id="saved"
+      label="Saved reports"
+      title="Saved reports"
+      className="no-print"
+      aside={
+        <>
+          <p>Finished reports that you kept. They open at once and stay on this computer.</p>
+          <MoreLink href="/reports">All reports</MoreLink>
+        </>
+      }
+    >
+      <ReportList rows={reports.slice(0, 4)} limit={4} />
+    </Section>
+  );
+}
+
+const HOW: { tone: FlagTone; sign: FlagSign; title: string; body: string }[] = [
   {
-    icon: Database,
+    tone: "plain",
+    sign: "play",
     title: "Reads the statistics",
     body: "Team, player, matchup, map, utility, Operator and match numbers for the current filters, each rate next to its sample size.",
   },
   {
-    icon: Eye,
+    tone: "plain",
+    sign: "eye",
     title: "Separates what the data shows…",
     body: "An observation states a figure with its sample. Strengths and weaknesses are the numbers that are clearly different from the average of the team's own circuit.",
   },
   {
-    icon: FlaskConical,
+    tone: "open",
+    sign: "flask",
     title: "…from what it may mean",
     body: "A hypothesis is an interpretation to check on video, never a fact. What the data cannot answer is listed instead of guessed.",
   },
   {
-    icon: ShieldCheck,
+    tone: "good",
+    sign: "check",
     title: "Compares the figures",
     body: "Figures are compared with the data, except whole numbers up to 10, and any that do not match are listed. A match shows that the figure exists in the data, not that the sentence is right.",
   },
@@ -446,64 +490,94 @@ const HOW: { icon: LucideIcon; title: string; body: string }[] = [
 
 function HowItWorks() {
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {HOW.map((it) => (
-        <div key={it.title} className="rounded-xl bg-card p-4 ring-1 ring-border">
-          <it.icon className="size-4 text-primary" aria-hidden />
-          <div className="mt-2 text-sm font-medium">{it.title}</div>
-          <p className="mt-1 text-xs text-pretty text-muted-foreground">{it.body}</p>
-        </div>
-      ))}
-    </div>
+    <Section id="how" label="How it works" title="How a report is made" className="no-print" aside={<p>The same four steps for every report. The signs are the ones that stand in the report.</p>}>
+      <ol className="grid grid-cols-4 gap-x-(--g) gap-y-7 max-[1199px]:grid-cols-2 phone:grid-cols-1">
+        {HOW.map((it) => (
+          <li key={it.title} className="border-t border-line pt-3.5">
+            <Flag tone={it.tone} sign={it.sign} className="items-start text-base">
+              {it.title}
+            </Flag>
+            <p className="mt-2 text-sm text-pretty text-muted-foreground">{it.body}</p>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 
 /* ───────────── a run and its report ───────────── */
 
 function RunView({ run, onRetry, onSave }: { run: Run; onRetry: () => void; onSave: () => void }) {
+  const top = useRef<HTMLDivElement>(null);
   const r = run.result;
+  const finished = !!r;
+  // The button is above, so the log and then the finished report would stay out of sight.
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [finished]);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_320px] print:block">
-      <Panel
-        className="print:ring-0"
-        action={
-          r && (
-            <ReportActions title={r.report.title} markdown={r.markdown}>
-              <SaveButton saving={run.saving} onSave={onSave} />
-            </ReportActions>
-          )
-        }
-        footer={
-          run.saving?.state === "failed" ? (
-            <span role="alert" className="text-bad">
-              The report could not be saved: {run.saving.message}
-            </span>
-          ) : undefined
-        }
-      >
-        {r ? (
+    <div ref={top} className="mt-[clamp(3rem,5vw,5.25rem)] scroll-mt-[calc(var(--below-header)-1rem)] print:mt-0">
+      {r ? (
+        <>
           <ScoutingReportView
             report={r.report}
             grounding={r.grounding}
             meta={{ source: r.source, createdAt: r.created_at, scopeText: r.scope_text, question: r.params.question as string | null }}
+            actions={
+              <>
+                <ReportActions title={r.report.title} markdown={r.markdown}>
+                  <SaveButton saving={run.saving} onSave={onSave} />
+                </ReportActions>
+                {run.saving?.state === "failed" && (
+                  <div role="alert">
+                    <Flag tone="bad" sign="cross">
+                      The report could not be saved: {run.saving.message}
+                    </Flag>
+                  </div>
+                )}
+              </>
+            }
           />
-        ) : run.phase === "running" ? (
-          <ReportSkeleton engine={run.engine} />
-        ) : (
-          <RunProblem run={run} onRetry={onRetry} />
-        )}
-      </Panel>
+          <Section id="made" label="How it was made" title="How this report was made" className="no-print">
+            <div className="halves items-start gap-y-9">
+              <RunLog run={run} />
+              {r.usage && <Usage usage={r.usage} turns={r.turns} toolCalls={r.tool_calls} />}
+            </div>
+          </Section>
+        </>
+      ) : (
+        <Section id="run" label="Progress" title={RUN_TITLE[run.phase]} className="no-print" aside={<RunText run={run} onRetry={onRetry} />}>
+          <RunLog run={run} />
+        </Section>
+      )}
+    </div>
+  );
+}
 
-      {/* Phones: the progress comes first while there is no report to read yet. */}
-      <div className={cn("no-print flex min-w-0 flex-col gap-4", !r && "max-xl:order-first")}>
-        <RunLog run={run} />
-        {r && (
-          <Panel title="Figure check" info={GROUNDING_INFO}>
-            <GroundingSummary g={r.grounding} />
-          </Panel>
-        )}
-        {r?.usage && <Usage usage={r.usage} turns={r.turns} toolCalls={r.tool_calls} />}
-      </div>
+const RUN_TITLE: Record<Run["phase"], string> = { running: "Working on the report", done: "Report finished", error: "The report could not be generated", cancelled: "The run was stopped" };
+
+function RunText({ run, onRetry }: { run: Run; onRetry: () => void }) {
+  if (run.phase === "running")
+    return (
+      <p>
+        {run.engine === "claude"
+          ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
+          : "The rules are putting the report together. This takes a few seconds."}
+      </p>
+    );
+  const stopped = run.phase === "cancelled";
+  return (
+    <div role={stopped ? undefined : "alert"} className="flex flex-col items-start gap-3">
+      {stopped ? (
+        <p>The run was stopped before the report was finished.</p>
+      ) : (
+        <Flag tone="bad" sign="cross" className="items-start text-base text-foreground">
+          {run.error}
+        </Flag>
+      )}
+      <Button size="sm" variant="outline" onClick={onRetry} className="text-foreground">
+        {stopped ? "Run again" : "Try again"}
+      </Button>
     </div>
   );
 }
@@ -515,7 +589,7 @@ function SaveButton({ saving, onSave }: { saving: Saving | undefined; onSave: ()
       {saving?.state === "saved" ? (
         <Button asChild size="sm" variant="secondary">
           <ScopedLink href={`/reports?id=${saving.id}`}>
-            <Check /> Saved · open
+            <Check /> Saved: open it
           </ScopedLink>
         </Button>
       ) : (
@@ -531,11 +605,11 @@ function SaveButton({ saving, onSave }: { saving: Saving | undefined; onSave: ()
 }
 
 type StepState = "running" | "done" | "failed" | "stopped";
-const STEP: Record<StepState, { icon: LucideIcon; className: string; text: string }> = {
-  running: { icon: Loader2, className: "animate-spin text-primary", text: "Running" },
-  done: { icon: Check, className: "text-good", text: "Done" },
-  failed: { icon: CircleAlert, className: "text-bad", text: "Failed" },
-  stopped: { icon: CircleStop, className: "text-muted-foreground", text: "Stopped" },
+const STEP: Record<StepState, { mark: ReactNode; className: string; text: string }> = {
+  running: { mark: <Loader2 className="size-3.5 animate-spin" strokeWidth={2.6} />, className: "bg-foreground text-ink", text: "Running" },
+  done: { mark: <Check className="size-3.5" strokeWidth={2.6} />, className: "bg-muted text-foreground", text: "Done" },
+  failed: { mark: <X className="size-3.5" strokeWidth={2.6} />, className: "bg-bad text-ink", text: "Failed" },
+  stopped: { mark: <Square className="size-3" strokeWidth={2.6} />, className: "ring-1 ring-line ring-inset text-muted-foreground", text: "Stopped" },
 };
 const OPEN_STEP: Record<Run["phase"], StepState> = { running: "running", done: "done", error: "failed", cancelled: "stopped" };
 
@@ -548,6 +622,7 @@ function stepState(s: Step, last: boolean, phase: Run["phase"]): StepState {
 
 const PHASE: Record<Run["phase"], string> = { running: "Working on it…", done: "Report finished.", error: "The run failed.", cancelled: "The run was stopped." };
 
+/** Every step of the run with the time it took, and the clock of the whole run. */
 function RunLog({ run }: { run: Run }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -559,24 +634,26 @@ function RunLog({ run }: { run: Run }) {
   // The AI repeats a message when it starts another round of reading.
   const steps = run.steps.filter((s, i, all) => s.kind === "tool" || s.label !== all[i + 1]?.label);
   return (
-    <Panel title="Run log" action={<span className="tabular text-[11px] text-muted-foreground">{elapsed.toFixed(1)} s</span>} description={ENGINE[run.engine].name}>
-      <ol className="flex flex-col gap-1.5 text-xs">
+    <Panel title="Run log" description={`Written by: ${ENGINE[run.engine]}`} action={<span className="type-figure text-[2.25rem] tabular">{elapsed.toFixed(1)} s</span>}>
+      <ol>
         {steps.map((s, i) => {
-          const { icon: Icon, className, text } = STEP[stepState(s, i === steps.length - 1, run.phase)];
+          const { mark, className, text } = STEP[stepState(s, i === steps.length - 1, run.phase)];
           return (
-            <li key={s.key} className="flex items-start gap-2">
-              <Icon className={cn("mt-px size-3.5 shrink-0", className)} aria-hidden />
-              <div className="min-w-0 flex-1 break-words">
+            <li key={s.key} className="grid min-h-10 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-border py-2 text-sm first:border-t-0">
+              <span className={cn("grid size-5 place-items-center", className)} aria-hidden>
+                {mark}
+              </span>
+              <span className="min-w-0 break-words">
                 <span className="sr-only">{text}: </span>
                 <span className={cn(s.kind === "status" && "text-muted-foreground")}>{s.label}</span>
-                {s.error && <div className="text-[11px] text-bad">{s.error}</div>}
-              </div>
-              {s.ms !== undefined && <span className="tabular text-[11px] text-muted-foreground">{s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`}</span>}
+                {s.error && <span className="block text-xs text-muted-foreground">{s.error}</span>}
+              </span>
+              {s.ms !== undefined && <span className="tabular text-xs text-muted-foreground">{s.ms < 1000 ? `${s.ms} ms` : `${(s.ms / 1000).toFixed(1)} s`}</span>}
             </li>
           );
         })}
       </ol>
-      <p role="status" className={cn("text-xs text-muted-foreground", steps.length > 0 && "mt-2.5 border-t border-border pt-2.5")}>
+      <p role="status" className="border-t border-border pt-2.5 text-sm text-muted-foreground">
         {PHASE[run.phase]}
       </p>
     </Panel>
@@ -585,67 +662,34 @@ function RunLog({ run }: { run: Run }) {
 
 function Usage({ usage, turns, toolCalls }: { usage: S["TokenUsage"]; turns: number; toolCalls: number }) {
   const { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: output } = usage;
+  const row = "flex items-baseline justify-between gap-4 border-t border-border py-2 first:border-t-0";
   return (
     <Panel title="AI usage" description="For this report, all steps together">
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Steps / data requests</dt>
-        <dd className="tabular text-right">
-          {num(turns)} / {num(toolCalls)}
-        </dd>
+      <dl className="text-sm">
+        <div className={row}>
+          <dt>Steps / data requests</dt>
+          <dd className="type-figure text-[1.375rem]">
+            {num(turns)} / {num(toolCalls)}
+          </dd>
+        </div>
         {/* The API reports input in three parts; with prompt caching most of it is cache writes and reads. */}
-        <dt className="text-muted-foreground">Input tokens</dt>
-        <dd className="tabular text-right">{num(fresh + written + read)}</dd>
-        <dt className="pl-3 text-muted-foreground">written to cache</dt>
-        <dd className="tabular text-right text-muted-foreground">{num(written)}</dd>
-        <dt className="pl-3 text-muted-foreground">read from cache</dt>
-        <dd className="tabular text-right text-muted-foreground">{num(read)}</dd>
-        <dt className="text-muted-foreground">Output tokens</dt>
-        <dd className="tabular text-right">{num(output)}</dd>
+        <div className={row}>
+          <dt>Input tokens</dt>
+          <dd className="type-figure text-[1.375rem]">{num(fresh + written + read)}</dd>
+        </div>
+        <div className={cn(row, "text-muted-foreground")}>
+          <dt className="pl-4">written to cache</dt>
+          <dd className="tabular">{num(written)}</dd>
+        </div>
+        <div className={cn(row, "text-muted-foreground")}>
+          <dt className="pl-4">read from cache</dt>
+          <dd className="tabular">{num(read)}</dd>
+        </div>
+        <div className={row}>
+          <dt>Output tokens</dt>
+          <dd className="type-figure text-[1.375rem]">{num(output)}</dd>
+        </div>
       </dl>
     </Panel>
-  );
-}
-
-function ReportSkeleton({ engine }: { engine: Engine }) {
-  return (
-    <div className="flex flex-col gap-4" aria-busy="true">
-      <p className="text-xs text-pretty text-muted-foreground">
-        {engine === "claude"
-          ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
-          : "The rules are putting the report together. This takes a few seconds."}
-      </p>
-      <Skeleton className="h-6 w-2/3" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-5/6" />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex flex-col gap-2 pt-2">
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RunProblem({ run, onRetry }: { run: Run; onRetry: () => void }) {
-  if (run.phase === "cancelled")
-    return (
-      <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
-        The run was stopped before the report was finished.
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          Run again
-        </Button>
-      </div>
-    );
-  return (
-    <div role="alert" className="flex flex-col items-center justify-center gap-2 rounded-lg border border-bad/30 bg-bad/5 px-6 py-8 text-center">
-      <CircleAlert className="size-5 text-bad" aria-hidden />
-      <div className="text-sm font-medium">The report could not be generated</div>
-      <div className="max-w-md text-xs text-muted-foreground">{run.error}</div>
-      <Button size="sm" variant="outline" onClick={onRetry} className="mt-1">
-        Try again
-      </Button>
-    </div>
   );
 }

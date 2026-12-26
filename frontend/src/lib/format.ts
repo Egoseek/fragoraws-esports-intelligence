@@ -23,12 +23,6 @@ export function compact(v: number | null | undefined): string {
   return Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);
 }
 
-export function signedPct(v: number | null | undefined, digits = 0): string {
-  if (v === null || v === undefined) return DASH;
-  const s = (v * 100).toFixed(digits);
-  return `${v > 0 ? "+" : ""}${s} pp`;
-}
-
 export function date(v: string | null | undefined): string {
   if (!v) return DASH;
   return new Date(v).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
@@ -100,4 +94,9 @@ export function buyType(s: string | null | undefined): string {
 
 export function plural(n: number, word: string, pluralWord = `${word}s`) {
   return `${n.toLocaleString("en-US")} ${n === 1 ? word : pluralWord}`;
+}
+
+/** "Haven, Lotus and Split" */
+export function listOf(names: readonly string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { LoadingBlock } from "@/components/kit/states";
-import { PlayerOperatorView } from "@/components/views/operator-view";
+import { PageLoading } from "@/components/shell/desk";
+import { PlayerOperatorView } from "@/components/views/operator-player-view";
 
 export const metadata: Metadata = { title: "Operator profile" };
 
 export default function PlayerOperatorPage({ params }: PageProps<"/operator/[playerId]">) {
   return (
-    <Suspense fallback={<LoadingBlock rows={12} />}>
-      {params.then(({ playerId }) => <PlayerOperatorView id={decodeURIComponent(playerId)} />)}
+    <Suspense fallback={<PageLoading title="Operator profile" size="versus" left="plain" right="average" />}>
+      {params.then(({ playerId }) => (
+        <PlayerOperatorView id={decodeURIComponent(playerId)} />
+      ))}
     </Suspense>
   );
 }

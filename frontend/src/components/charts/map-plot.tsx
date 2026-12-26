@@ -1,85 +1,107 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { S } from "@/lib/api";
-import { INK } from "@/lib/palette";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { heatColors, heatPicture } from "@/lib/heat";
+import type { Outline } from "@/lib/outlines";
+import { INK, MAP, SERIES } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
-export type PlotPoint = { x: number; y: number; color: string; r?: number; tip?: ReactNode; x2?: number | null; y2?: number | null };
+/** `cross` marks the second position, for example the place where the victim died. `id` is for choosing the point from outside. */
+export type PlotPoint = { x: number; y: number; color: string; r?: number; tip?: ReactNode; x2?: number | null; y2?: number | null; cross?: boolean; id?: string | number };
 export type Bounds = { min_x: number | null; min_y: number | null; max_x: number | null; max_y: number | null } | null | undefined;
 export type SiteMark = { label: string; x: number; y: number };
 export type CalloutMark = { zone: string; region: string; x: number; y: number };
-export type Floor = S["MapFloor"] | null | undefined;
+/** World position to drawing position, and one screen pixel in drawing units. */
+export type Scale = { sx: (x: number) => number; sy: (y: number) => number; px: number };
 
-const PAD = 0.04;
+const PAD = 0.035;
 const W = 1000;
-const GROUND = "#081019";
-const FLOOR = "#132234";
+const REACH = 24; // screen pixels: how far from a point the pointer still picks it
+
+/** For drawing the duels one after the other (see "duels-draw" in globals.css). */
+const order = (i: number, part = "") => ({ "data-duel": part, style: { "--i": i } as CSSProperties });
 
 type Frame = { minX: number; maxX: number; minY: number; maxY: number };
 
-/** Width of the drawing on the screen, so that text keeps a readable size on phones. */
-function useWidth(ref: RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0);
+/** Size of the drawing on the screen, so that text keeps a readable size on phones. */
+function useSize(ref: RefObject<Element | null>, ready: boolean) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    const ro = new ResizeObserver(([{ contentRect: r }]) => setSize({ width: Math.round(r.width), height: Math.round(r.height) }));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
-  return width;
+  }, [ref, ready]);
+  return size;
 }
 
 /**
  * Top-down position plot in GRID world coordinates (x to the right, y up).
  * Not aligned to the in-game minimap art: orientation is the raw coordinate frame.
- * The floor is the area where players were logged. Callout labels (public valorant-api.com data)
- * share the frame; a label that would cover another one is left out and shown on hover instead.
- * Modes: points (each event, optional line to a second position) or density (binned).
+ * The outline is drawn from the places where players were logged. Callout labels (public valorant-api.com
+ * data) share the frame; a label that would cover another one is left out and shown on hover instead.
+ * Modes: points (each event, optional line to a second position) or density (a smooth heat map).
+ * It is as wide as its box and at most 80% of the window high; `[--map-height:…]` in `className` changes that. A
+ * `bare` one is exactly that high, so that the page does not jump when another map is chosen.
  */
 export function MapPlot({
   points,
   bounds,
-  floor,
+  outline,
   sites,
   callouts,
   highlightZone,
   mode = "points",
-  densityColor = "#338ced",
+  densityColor = SERIES[0],
   showLines = false,
+  overlay,
+  bare,
+  active,
+  onActive,
   className,
   ariaLabel,
 }: {
   points: PlotPoint[];
   bounds?: Bounds;
-  floor?: Floor;
+  outline?: Outline | null;
   sites?: SiteMark[];
   callouts?: CalloutMark[];
   highlightZone?: string | null;
   mode?: "points" | "density";
   densityColor?: string;
   showLines?: boolean;
+  /** Extra marks above the points and below the labels, such as numbers. */
+  overlay?: (scale: Scale) => ReactNode;
+  /** On the page itself: no ground around the map. */
+  bare?: boolean;
+  /** The `id` of a point that is chosen outside, for example in a list next to the map. */
+  active?: string | number | null;
+  /** The point under the pointer, or null. */
+  onActive?: (id: string | number | null) => void;
   className?: string;
   ariaLabel: string;
 }) {
+  const clip = useId();
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const width = useWidth(box);
-  const [hover, setHover] = useState<{ p: PlotPoint; sx: number; sy: number } | null>(null);
+  const [hover, setHover] = useState<{ p: PlotPoint; left: number; top: number } | null>(null);
   // Phones start without callouts: at that size they would hide the points.
   const [choice, setChoice] = useState<boolean | null>(null);
-  const labels = choice ?? width >= 480;
   // Site callouts are already drawn as site marks.
   const calloutMarks = useMemo(() => (callouts ?? []).filter((c) => !(sites?.length && c.region === "Site")), [callouts, sites]);
 
   const frame = useMemo<Frame | null>(() => {
     const xs: number[] = [];
     const ys: number[] = [];
+    if (outline) {
+      xs.push(outline.min_x, outline.min_x + outline.width * outline.unit);
+      ys.push(outline.max_y, outline.max_y - outline.height * outline.unit);
+    }
     if (bounds && [bounds.min_x, bounds.max_x, bounds.min_y, bounds.max_y].every((v) => v !== null)) {
       xs.push(bounds.min_x!, bounds.max_x!);
       ys.push(bounds.min_y!, bounds.max_y!);
-    } else {
+    } else if (!outline) {
       for (const p of points) {
         xs.push(p.x);
         ys.push(p.y);
@@ -93,143 +115,201 @@ export function MapPlot({
     if (!xs.length) return null;
     const [minX, maxX] = extent(xs);
     const [minY, maxY] = extent(ys);
-    const padX = (maxX - minX || 1) * PAD;
-    const padY = (maxY - minY || 1) * PAD;
-    return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY };
-  }, [bounds, points, sites, callouts]);
+    const pad = (Math.max(maxX - minX, maxY - minY) || 1) * PAD;
+    return { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
+  }, [bounds, outline, points, sites, callouts]);
 
+  const { width, height } = useSize(svg, frame !== null);
+  const labels = choice ?? width >= 480;
   const H = frame ? Math.round((W * (frame.maxY - frame.minY)) / (frame.maxX - frame.minX)) : 0;
-  // Density: square bins, opacity scaled by sqrt(count) relative to the busiest bin.
-  const bins = useDensity(mode === "density" ? points : [], frame, W, H);
+  const heat = useMemo(() => {
+    if (mode !== "density" || !frame) return null;
+    const unit = (frame.maxX - frame.minX) / W;
+    return heatPicture(
+      points.map((p) => ({ x: (p.x - frame.minX) / unit, y: (frame.maxY - p.y) / unit })),
+      W,
+      H,
+      densityColor,
+    );
+  }, [mode, points, frame, H, densityColor]);
 
-  if (!frame) return <div className={cn("grid h-64 place-items-center text-xs text-muted-foreground", className)}>No positions</div>;
+  if (!frame) return <div className={cn("grid h-64 place-items-center bg-card text-sm text-muted-foreground", className)}>No positions</div>;
 
-  const sx = (x: number) => ((x - frame.minX) / (frame.maxX - frame.minX)) * W;
-  const sy = (y: number) => ((frame.maxY - y) / (frame.maxY - frame.minY)) * H;
-  const px = W / Math.max(320, width || 700); // drawing units per screen pixel
-  const names = labels || highlightZone ? placeLabels(calloutMarks, sites ?? [], labels, highlightZone, 11 * px, sx, sy, H) : [];
-  const cell = floor ? (floor.size / (frame.maxX - frame.minX)) * W : 0;
+  const unit = (frame.maxX - frame.minX) / W; // world units per drawing unit
+  const sx = (x: number) => (x - frame.minX) / unit;
+  const sy = (y: number) => (frame.maxY - y) / unit;
+  const px = 1 / (width && height ? Math.min(width / W, height / H) : 0.7); // drawing units per screen pixel
+  const names = labels || highlightZone ? placeLabels(calloutMarks, sites ?? [], labels, highlightZone, 12 * px, sx, sy, H) : [];
+  const shape = outline && {
+    d: outline.path,
+    fillRule: "evenodd" as const,
+    transform: `translate(${sx(outline.min_x)} ${sy(outline.max_y)}) scale(${outline.unit / unit})`,
+  };
+  const dot = (p: PlotPoint) => (p.r ?? 4) * Math.max(px, 1.1);
+  const line = (p: PlotPoint) => p.x2 !== null && p.x2 !== undefined && p.y2 !== null && p.y2 !== undefined && { x1: sx(p.x), y1: sy(p.y), x2: sx(p.x2), y2: sy(p.y2) };
 
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (mode !== "points" || !svg.current) return;
-    const rect = svg.current.getBoundingClientRect();
-    const mx = ((e.clientX - rect.left) / rect.width) * W;
-    const my = ((e.clientY - rect.top) / rect.height) * H;
+  const onMove = (e: MouseEvent<SVGSVGElement>) => {
+    const matrix = mode === "points" ? svg.current?.getScreenCTM() : null;
+    if (!matrix || !box.current) return;
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     let best: PlotPoint | null = null;
-    let bd = (24 * W) / rect.width; // ~24px hit radius in screen space
-    bd *= bd;
+    let near = (REACH / matrix.a) ** 2;
     for (const p of points) {
-      const dx = sx(p.x) - mx;
-      const dy = sy(p.y) - my;
-      const d = dx * dx + dy * dy;
-      if (d < bd) {
-        bd = d;
+      const d = (sx(p.x) - at.x) ** 2 + (sy(p.y) - at.y) ** 2;
+      if (d < near) {
+        near = d;
         best = p;
       }
     }
-    setHover(best ? { p: best, sx: (sx(best.x) / W) * rect.width, sy: (sy(best.y) / H) * rect.height } : null);
+    onActive?.(best?.id ?? null);
+    if (!best) return setHover(null);
+    const place = new DOMPoint(sx(best.x), sy(best.y)).matrixTransform(matrix);
+    const frameBox = box.current.getBoundingClientRect();
+    setHover({ p: best, left: place.x - frameBox.left, top: place.y - frameBox.top });
+  };
+  const leave = () => {
+    setHover(null);
+    onActive?.(null);
+  };
+  const chosen = hover?.p ?? (active === null || active === undefined ? null : (points.find((p) => p.id === active) ?? null));
+  const chosenLine = chosen && showLines && line(chosen);
+  const ground = bare ? INK.surface : MAP.ground;
+  const cross = (p: PlotPoint, strong?: boolean) => {
+    const ends = p.cross && line(p);
+    return ends && <path d="M-4.5 -4.5 4.5 4.5M4.5 -4.5 -4.5 4.5" transform={`translate(${ends.x2} ${ends.y2}) scale(${px})`} stroke={strong ? INK.primary : p.color} strokeWidth={strong ? 3.2 : 2.4} fill="none" />;
   };
 
+  // Names and sites. Numbered marks lie on top of them, plain dots below.
+  const labelLayer = (
+    <>
+      {names.map((c) => (
+        <g key={c.zone} opacity={c.strong ? 1 : 0.9}>
+          <circle cx={c.cx} cy={c.cy} r={(c.strong ? 4 : 2) * px} fill={c.strong ? INK.primary : INK.secondary}>
+            <title>{c.zone}</title>
+          </circle>
+          {c.text && (
+            <text
+              x={c.cx}
+              y={c.ty}
+              textAnchor="middle"
+              fontSize={(c.strong ? 14 : 12) * px}
+              fontWeight={c.strong ? 700 : 500}
+              fill={c.strong ? INK.primary : MAP.label}
+              style={{ paintOrder: "stroke" }}
+              stroke={ground}
+              strokeWidth={3 * px}
+              strokeLinejoin="round"
+            >
+              {c.zone}
+            </text>
+          )}
+        </g>
+      ))}
+      {sites?.map((s) => {
+        // The zone "A Site" has no callout mark of its own, so its site mark stands out instead.
+        const strong = highlightZone === `${s.label} Site`;
+        return (
+          <g key={s.label}>
+            <circle
+              cx={sx(s.x)}
+              cy={sy(s.y)}
+              r={(strong ? 18 : 14) * px}
+              fill={ground}
+              fillOpacity={strong ? 0.85 : 0.6}
+              stroke={INK.primary}
+              strokeOpacity={strong ? 1 : 0.75}
+              strokeWidth={(strong ? 2.5 : 1.25) * px}
+            />
+            <text x={sx(s.x)} y={sy(s.y) + (strong ? 5.5 : 4.5) * px} textAnchor="middle" fontSize={(strong ? 16 : 13) * px} fontWeight={700} fill={INK.primary}>
+              {s.label}
+            </text>
+          </g>
+        );
+      })}
+    </>
+  );
+
   return (
-    <div ref={box} className={cn("relative w-full", className)}>
+    <div ref={box} className={cn("relative w-full phone:flex phone:flex-col", className)}>
       <svg
         ref={svg}
         viewBox={`0 0 ${W} ${H}`}
-        className="h-auto w-full rounded-lg ring-1 ring-border"
-        style={{ background: GROUND }}
+        className={cn("w-full", bare ? "h-(--map-height,32rem)" : "h-auto max-h-(--map-height,max(24rem,80vh))")}
+        style={bare ? undefined : { background: ground }}
         role="img"
         aria-label={ariaLabel}
         onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        onMouseLeave={leave}
       >
-        {floor && (
-          <g fill={FLOOR} shapeRendering="crispEdges">
-            {floor.runs.map(([row, col, n]) => (
-              <rect key={`${row}:${col}`} x={sx(floor.x + col * floor.size)} y={sy(floor.y + (row + 1) * floor.size)} width={cell * n} height={cell} />
+        {shape && (
+          <>
+            <clipPath id={clip}>
+              <path {...shape} clipRule="evenodd" />
+            </clipPath>
+            <path {...shape} fill={MAP.floor} />
+          </>
+        )}
+        {heat && <image href={heat} width={W} height={H} preserveAspectRatio="none" clipPath={shape ? `url(#${clip})` : undefined} />}
+        {shape && <path {...shape} fill="none" stroke={MAP.wall} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+        {overlay && labelLayer}
+        {mode === "points" && (
+          <g opacity={chosenLine ? (chosen.cross ? 0.22 : 0.45) : 1} className="transition-opacity duration-150">
+            {showLines &&
+              points.map((p, i) => {
+                const ends = line(p);
+                return ends && <line key={`l${i}`} {...ends} {...(p.cross ? order(i) : {})} pathLength={1} stroke={p.color} strokeOpacity={p.cross ? 0.8 : 0.38} strokeWidth={(p.cross ? 1.5 : 1.2) * px} />;
+              })}
+            {points.map((p, i) => p.cross && <g key={`x${i}`} {...order(i, "end")}>{cross(p)}</g>)}
+            {points.map((p, i) => (
+              <circle key={i} {...(p.cross ? order(i) : {})} cx={sx(p.x)} cy={sy(p.y)} r={dot(p)} fill={p.color} fillOpacity={p.cross ? 1 : 0.88} stroke={INK.surface} strokeWidth={px} />
             ))}
           </g>
         )}
-        {mode === "density" &&
-          bins.cells.map((c) => (
-            <rect key={c.k} x={c.x} y={c.y} width={bins.size} height={bins.size} fill={densityColor} opacity={0.08 + 0.85 * Math.sqrt(c.n / bins.max)} rx={2} />
-          ))}
-        {mode === "points" &&
-          showLines &&
-          points.map((p, i) =>
-            p.x2 !== null && p.x2 !== undefined && p.y2 !== null && p.y2 !== undefined ? (
-              <line key={`l${i}`} x1={sx(p.x)} y1={sy(p.y)} x2={sx(p.x2)} y2={sy(p.y2)} stroke={p.color} strokeOpacity={0.35} strokeWidth={1.5} />
-            ) : null,
-          )}
-        {mode === "points" &&
-          points.map((p, i) => (
-            <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={(p.r ?? 4) * (W / 600)} fill={p.color} fillOpacity={0.85} stroke={INK.surface} strokeWidth={1.5} />
-          ))}
-        {hover && <circle cx={sx(hover.p.x)} cy={sy(hover.p.y)} r={9 * (W / 600)} fill="none" stroke={INK.primary} strokeWidth={2} />}
-        {names.map((c) => (
-          <g key={c.zone} opacity={c.strong ? 1 : 0.9}>
-            <circle cx={c.cx} cy={c.cy} r={(c.strong ? 4 : 2) * px} fill={c.strong ? INK.primary : INK.secondary}>
-              <title>{c.zone}</title>
-            </circle>
-            {c.text && (
-              <text
-                x={c.cx}
-                y={c.ty}
-                textAnchor="middle"
-                fontSize={(c.strong ? 13 : 11) * px}
-                fontWeight={c.strong ? 700 : 500}
-                fill={c.strong ? INK.primary : "#b4bfcb"}
-                style={{ paintOrder: "stroke" }}
-                stroke={GROUND}
-                strokeWidth={3 * px}
-                strokeLinejoin="round"
-              >
-                {c.zone}
-              </text>
-            )}
+        {overlay?.({ sx, sy, px })}
+        {!overlay && labelLayer}
+        {chosen && (
+          <g pointerEvents="none">
+            {chosenLine && <line {...chosenLine} stroke={chosen.cross ? chosen.color : INK.primary} strokeWidth={(chosen.cross ? 3 : 2) * px} strokeLinecap="round" />}
+            {cross(chosen, true)}
+            {chosen.cross && <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen)} fill={chosen.color} />}
+            <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen) + 4 * px} fill="none" stroke={INK.primary} strokeWidth={2 * px} />
           </g>
-        ))}
-        {sites?.map((s) => {
-          // The zone "A Site" has no callout mark of its own, so its site mark stands out instead.
-          const strong = highlightZone === `${s.label} Site`;
-          return (
-            <g key={s.label}>
-              <circle
-                cx={sx(s.x)}
-                cy={sy(s.y)}
-                r={(strong ? 18 : 14) * px}
-                fill={GROUND}
-                fillOpacity={strong ? 0.85 : 0.55}
-                stroke={INK.primary}
-                strokeOpacity={strong ? 1 : 0.7}
-                strokeWidth={(strong ? 2.5 : 1) * px}
-                strokeDasharray={strong ? undefined : `${4 * px} ${3 * px}`}
-              />
-              <text x={sx(s.x)} y={sy(s.y) + (strong ? 5.5 : 4.5) * px} textAnchor="middle" fontSize={(strong ? 16 : 13) * px} fontWeight={700} fill={INK.primary}>
-                {s.label}
-              </text>
-            </g>
-          );
-        })}
+        )}
       </svg>
       {calloutMarks.length > 0 && (
         <button
           type="button"
           onClick={() => setChoice(!labels)}
           aria-pressed={labels}
-          className="absolute top-2 right-2 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground ring-1 ring-border backdrop-blur hover:text-foreground print:hidden"
+          className="absolute top-0 right-0 h-7.5 bg-muted px-3 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground phone:static phone:order-first phone:mb-2 phone:self-end print:hidden"
         >
           {labels ? "Hide callouts" : "Show callouts"}
         </button>
       )}
       {hover?.p.tip && (
         <div
-          className="pointer-events-none absolute z-10 min-w-40 -translate-x-1/2 -translate-y-[calc(100%+12px)] rounded-lg bg-popover px-3 py-2 text-xs shadow-xl ring-1 ring-border"
-          style={{ left: Math.max(84, Math.min((width || 700) - 84, hover.sx)), top: hover.sy }}
+          className="pointer-events-none absolute z-10 min-w-40 -translate-x-1/2 -translate-y-[calc(100%+14px)] bg-foreground px-3 py-2 text-xs font-medium text-ink [&_.text-foreground]:text-ink [&_.text-muted-foreground]:text-ink/75"
+          style={{ left: Math.max(84, Math.min((width || 700) - 84, hover.left)), top: hover.top }}
         >
           {hover.p.tip}
         </div>
       )}
     </div>
+  );
+}
+
+/** The steps of the heat map from few to many. `what` names the counted things, e.g. "deaths". */
+export function HeatLegend({ color, what }: { color: string; what: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      Few
+      <span className="inline-flex" aria-hidden>
+        {heatColors(color).map((c) => (
+          <span key={c.join()} className="h-2.5 w-3.5" style={{ background: `rgb(${c.join(" ")})` }} />
+        ))}
+      </span>
+      Many {what}
+    </span>
   );
 }
 
@@ -273,22 +353,4 @@ function placeLabels(
     }
     return { zone: c.zone, cx, cy, ty: cy, strong, text: false };
   });
-}
-
-function useDensity(points: PlotPoint[], frame: Frame | null, width: number, height: number) {
-  return useMemo(() => {
-    const size = width / 48;
-    const counts = new Map<string, { x: number; y: number; n: number; k: string }>();
-    if (!frame) return { cells: [], size, max: 1 };
-    for (const p of points) {
-      const cx = Math.floor((((p.x - frame.minX) / (frame.maxX - frame.minX)) * width) / size);
-      const cy = Math.floor((((frame.maxY - p.y) / (frame.maxY - frame.minY)) * height) / size);
-      const k = `${cx}:${cy}`;
-      const c = counts.get(k);
-      if (c) c.n += 1;
-      else counts.set(k, { x: cx * size, y: cy * size, n: 1, k });
-    }
-    const cells = [...counts.values()];
-    return { cells, size, max: Math.max(1, ...cells.map((c) => c.n)) };
-  }, [points, frame, width, height]);
 }

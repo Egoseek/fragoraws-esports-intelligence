@@ -91,6 +91,8 @@ class TeamStats(Model):
     pistol_win_rate: float | None
     pistols_played: int
     first_kill_rate: float | None
+    # Rounds with a first kill. A few rounds end without any kill.
+    first_kill_rounds: int
     plant_rate: float | None
     kd: float | None
 
@@ -141,6 +143,17 @@ class MatchItem(Model):
     team2_score: int
     winner_team_id: str | None
     maps: list[MapScore] = []
+
+
+class MeetingLineup(Model):
+    team_id: str
+    same: int = Field(description="Players of the team's latest five who also played in this series")
+    others: list[str] = Field(description="Players of this series who are not in the latest five")
+
+
+class Meeting(MatchItem):
+    """An earlier series between two teams. A record against another line-up says less about the next match."""
+    lineups: list[MeetingLineup] = []
 
 
 class MatchPage(Model):
@@ -247,6 +260,9 @@ class MapFrequency(Model):
     games: int
     rounds: int
     atk_round_win_rate: float | None
+    atk_low: float | None
+    atk_high: float | None
+    favors: Literal["attack", "defense"] | None
 
 
 class LeaderboardPlayer(PlayerStats):
@@ -542,7 +558,7 @@ class PrepOut(Model):
     matchups: list[Matchup]
     maps: list[PrepMap]
     sites: list[PrepSite]
-    head_to_head: list[MatchItem]
+    head_to_head: list[Meeting]
     recent_maps: int
     recent_series: int
     min_maps: int
@@ -862,6 +878,10 @@ class MapSummary(Model):
     rounds: int
     avg_rounds_per_game: float | None
     atk_round_win_rate: float | None
+    # Its 90% interval, and the side that wins clearly more than half of the rounds.
+    atk_low: float | None
+    atk_high: float | None
+    favors: Literal["attack", "defense"] | None
     pistol_atk_win_rate: float | None
     plant_rate: float | None
     post_plant_atk_win_rate: float | None
@@ -956,12 +976,25 @@ class MapDetail(Model):
     callouts: list[Callout] = []
 
 
-class MapFloor(Model):
-    """Floor shape from logged positions: runs of square cells [row, first column, length] of side `size`."""
-    x: float
-    y: float
-    size: float
-    runs: list[tuple[int, int, int]]
+class OutlineSite(Model):
+    site: str
+    x: int
+    y: int
+
+
+class MapOutline(Model):
+    """The floor as an SVG path in a box of `width` x `height` units, drawn from logged positions.
+
+    A world position (x, y) is at ((x - min_x) / unit, (max_y - y) / unit) in the drawing.
+    """
+    map: str
+    path: str
+    width: int
+    height: int
+    min_x: float
+    max_y: float
+    unit: float
+    sites: list[OutlineSite]
 
 
 class MapGeometryOut(Model):
@@ -970,7 +1003,7 @@ class MapGeometryOut(Model):
     sites: list[SiteCentroid]
     bounds: Bounds | None
     site_label_source: Literal["callout", "positional"] | None
-    floor: MapFloor | None
+    outline: MapOutline | None
 
 
 # ───────────────────────── operator ─────────────────────────

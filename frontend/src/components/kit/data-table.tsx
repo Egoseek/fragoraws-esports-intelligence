@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "./info-tip";
 
@@ -16,6 +17,9 @@ export type Column<T> = {
   className?: string;
   headerClassName?: string;
 };
+
+/** The text of the outer columns stands on the edges of the page. */
+const EDGES = "first:pl-0 last:pr-0";
 
 /** [ref, onScroll, wide, hidden]: `wide` when the table is wider than its box, `hidden` while there are columns to the right. */
 function useOverflow() {
@@ -40,10 +44,11 @@ function useOverflow() {
 }
 
 /**
- * Client-sortable table. Null values always sort last. `rowHref` makes rows
- * navigable (click / Enter); the first link inside the row stays the accessible target.
- * When the table is wider than its panel, the first column stays in place and the right
- * edge fades to show that there is more to scroll to.
+ * Client-sortable table on the page background: thin lines between the rows, no box. Null values always sort last.
+ * `rowHref` makes rows navigable (click); the first link inside the row stays the accessible target. When the table
+ * is wider than its place, the first column stays and the right edge fades to show that there is more to scroll to.
+ * Otherwise the header stays under the strip of the page while the rows scroll. A long list starts with its first
+ * `limit` rows in the chosen order, and a button below it shows the rest.
  */
 export function DataTable<T>({
   columns,
@@ -54,9 +59,12 @@ export function DataTable<T>({
   defaultDir = "desc",
   dense,
   maxHeight,
+  limit,
+  unit = "rows",
   className,
   caption,
   highlight,
+  mark = "ours",
   onRowHover,
 }: {
   columns: Column<T>[];
@@ -67,9 +75,14 @@ export function DataTable<T>({
   defaultDir?: "asc" | "desc";
   dense?: boolean;
   maxHeight?: number;
+  limit?: number;
+  /** What the rows are, for the button: "Show all 152 teams". */
+  unit?: string;
   className?: string;
   caption?: string;
   highlight?: (row: T) => boolean;
+  /** What a highlighted row means: one of our teams (blue), or the row that was chosen. */
+  mark?: "ours" | "chosen";
   /** Hover/focus callback (null on leave), e.g. to highlight the row's item in a linked chart. */
   onRowHover?: (row: T | null) => void;
 }) {
@@ -92,6 +105,11 @@ export function DataTable<T>({
     });
   }, [rows, columns, sortKey, dir]);
 
+  const [open, setOpen] = useState(false);
+  // A few more rows than the limit are not worth a button.
+  const cut = limit !== undefined && !open && sorted.length > limit * 1.2;
+  const shown = cut ? sorted.slice(0, limit) : sorted;
+
   const toggle = (key: string) => {
     if (sortKey === key) setDir(dir === "asc" ? "desc" : "asc");
     else {
@@ -101,17 +119,18 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={cn("relative", className)}>
+    // On paper a short table stays in one piece, and a long one starts where a few rows fit below its head.
+    <div className={cn("relative isolate", shown.length <= 8 ? "print:break-inside-avoid" : "long-table", className)}>
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="relative scrollbar-thin overflow-auto rounded-lg ring-1 ring-border"
+        className={cn("relative", (wide || maxHeight) && "scrollbar-thin overflow-auto")}
         style={maxHeight ? { maxHeight } : undefined}
       >
         {/* The lines belong to the cells, not the rows: a collapsed border is painted under the fixed first column. */}
-        <table className="w-full border-separate border-spacing-0 text-[13px]">
+        <table className="w-full border-separate border-spacing-0 text-sm">
           {caption && <caption className="sr-only">{caption}</caption>}
-          <thead className="sticky top-0 z-20 bg-panel">
+          <thead className={cn("sticky z-20 bg-background", wide || maxHeight ? "top-0" : "top-[calc(var(--bug)+var(--desk))]")}>
             <tr>
               {columns.map((c, ci) => {
                 const active = sortKey === c.key;
@@ -122,20 +141,21 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : undefined}
                     className={cn(
-                      "border-b border-border py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase",
+                      "border-b border-line pt-1 pb-2 align-bottom text-xs font-medium text-muted-foreground",
                       // Numeric headers may take two lines, so many-column tables stay narrow.
-                      dense ? "px-2 first:pl-3 last:pr-3" : "px-3",
+                      dense ? "px-2" : "px-2.5",
+                      EDGES,
                       dense && c.align === "right" ? "leading-tight" : "whitespace-nowrap",
-                      ci === 0 && wide && "sticky left-0 z-10 bg-panel",
+                      ci === 0 && wide && "sticky left-0 z-10 bg-background",
                       c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
                       c.headerClassName,
                     )}
                   >
-                    <span className={cn("inline-flex items-center gap-1", c.align === "right" && "flex-row-reverse")}>
+                    <span className={cn("flex min-h-5 items-center gap-1", c.align === "right" ? "flex-row-reverse" : c.align === "center" && "justify-center")}>
                       {c.sort ? (
-                        <button type="button" onClick={() => toggle(c.key)} className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", c.align === "right" && "text-right", active && "text-foreground")}>
+                        <button type="button" onClick={() => toggle(c.key)} className={cn("inline-flex items-center gap-1 hover:text-foreground focus-visible:-outline-offset-2", c.align === "right" && "text-right", active && "font-semibold text-foreground")}>
                           {c.header}
-                          <Icon className={cn("size-3 shrink-0", !active && "opacity-40")} aria-hidden />
+                          <Icon className={cn("size-3 shrink-0", !active && "opacity-45")} aria-hidden />
                         </button>
                       ) : (
                         c.header
@@ -148,7 +168,7 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {sorted.map((row, i) => {
+            {shown.map((row, i) => {
               const href = rowHref?.(row);
               return (
                 <tr
@@ -158,19 +178,20 @@ export function DataTable<T>({
                   onMouseLeave={onRowHover ? () => onRowHover(null) : undefined}
                   className={cn(
                     "group/row",
-                    href && "cursor-pointer hover:bg-row-hover",
-                    onRowHover && !href && "hover:bg-row-hover",
-                    highlight?.(row) && "bg-row-mark",
+                    href && "cursor-pointer",
+                    highlight?.(row) ? (mark === "ours" ? "bg-row-mark [--band:var(--row-mark)]" : "bg-accent [--band:var(--accent)]") : (href || onRowHover) && "hover:bg-muted hover:[--band:var(--muted)]",
                   )}
                 >
                   {columns.map((c, ci) => (
                     <td
                       key={c.key}
                       className={cn(
-                        "border-b border-border/60 whitespace-nowrap group-last/row:border-b-0",
-                        dense ? "px-2 py-1.5 first:pl-3 last:pr-3" : "px-3 py-2.5",
+                        "border-b border-border whitespace-nowrap",
+                        dense ? "h-10 px-2 py-1" : "h-12 px-2.5 py-1.5",
+                        EDGES,
+                        !wide && !maxHeight && [ci === 0 && "band-start", ci === columns.length - 1 && "band-end"],
                         // Opaque, because the other columns scroll underneath it.
-                        ci === 0 && wide && "sticky left-0 z-10 bg-card",
+                        ci === 0 && wide && "sticky left-0 z-10 bg-background",
                         ci === 0 && wide && (href || onRowHover) && "group-hover/row:bg-inherit",
                         ci === 0 && wide && highlight?.(row) && "bg-inherit",
                         c.align === "right" ? "tabular text-right" : c.align === "center" ? "text-center" : "text-left",
@@ -186,7 +207,12 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
-      {moreToTheRight && <div aria-hidden className="pointer-events-none absolute inset-y-px right-px z-20 w-10 rounded-r-lg bg-gradient-to-l from-card to-transparent print:hidden" />}
+      {moreToTheRight && <div aria-hidden className={cn("pointer-events-none absolute top-0 right-0 z-20 w-12 bg-gradient-to-l from-background to-transparent print:hidden", cut ? "bottom-14" : "bottom-0")} />}
+      {cut && (
+        <button type="button" onClick={() => setOpen(true)} className="no-print mt-3 flex h-11 w-full items-center justify-center bg-card text-sm font-semibold hover:bg-accent">
+          Show all {num(sorted.length)} {unit}
+        </button>
+      )}
     </div>
   );
 }

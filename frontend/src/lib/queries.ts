@@ -1,8 +1,9 @@
 "use client";
 
-import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { keepPreviousData, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMemo, useSyncExternalStore } from "react";
 import { api, type Params, type S } from "./api";
+import { homeTeams } from "./teams";
 
 const noopSubscribe = () => () => {};
 
@@ -47,5 +48,22 @@ export function useApi<T>(path: string | null, params?: Params, opts?: { staleTi
   return useHydrated() ? query : serverResult<T>(path !== null);
 }
 
+/** Several maps at once, for example all maps of a match. Opening one of them later is instant. */
+export function useGames(ids: string[]): UseQueryResult<S["GameDetail"], Error>[] {
+  const queries = useQueries({
+    queries: ids.map((id) => {
+      const path = `/games/${encodeURIComponent(id)}`;
+      return { queryKey: [path, {}], queryFn: ({ signal }: { signal: AbortSignal }) => api.get<S["GameDetail"]>(path, undefined, signal), staleTime: 5 * 60_000 };
+    }),
+  });
+  return useHydrated() ? queries : ids.map(() => serverResult<S["GameDetail"]>(true));
+}
+
 export const useStatus = () => useApi<S["StatusOut"]>("/status", undefined, { staleTime: 30_000 });
 export const useFilters = () => useApi<S["FiltersOut"]>("/filters", undefined, { staleTime: 30 * 60_000 });
+
+/** The ids of the teams this app is made for. They stand on the left and are blue on every page. */
+export function useOurs(): ReadonlySet<string> {
+  const { data } = useFilters();
+  return useMemo(() => new Set(homeTeams(data?.teams ?? []).map((t) => t.id)), [data]);
+}
