@@ -6,6 +6,25 @@ import { useApi, useFilters } from "./queries";
 import { useScope } from "./scope";
 import { homeTeams, opponentsOf } from "./teams";
 
+/** The two teams that the reader chose for an analysis ("us" and "them" in the address). Nobody is filled in. */
+export function useChosenTeams() {
+  const { searchParams, setParams } = useScope();
+  const { data, isPending } = useFilters();
+  const us = searchParams.get("us") ?? undefined;
+  const them = searchParams.get("them") ?? undefined;
+  return {
+    us,
+    them,
+    teams: data?.teams ?? [],
+    /** Two different teams are chosen. */
+    ready: !!us && !!them && us !== them,
+    /** The names are not known yet. */
+    waiting: isPending,
+    pickUs: (id: string | null) => setParams({ us: id }),
+    pickThem: (id: string | null) => setParams({ them: id }),
+  };
+}
+
 /** The two teams of a page: those in the address ("us" and "them"), otherwise our team and its latest opponent. */
 export function useMatchup() {
   const { params, searchParams, setParams } = useScope();

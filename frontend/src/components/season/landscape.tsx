@@ -2,19 +2,19 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { city, fir, forest, grove, ground, HIGH, house, mountains, stars, treeLights, WIDE, type House, type Layer, type Spot } from "@/lib/season/land";
-import type { Style } from "@/lib/season/names";
+import { fir, forest, grove, ground, HIGH, house, mountains, stars, treeLights, WIDE, type House, type Layer, type Spot } from "@/lib/season/land";
 
 /**
- * The end of a page in a season. The colors are in src/app/season.css.
+ * The end of a page in the season style: a village below the mountains, and in the middle the big tree between the
+ * digits of the new year. The colors are in src/app/season.css.
  *
- * It lies in several sheets on top of each other. What shines (stars, windows, lights) has sheets of its own that only
- * get brighter and darker as a whole: the graphics card does that alone, and the page has nothing to do.
+ * It lies in several sheets on top of each other. What shines (stars, lights) has sheets of its own that only get
+ * brighter and darker as a whole: the graphics card does that alone, and the page has nothing to do.
  */
-export default function Landscape({ style, year }: { style: Style; year: number }) {
+export default function Landscape({ year }: { year: number }) {
   return (
     <>
-      {style === "winter" && <i className="aurora" />}
+      <i className="aurora" />
       {STARS.map((some, i) => (
         <Sheet key={i} className="stars" group={i}>
           {some.map((s, k) => (
@@ -22,8 +22,8 @@ export default function Landscape({ style, year }: { style: Style; year: number 
           ))}
         </Sheet>
       ))}
-      {style === "winter" ? <Mountains /> : style === "christmas" ? <Village /> : <City year={year} />}
-      {style !== "winter" && <TreeLights />}
+      <Village year={year} />
+      <TreeLights />
     </>
   );
 }
@@ -80,13 +80,25 @@ const Houses = ({ all }: { all: House[] }) =>
     </g>
   ));
 
-/* ───────────── winter ───────────── */
+/* ───────────── the village ───────────── */
 
 const PEAKS = mountains(21, 9, 214, 84, 172);
-const CABIN = [house(1010, 214, 84, 40, 38, 1, true)];
-const WOOD = { far: forest(3, 120, 208, 14, 32), near: grove(4, [[-20, 330, 13, 52, 118, 216], [380, 640, 6, 34, 62, 210], [1100, 1240, 4, 40, 76, 212], [1290, 1620, 13, 54, 120, 216]]) };
+const FAR = forest(3, 120, 208, 14, 32);
+/** The digits of the year stand between 570 and 1030, so nothing is built there. */
+const HOUSES = [
+  house(268, 216, 86, 42, 40, 0, true),
+  house(376, 220, 72, 56, 36, 1),
+  house(1140, 218, 88, 46, 42, 1, true),
+  house(1244, 220, 74, 58, 38, 0),
+  house(1346, 216, 92, 42, 44, 2, true),
+];
+const TREES = grove(6, [[-20, 200, 8, 54, 104, 214], [440, 540, 3, 44, 74, 212], [1046, 1090, 2, 40, 62, 212], [1406, 1620, 8, 54, 106, 214]]);
 
-function Mountains() {
+const BACK = ground(31, 216, 16, 210);
+const FRONT = ground(47, 238, 17, 260);
+
+function Village({ year }: { year: number }) {
+  const [first, last] = [String(year).slice(0, 2), String(year).slice(2)];
   return (
     <Sheet>
       <Firs />
@@ -98,87 +110,25 @@ function Mountains() {
           <path d={m.snowShade} className="peak-shade" />
         </g>
       ))}
-      <path d={WOOD.far} className="wood" />
+      <path d={FAR} className="wood" />
       <path d={BACK} className="ground-back" />
-      <Houses all={CABIN} />
-      <Trees at={WOOD.near} />
-      <path d={FRONT} className="ground" />
-    </Sheet>
-  );
-}
-
-const BACK = ground(31, 216, 16, 210);
-const FRONT = ground(47, 238, 17, 260);
-
-/* ───────────── Christmas ───────────── */
-
-const HOUSES = [
-  house(268, 216, 86, 42, 40, 0, true),
-  house(372, 220, 72, 56, 36, 1),
-  house(556, 218, 92, 44, 44, 2, true),
-  house(1048, 218, 88, 46, 42, 1, true),
-  house(1236, 220, 74, 58, 38, 0),
-  house(1338, 216, 92, 42, 44, 2, true),
-];
-const YARD = { far: forest(8, 110, 206, 18, 40), hills: ground(13, 208, 34, 240), back: grove(6, [[-20, 200, 8, 54, 104, 214], [430, 500, 2, 44, 70, 212], [1120, 1190, 2, 46, 72, 212], [1400, 1620, 8, 54, 106, 214]]), front: grove(12, [[640, 700, 2, 40, 58, 226], [900, 965, 2, 38, 60, 226]]) };
-
-function Village() {
-  return (
-    <Sheet>
-      <Firs />
-      <path d={YARD.hills} className="hill" />
-      <path d={YARD.far} className="wood" />
-      <path d={BACK} className="ground-back" />
-      <Trees at={YARD.back} />
+      <Trees at={TREES} />
       <Houses all={HOUSES} />
-      <Trees at={YARD.front} />
       <path d={FRONT} className="ground" />
+      <g className="year" fontSize="96">
+        {([[first, 702, "end"], [last, 898, "start"]] as const).map(([text, x, anchor]) => (
+          <g key={anchor} textAnchor={anchor}>
+            <text x={x} y="233" className="year-back">
+              {text}
+            </text>
+            <text x={x} y="230">
+              {text}
+            </text>
+          </g>
+        ))}
+      </g>
       <BigTree />
     </Sheet>
-  );
-}
-
-/* ───────────── New Year ───────────── */
-
-const TOWN = { far: city(5, 44, 214, 60, 158, 0.16, 1), near: city(16, 30, 220, 36, 128, 0.34, 4, 150) };
-
-function City({ year }: { year: number }) {
-  const [first, last] = [String(year).slice(0, 2), String(year).slice(2)];
-  return (
-    <>
-      <Sheet>
-        <g className="town-far">
-          <path d={TOWN.far.walls} />
-          <path d={TOWN.far.windows[0]} className="window" />
-        </g>
-        <g className="town">
-          <path d={TOWN.near.walls} />
-          <path d={TOWN.near.roofs} className="snow" />
-          <path d={TOWN.near.windows[0]} className="window" />
-        </g>
-      </Sheet>
-      {TOWN.near.windows.slice(1).map((d, i) => (
-        <Sheet key={i} className="windows" group={i}>
-          <path d={d} className="window" />
-        </Sheet>
-      ))}
-      <Sheet>
-        <path d={FRONT} className="ground" />
-        <g className="year" fontSize="96">
-          {([[first, 702, "end"], [last, 898, "start"]] as const).map(([text, x, anchor]) => (
-            <g key={anchor} textAnchor={anchor}>
-              <text x={x} y="233" className="year-back">
-                {text}
-              </text>
-              <text x={x} y="230">
-                {text}
-              </text>
-            </g>
-          ))}
-        </g>
-        <BigTree />
-      </Sheet>
-    </>
   );
 }
 

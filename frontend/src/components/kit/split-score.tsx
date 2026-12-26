@@ -13,7 +13,7 @@ export function SplitScore({ name, left, right, winner, className }: { name?: Re
   return (
     <div className={cn("grid h-8.5 items-center bg-card text-sm", name !== undefined && "grid-cols-[6.25rem_1fr] gap-2 pl-3.5", className)}>
       {name !== undefined && <span className="truncate">{name}</span>}
-      <span className="flex h-full">
+      <span data-grow="seam" className="flex h-full">
         <span className={cn(part, winner === "left" ? "bg-us text-ink" : "bg-us-dim")} style={{ width: `${share.toFixed(2)}%` }}>
           {left ?? "–"}
         </span>
@@ -29,7 +29,7 @@ export function SplitScore({ name, left, right, winner, className }: { name?: Re
 export function SeriesScore({ left, right, scores, winner, className }: { left: ReactNode; right: ReactNode; scores: [number | null, number | null]; winner: "left" | "right" | null; className?: string }) {
   const side = "flex min-w-0 items-center justify-between gap-3 px-3.5";
   return (
-    <div className={cn("grid h-16 grid-cols-2", className)}>
+    <div data-grow="seam" className={cn("grid h-16 grid-cols-2", className)}>
       <div className={cn(side, winner === "left" ? "bg-us text-ink" : "bg-us-dim")}>
         <span className="type-wide truncate text-lg leading-none">{left}</span>
         <span className="type-figure text-[2.875rem]">{scores[0] ?? "–"}</span>

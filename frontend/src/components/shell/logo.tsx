@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ScopedLink } from "@/components/domain/links";
+import { BLUE_WING, MARK, WHITE_WING, WING_BLUE } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
-/** The name of the app. Its mark is a small board, not an official Cloud9 logo. */
+/** The mark and the name of the app. */
 export function Logo({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
-  const link = { href: "/", className: "flex shrink-0 items-center gap-2.5", "aria-label": "Cloud9 Esports Intelligence, home" };
+  const link = { href: "/", className: "brand flex shrink-0 items-center gap-2.5", "aria-label": "Cloud9 Esports Intelligence, home" };
   const name = (
     <>
       <span className="brand-mark" aria-hidden>
-        <i />
-        <i />
+        <svg viewBox={`0 0 ${MARK.w} ${MARK.h}`}>
+          <path d={BLUE_WING} fill={WING_BLUE} />
+          <path d={WHITE_WING} fill="currentcolor" />
+        </svg>
       </span>
       <span className={cn("leading-none", className)}>
         <span className="block text-sm leading-[1.05] font-bold [font-stretch:118%]">Cloud9 Esports</span>

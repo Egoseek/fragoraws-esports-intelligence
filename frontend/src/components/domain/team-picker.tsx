@@ -5,7 +5,7 @@ import { useState, type ReactElement } from "react";
 import { BoardField, BoardFieldButton, type FieldTone } from "@/components/kit/board-field";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useFilters } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,7 @@ export function TeamPicker({
   exclude,
   label = "Team",
   trigger,
+  over = false,
   align = "start",
   className,
 }: {
@@ -27,6 +28,8 @@ export function TeamPicker({
   label?: string;
   /** The button that opens the list. Without it: a field with the chosen team. */
   trigger?: ReactElement;
+  /** For a tall button: the list opens over the element around it, from its top edge. */
+  over?: boolean;
   align?: "start" | "end";
   className?: string;
 }) {
@@ -44,7 +47,8 @@ export function TeamPicker({
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align={align} aria-label={label}>
+      {over && <PopoverAnchor className="absolute inset-x-0 top-0" />}
+      <PopoverContent className="w-72 p-0 [--room:calc(var(--radix-popover-content-available-height)-3.25rem)]" align={align} collisionPadding={8} aria-label={label}>
         <Command>
           <CommandInput placeholder="Search teams…" />
           <CommandList>
@@ -83,7 +87,6 @@ export function BoardTeamField({
   exclude,
   label,
   placeholder,
-  required,
 }: {
   value: string | undefined;
   /** null: no team any more. */
@@ -92,13 +95,11 @@ export function BoardTeamField({
   exclude?: string;
   label: string;
   placeholder: string;
-  /** There is always a team, so it can be changed but not cleared. */
-  required?: boolean;
 }) {
   const { data } = useFilters();
   const name = data?.teams.find((t) => t.id === value)?.name;
   return (
-    <BoardField tone={value ? tone : "open"} label={label} onClear={value && !required ? () => onChange(null) : undefined}>
+    <BoardField tone={value ? tone : "open"} label={label} onClear={value ? () => onChange(null) : undefined}>
       <TeamPicker value={value} onChange={onChange} exclude={exclude} label={label} trigger={<BoardFieldButton label={label} name={name} placeholder={placeholder} />} />
     </BoardField>
   );

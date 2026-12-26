@@ -2,27 +2,24 @@
 
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { isSeason, SEASON_KEY, type Season } from "./names";
+import { isOn, SEASON_KEY } from "./names";
 
-/** The chosen season. It stands on <html data-season>, where src/app/season.css finds it, and in the browser's storage. */
-let season: Season | undefined;
+/** Is the season style on? It stands on <html data-season>, where src/app/season.css finds it, and in the browser's storage. */
+let season: boolean | undefined;
 const listeners = new Set<() => void>();
 
-const get = (): Season => {
-  const early = document.documentElement.dataset.season;
-  return (season ??= isSeason(early) ? early : "off");
-};
+const get = () => (season ??= isOn(document.documentElement.dataset.season));
 
-function set(next: Season) {
-  season = next;
-  if (next === "off") delete document.documentElement.dataset.season;
-  else document.documentElement.dataset.season = next;
+function set(on: boolean) {
+  season = on;
+  if (on) document.documentElement.dataset.season = "on";
+  else delete document.documentElement.dataset.season;
   listeners.forEach((notify) => notify());
 }
 
 /** Another window of the app changed it. */
 const fromStorage = (e: StorageEvent) => {
-  if (e.key === SEASON_KEY) set(isSeason(e.newValue) ? e.newValue : "off");
+  if (e.key === SEASON_KEY) set(isOn(e.newValue));
 };
 
 function subscribe(notify: () => void) {
@@ -34,26 +31,26 @@ function subscribe(notify: () => void) {
   };
 }
 
-export const useSeason = (): Season => useSyncExternalStore(subscribe, get, () => "off");
+export const useSeason = () => useSyncExternalStore(subscribe, get, () => false);
 
 /** The last switch by hand: when it was, and from which point of the window the new look spreads. */
 export type Switched = { at: number; x: number; y: number };
 let switched: Switched | undefined;
 export const lastSwitch = () => switched;
 
-/** Changes the season. The new look spreads over the page from the place of the click. */
-export function chooseSeason(next: Season, from?: Element | null) {
-  if (next === get()) return;
+/** Turns the season on or off. The new look spreads over the page from the place of the click. */
+export function turnSeason(on: boolean, from?: Element | null) {
+  if (on === get()) return;
   const box = from?.getBoundingClientRect();
   const [x, y] = box?.width ? [box.left + box.width / 2, box.top + box.height / 2] : [window.innerWidth / 2, 0];
   switched = { at: performance.now(), x, y };
   try {
-    if (next === "off") localStorage.removeItem(SEASON_KEY);
-    else localStorage.setItem(SEASON_KEY, next);
+    if (on) localStorage.setItem(SEASON_KEY, "on");
+    else localStorage.removeItem(SEASON_KEY);
   } catch {
     // A private window may not keep anything. The season then lasts until the page is closed.
   }
-  const change = () => flushSync(() => set(next));
+  const change = () => flushSync(() => set(on));
   if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
   const page = document.documentElement.style;
   page.setProperty("--from-x", `${Math.round(x)}px`);

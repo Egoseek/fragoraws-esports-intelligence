@@ -6,10 +6,10 @@ import { useLayoutEffect } from "react";
  * one that is not hidden, but then the browser would go through the whole document for every picture of an animation.
  *
  * - page: "analysis", or "page" for all others. Until it is there, the page has only come from the server.
- * - tone: who stands on the right half of the board
  * - door: "open" with a link at the upper end of the seam
+ * - room: "report" while the analysis of a report covers the page, "sheets" while its result can be saved as a file
  */
-export function useOnRoot(key: "page" | "tone" | "door", word: string | undefined) {
+export function useOnRoot(key: "page" | "door" | "room", word: string | undefined) {
   useLayoutEffect(() => {
     if (!word) return;
     const { dataset } = document.documentElement;

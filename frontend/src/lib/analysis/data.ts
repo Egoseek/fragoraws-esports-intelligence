@@ -90,7 +90,7 @@ export const offAverage = (s: S["MatchupSide"] | undefined): number | null => (s
 
 /* ───────────── players ───────────── */
 
-export type PlayerMeasure = { key: string; label: string; of: (p: S["PrepPlayer"]) => number | null; show: (v: number) => string };
+export type PlayerMeasure = { key: string; label: string; of: (p: Pick<S["PrepPlayer"], "adr" | "kd" | "fkpr">) => number | null; show: (v: number) => string };
 
 export const PLAYER_MEASURES: PlayerMeasure[] = [
   { key: "adr", label: "Damage per round", of: (p) => p.adr, show: (v) => num(v, 1) },
@@ -116,7 +116,7 @@ export const FORM_WINDOW = 10;
 /** Before that many maps, there is no line. */
 const FORM_FIRST = 4;
 
-export type FormPoint = { time: number; share: number; /** Rounds won over the last maps. */ mean: number | null; won: boolean; label: string };
+export type FormPoint = { time: number; /** Rounds won of all rounds of the map. */ value: number; /** The same over the last maps. */ mean: number | null; won: boolean };
 
 export function formOf(log: S["RoundLog"]): FormPoint[] {
   return log.maps.map((m, i) => {
@@ -125,10 +125,9 @@ export function formOf(log: S["RoundLog"]): FormPoint[] {
     const all = last.reduce((n, x) => n + x.own + x.other, 0);
     return {
       time: Date.parse(m.scheduled_start),
-      share: m.own / Math.max(1, m.own + m.other),
+      value: m.own / Math.max(1, m.own + m.other),
       mean: last.length >= FORM_FIRST && all ? won / all : null,
       won: m.won,
-      label: `${mapName(m.map)} ${m.own}–${m.other}`,
     };
   });
 }

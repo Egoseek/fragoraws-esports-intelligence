@@ -356,7 +356,7 @@ function AbilityTable({ rows, unlogged, side }: { rows: Ability[]; unlogged: str
 function PhaseBar({ r }: { r: Ability }) {
   const parts = PHASES.filter((p) => r[p.key] > 0).map((p) => ({ ...p, n: r[p.key], share: r[p.key] / r.casts }));
   return (
-    <div className="tabular flex h-6 w-44 gap-0.5 text-xs leading-none font-semibold wide:w-full" {...markTip(parts.map((p) => `${p.label}: ${pct(p.share)} (${num(p.n)})`).join(", "))}>
+    <div data-grow="seam" className="tabular flex h-6 w-44 gap-0.5 text-xs leading-none font-semibold wide:w-full" {...markTip(parts.map((p) => `${p.label}: ${pct(p.share)} (${num(p.n)})`).join(", "))}>
       {parts.map((p) => (
         <span key={p.key} className={cn("@container grid h-full min-w-0.5 place-items-center overflow-hidden", !p.color && "border-[1.5px] border-hollow")} style={{ width: `${(p.share * 100).toFixed(2)}%`, ...(p.color ? { background: p.color } : {}), color: p.ink }}>
           <span className="hidden @min-[32px]:inline">{pct(p.share)}</span>

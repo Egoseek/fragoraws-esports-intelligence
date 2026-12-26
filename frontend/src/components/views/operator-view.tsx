@@ -22,6 +22,7 @@ import { FIRST } from "@/lib/ahead";
 import type { S } from "@/lib/api";
 import { DASH, mapName, num, pct, plural } from "@/lib/format";
 import { onPage } from "@/lib/on-page";
+import { goTo } from "@/lib/opening";
 import { useApi, useFilters, useOurs } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { ZONE_NOTE } from "@/lib/sites";
@@ -244,8 +245,9 @@ const NoTeams = () => <EmptyState title="No team with at least 5 maps">Widen the
 /** The kills are at the end of the page, so a click on a map goes there. */
 function showKills() {
   const kills = onPage("kills");
-  kills?.scrollIntoView({ block: "start" });
-  kills?.focus({ preventScroll: true });
+  if (!kills) return;
+  goTo(kills);
+  kills.focus({ preventScroll: true });
 }
 
 function MapUse({ d, name, circuit, tone, linkTo }: { d: OperatorBoard; name?: string; circuit?: OperatorBoard; tone: Tone; linkTo: (map: string) => string }) {

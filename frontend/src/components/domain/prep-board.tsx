@@ -6,6 +6,7 @@ import { Board, Choice, CHOICE_FITS, type HalfProps } from "@/components/kit/boa
 import type { S } from "@/lib/api";
 import { date, num, pct } from "@/lib/format";
 import { onPage } from "@/lib/on-page";
+import { goTo } from "@/lib/opening";
 import { edgesOf, record, type Edge } from "@/lib/prep";
 import type { Opponent } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,8 @@ function Edges({ list }: { list: Edge[] }) {
             href={`#point-${e.key}`}
             onClick={(click) => {
               click.preventDefault();
-              onPage(`point-${e.key}`)?.scrollIntoView({ block: "start" });
+              const point = onPage(`point-${e.key}`);
+              if (point) goTo(point);
             }}
           >
             {e.text}

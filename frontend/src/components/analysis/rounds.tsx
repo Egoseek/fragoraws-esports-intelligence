@@ -2,12 +2,12 @@
 
 import { useMemo } from "react";
 import type { S } from "@/lib/api";
-import { WHO } from "@/lib/analysis/data";
+import { WHO, type Analysis } from "@/lib/analysis/data";
 import { inside, wallOf } from "@/lib/analysis/layouts";
 import { scanned } from "@/lib/analysis/script";
+import type { ChartProps } from "@/lib/analysis/show";
 import { mapName, num, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { ChartProps } from "./chart-parts";
 import { Live } from "./clock";
 
 type Read = { /** Pixels from the middle. */ away: number; rounds: number; won: number; text: string };
@@ -26,7 +26,7 @@ function inOrder(log: S["RoundLog"], g: ReturnType<typeof wallOf>): Read[] {
 }
 
 /** Every round of both teams is one point. Two lines of light read them from the outside to the middle. */
-export function RoundsChart({ a, w, h, rem }: ChartProps) {
+export function RoundsChart({ a, w, h, rem }: ChartProps<Analysis>) {
   const box = inside({ x: 0, y: 0, w, h }, "wall", rem);
   const g = useMemo(() => wallOf(a.logs, box.w, box.h), [a.logs, box.w, box.h]);
   const order = useMemo(() => a.logs.map((log) => inOrder(log, g)), [a.logs, g]);
@@ -45,7 +45,7 @@ export function RoundsChart({ a, w, h, rem }: ChartProps) {
                 rounds, <Live className="tabular font-semibold text-foreground" text={(t) => ((r) => (r ? pct(r.won / r.rounds, 1) : "–"))(read(side, t))} /> won
               </span>
             </p>
-            <Live className="mt-2 block truncate text-xs text-faint" text={(t) => read(side, t)?.text ?? "Waiting for the first round"} />
+            <Live className="mt-2 block text-xs text-faint wide:truncate phone:line-clamp-2 phone:min-h-[2lh]" text={(t) => read(side, t)?.text ?? "Waiting for the first round"} />
           </div>
         ))}
       </div>

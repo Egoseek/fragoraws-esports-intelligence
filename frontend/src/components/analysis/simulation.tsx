@@ -5,9 +5,10 @@ import type { S } from "@/lib/api";
 import { WHO, type Analysis } from "@/lib/analysis/data";
 import { hillOf, inside, pilesOf } from "@/lib/analysis/layouts";
 import { PILES, simulated } from "@/lib/analysis/script";
+import type { ChartProps } from "@/lib/analysis/show";
 import { num, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { at, type ChartProps } from "./chart-parts";
+import { at } from "./chart-parts";
 import { Count, Live } from "./clock";
 
 /** Our wins after each match, in the order of the simulation. */
@@ -22,13 +23,13 @@ function winsSoFar(s: S["SimulationOut"]): Uint16Array {
 const MARKS = [20, 10, 0, -10, -20];
 
 /** Every point is one simulated match. It falls on the column of its margin, and at the end on the pile of its result. */
-export function SimulationChart(props: ChartProps) {
+export function SimulationChart(props: ChartProps<Analysis>) {
   const s = props.a.simulation;
   if (!s) return null;
   return s.available ? <Matches {...props} s={s} /> : <p className="chart-pop mt-4 max-w-xl text-lg text-pretty text-muted-foreground">{s.reason}</p>;
 }
 
-function Matches({ a, s, w, h, rem }: ChartProps & { s: S["SimulationOut"] }) {
+function Matches({ a, s, w, h, rem }: ChartProps<Analysis> & { s: S["SimulationOut"] }) {
   const wins = useMemo(() => winsSoFar(s), [s]);
   const done = (time: number) => Math.round(simulated(time) * s.matches);
   const won = (side: number, time: number) => (side ? done(time) - wins[done(time)] : wins[done(time)]);

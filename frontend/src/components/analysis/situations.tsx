@@ -1,17 +1,18 @@
 "use client";
 
-import { situationName } from "@/lib/analysis/data";
+import { situationName, type Analysis } from "@/lib/analysis/data";
 import { passes } from "@/lib/analysis/script";
+import type { ChartProps } from "@/lib/analysis/show";
 import type { S } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { isClear } from "@/lib/prep";
 import { averageOfBoth } from "@/lib/teams";
 import { cn } from "@/lib/utils";
-import { at, type ChartProps } from "./chart-parts";
+import { at } from "./chart-parts";
 import { Count } from "./clock";
 
 /** Ten situations, ours to the left and theirs to the right. The bars grow when the line of light passes them. */
-export function SituationsChart({ a: { prep: d } }: ChartProps) {
+export function SituationsChart({ a: { prep: d } }: ChartProps<Analysis>) {
   return (
     <div className="flex h-full flex-col">
       <ul className="grid min-h-0 flex-1 auto-rows-fr">

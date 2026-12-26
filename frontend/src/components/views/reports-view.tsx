@@ -391,7 +391,7 @@ function FlagResults({ r }: { r: S["ReliabilityOut"] }) {
 /** The look of the app for the cold months. It is kept in this browser. */
 function SeasonStyle() {
   return (
-    <Section id="season" label="Season style" title="Season style" aside={<p>Dress the app for the winter, for Christmas or for the New Year, and turn it off again at any time. The numbers and the colors of the teams stay the same. This browser remembers your choice.</p>}>
+    <Section id="season" label="Season style" title="Season style" aside={<p>Winter, Christmas and New Year in one look. Turn it on and off at any time, here or with the snowflake in the menu bar. The numbers and the colors of the teams stay the same. This browser remembers your choice.</p>}>
       <SeasonChoices look="cards" />
     </Section>
   );

@@ -2,24 +2,24 @@
 
 import { Check } from "lucide-react";
 import { useRef } from "react";
-import { doneText, findingsOf, STAGES, type Analysis } from "@/lib/analysis/data";
 import type { Run, RunView } from "@/lib/analysis/run";
+import { say, type Plan } from "@/lib/analysis/show";
 import { cn } from "@/lib/utils";
 import { useFrame } from "./clock";
 
 /** Every stage of the analysis: finished, running or still to come. A finished one can be shown again. */
-export function Checklist({ a, run, view, lengthOf }: { a: Analysis | undefined; run: Run; view: RunView; lengthOf: (stage: number) => number }) {
+export function Checklist<D>({ plan: { stages }, a, run, view, begun }: { plan: Plan<D>; a: D | undefined; run: Run; view: RunView; /** Before it begins, every stage is still to come. */ begun: boolean }) {
   const list = useRef<HTMLOListElement>(null);
-  useFrame(({ stage, time }) => {
-    if (view.looking || view.finished >= STAGES.length) return;
-    list.current?.children[stage]?.querySelector<HTMLElement>(".check-way")?.style.setProperty("--stage", Math.min(1, time / lengthOf(stage)).toFixed(4));
+  useFrame(({ stage }) => {
+    if (view.looking || view.finished >= stages.length) return;
+    list.current?.children[stage]?.querySelector<HTMLElement>(".check-way")?.style.setProperty("--stage", run.progress().stages[stage].toFixed(4));
   });
   return (
     <nav aria-label="Stages of the analysis" className="analysis-list">
       <ol ref={list}>
-        {STAGES.map((s, i) => {
-          const state = i < view.finished ? "done" : i === view.finished ? "active" : "next";
-          const shown = view.stage === i;
+        {stages.map((s, i) => {
+          const state = i < view.finished ? "done" : begun && i === view.finished ? "active" : "next";
+          const shown = begun && view.stage === i;
           const words = (
             <>
               <span className="check-mark" aria-hidden>
@@ -27,13 +27,13 @@ export function Checklist({ a, run, view, lengthOf }: { a: Analysis | undefined;
               </span>
               <span className="min-w-0">
                 <span className="check-title">{s.title}</span>
-                <span className="check-note">{state === "done" && a ? doneText(s.key, a) : state === "active" ? s.doing : s.soon}</span>
+                <span className="check-note">{state === "next" || a === undefined ? s.soon : say(state === "done" ? s.done : s.doing, a)}</span>
               </span>
             </>
           );
           return (
             <li key={s.key} data-state={state} data-shown={shown || undefined}>
-              {i < STAGES.length - 1 && <i className="check-way" aria-hidden />}
+              {i < stages.length - 1 && <i className="check-way" aria-hidden />}
               {state === "next" ? (
                 <div className="check-row">{words}</div>
               ) : (
@@ -51,11 +51,11 @@ export function Checklist({ a, run, view, lengthOf }: { a: Analysis | undefined;
 }
 
 /** What the finished stages have found, the newest first. */
-export function Findings({ a, finished }: { a: Analysis | undefined; finished: number }) {
-  const found = a ? STAGES.slice(0, finished).flatMap((s) => findingsOf(s.key, a).map((f, i) => ({ ...f, key: `${s.key}${i}`, stage: s.title }))) : [];
+export function Findings<D>({ plan: { stages }, a, finished }: { plan: Plan<D>; a: D | undefined; finished: number }) {
+  const found = a === undefined ? [] : stages.slice(0, finished).flatMap((s) => (s.found?.(a) ?? []).map((f, i) => ({ ...f, key: `${s.key}${i}`, stage: s.title })));
   return (
     <section aria-label="What was found" className="analysis-found">
-      <h2 className="text-sm font-semibold text-muted-foreground">{finished < STAGES.length ? "Found so far" : "What was found"}</h2>
+      <h2 className="text-sm font-semibold text-muted-foreground">{finished < stages.length ? "Found so far" : "What was found"}</h2>
       {found.length === 0 && <p className="mt-3 text-sm text-pretty text-faint">Each finished stage writes its result here.</p>}
       <ul className="no-scrollbar">
         {found.reverse().map((f) => (

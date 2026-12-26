@@ -92,8 +92,8 @@ export function Point({
         <p className="text-sm leading-[1.4] text-pretty text-muted-foreground">{children}</p>
       </div>
       <div className="point-pair">
-        <Side {...left} />
-        <Side {...right} />
+        <Side side="left" {...left} />
+        <Side side="right" {...right} />
       </div>
       {detail && <div className="point-detail">{detail}</div>}
       <div className="point-plan">
@@ -123,7 +123,7 @@ function placeText(rate: number, average: number): { on: boolean; from: number; 
   return places.find((p) => p.room >= ROOM) ?? places.reduce((best, p) => (p.room > best.room ? p : best));
 }
 
-function Side({ tone, rate, average, lit, outline, lines }: PointSide) {
+function Side({ side, tone, rate, average, lit, outline, lines }: PointSide & { /** Where it grows from the seam. */ side: "left" | "right" }) {
   const share = (v: number | null | undefined) => Math.max(0, Math.min(1, v ?? 0));
   const text = placeText(share(rate), share(average));
   const at = (v: number) => (v * 100).toFixed(2);
@@ -136,7 +136,7 @@ function Side({ tone, rate, average, lit, outline, lines }: PointSide) {
       style={{ "--r": at(share(rate)), "--a": at(share(average)), "--from": at(text.from), "--room": at(text.room) } as CSSProperties}
     >
       <div className="point-track" aria-hidden>
-        <i />
+        <i data-grow={side} />
         {average !== null && average !== undefined && <i />}
       </div>
       <div className="point-text">

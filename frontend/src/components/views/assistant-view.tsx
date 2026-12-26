@@ -1,11 +1,13 @@
 "use client";
 
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Check, Loader2, MessageSquareText, Save, ShieldHalf, Square, Swords, UserRound, X, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { MoreLink, ScopedLink } from "@/components/domain/links";
+import { Check, Loader2, Maximize2, Save, Square, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { Subject } from "@/components/analysis/report-run";
+import { ScopedLink } from "@/components/domain/links";
 import { BoardPlayerField, PlayerPicker } from "@/components/domain/player-picker";
-import { ReportList, useReports } from "@/components/domain/report-list";
+import { REPORT_KINDS } from "@/components/domain/report-kinds";
+
 import { OFFLINE_RULES, ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
 import { BoardTeamField, TeamPicker } from "@/components/domain/team-picker";
 import { Flag, type FlagSign, type FlagTone } from "@/components/kit/badges";
@@ -18,21 +20,22 @@ import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { Who } from "@/lib/analysis/data";
 import { api, ApiError, type Params, type S } from "@/lib/api";
-import { runAssistant, useAssistantStatus, type ReportKind, type RunBody, type RunEvent, type RunResult } from "@/lib/assistant";
+import { runAssistant, useAssistantStatus, type ReportKind, type RunBody } from "@/lib/assistant";
+import { finish, reduce, type AssistantRun, type Engine, type Saving, type Step } from "@/lib/assistant-run";
+import { useCalm } from "@/lib/calm";
 import { date, mapName, num } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useFilters, useOurs } from "@/lib/queries";
 import { useScope, type Scope } from "@/lib/scope";
-import { circuitName, homeTeams } from "@/lib/teams";
+import { circuitName } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
-const KINDS: { kind: ReportKind; icon: LucideIcon; name: string; about: string }[] = [
-  { kind: "team", icon: ShieldHalf, name: "Team report", about: "One team: strengths and weaknesses, maps, players." },
-  { kind: "player", icon: UserRound, name: "Player report", about: "One player: habits, agents, sides, clutches." },
-  { kind: "compare", icon: Swords, name: "Matchup", about: "Two teams: where they meet and what is clearly different." },
-  { kind: "question", icon: MessageSquareText, name: "Ask a question", about: "Your own question about the matches in this app." },
-];
+/** The full-screen analysis while a report is made. */
+const loadScreen = () => import("@/components/analysis/report-run");
+const ReportRun = lazy(loadScreen);
+
 const MIN_QUESTION = 8;
 const LOST = "The connection to the API was lost before the report was finished.";
 const SUGGESTED = [
@@ -42,51 +45,7 @@ const SUGGESTED = [
   "Which players win the most opening duels relative to their role?",
 ];
 
-type Engine = "claude" | "template";
 const ENGINE: Record<Engine, string> = { claude: "AI", template: OFFLINE_RULES };
-
-type Step = { key: string; kind: "status" | "tool"; label: string; status: "info" | "running" | "ok" | "error"; ms?: number; error?: string };
-type Saving = { state: "saving" } | { state: "saved"; id: number } | { state: "failed"; message: string };
-/** One run together with the choice it was started for. */
-type Run = {
-  id: number;
-  /** The choice as page parameters, to bring it back, and as text, to compare it with the current one. */
-  choice: Params;
-  key: string;
-  engine: Engine;
-  phase: "running" | "done" | "error" | "cancelled";
-  steps: Step[];
-  startedAt: number;
-  finishedAt?: number;
-  result?: RunResult;
-  error?: string;
-  saving?: Saving;
-};
-
-function finish(r: Run, phase: "done" | "error" | "cancelled", error?: string): Run {
-  return { ...r, phase, error, finishedAt: Date.now() };
-}
-
-function reduce(r: Run, e: RunEvent): Run {
-  switch (e.type) {
-    case "status": {
-      const step: Step = { key: `s${r.steps.length}`, kind: "status", label: e.data.message, status: "info" };
-      return { ...r, engine: e.data.mode ?? r.engine, steps: [...r.steps, step] };
-    }
-    case "tool": {
-      const t = e.data;
-      const step: Step = { key: t.id, kind: "tool", label: t.label, status: t.status, ms: t.ms, error: t.error };
-      const known = r.steps.some((s) => s.key === t.id);
-      return { ...r, steps: known ? r.steps.map((s) => (s.key === t.id ? step : s)) : [...r.steps, step] };
-    }
-    case "report":
-      return { ...finish(r, "done"), result: e.data };
-    case "error":
-      return finish(r, "error", e.data.message);
-    default:
-      return r;
-  }
-}
 
 /** The current filters in words. A finished report carries the server's own version. */
 function describeFilters(scope: Scope): string {
@@ -94,18 +53,12 @@ function describeFilters(scope: Scope): string {
   return [circuitName(scope.circuit), scope.event, scope.map && `${mapName(scope.map)} only`, dates, scope.include_invalid ? "including invalid games" : "valid games only"].filter(Boolean).join(", ");
 }
 
-/** Cloud9's team in the opponent's circuit, otherwise its first team. */
-function ownTeam(teams: S["TeamOption"][], opponent: string | undefined): string | undefined {
-  const circuit = teams.find((t) => t.id === opponent)?.circuit;
-  const own = homeTeams(teams).filter((t) => t.id !== opponent);
-  return (own.find((t) => t.circuit === circuit) ?? own[0])?.id;
-}
 
 /** What a report still needs before it can be made, or null. */
 function whatIsMissing(kind: ReportKind, engine: Engine, c: { team?: string; opponent?: string; player?: string; question: string }): string | null {
   if (kind === "team") return c.team ? null : "Choose a team.";
   if (kind === "player") return c.player ? null : "Choose a player.";
-  if (kind === "compare") return !c.opponent ? "Choose the opponent." : !c.team ? "Choose our team." : c.team === c.opponent ? "Choose two different teams." : null;
+  if (kind === "compare") return !c.team && !c.opponent ? "Choose two teams." : !c.team ? "Choose our team." : !c.opponent ? "Choose the opponent." : c.team === c.opponent ? "Choose two different teams." : null;
   if (engine !== "claude") return "Questions need the AI.";
   return c.question.trim().length < MIN_QUESTION ? `Write at least ${MIN_QUESTION} characters.` : null;
 }
@@ -119,13 +72,12 @@ export function AssistantView() {
   const qc = useQueryClient();
   const hintId = useId();
 
-  const chosenTeam = searchParams.get("team") ?? undefined;
+  // Nobody is filled in: the reader decides who the report is about. Links from the page of a team or a player name them.
+  const team = searchParams.get("team") ?? undefined;
   const opponent = searchParams.get("team_b") ?? undefined;
   const player = searchParams.get("player") ?? undefined;
   const kindParam = searchParams.get("kind") as ReportKind;
-  const kind: ReportKind = KINDS.some((k) => k.kind === kindParam) ? kindParam : player && !chosenTeam ? "player" : "team";
-  // A matchup is prepared for our own team, so that one is filled in until another is chosen.
-  const team = chosenTeam ?? (kind === "compare" ? ownTeam(teams, opponent) : undefined);
+  const kind: ReportKind = REPORT_KINDS.some((k) => k.kind === kindParam) ? kindParam : player && !team ? "player" : "team";
 
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [focus, setFocus] = useState("");
@@ -142,7 +94,11 @@ export function AssistantView() {
   };
   const key = JSON.stringify(choice);
 
-  const [run, setRun] = useState<Run | null>(null);
+  const [run, setRun] = useState<AssistantRun | null>(null);
+  /** The full-screen analysis of a run. The reader can hide it, and the run goes on. */
+  const [screen, setScreen] = useState<{ id: number; open: boolean; subject: Subject; scope: string } | null>(null);
+  const calm = useCalm();
+  const page = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
   const runCount = useRef(0);
   // A report is only shown next to the choice and the filters it was made for.
@@ -155,13 +111,14 @@ export function AssistantView() {
   useEffect(() => () => abort.current?.abort(), [key]);
 
   /** Changes a run only while it is the latest one: a run that was stopped can still report something. */
-  const change = (id: number, f: (r: Run) => Run) => setRun((r) => (r?.id === id ? f(r) : r));
+  const change = (id: number, f: (r: AssistantRun) => AssistantRun) => setRun((r) => (r?.id === id ? f(r) : r));
 
   /** The team of a team report is usually the opponent, so it takes that place in a matchup, and back. */
+  const toneOf = (teamId: string | null | undefined): Who => (ours.has(teamId ?? "") ? "us" : "them");
+
   function pickKind(next: ReportKind) {
     if (next === kind) return;
-    const own = homeTeams(teams).some((t) => t.id === chosenTeam);
-    if (next === "compare" && chosenTeam && !own && !opponent) setParams({ kind: next, team: null, team_b: chosenTeam });
+    if (next === "compare" && team && !ours.has(team) && !opponent) setParams({ kind: next, team: null, team_b: team });
     else if (kind === "compare" && opponent) setParams({ kind: next, team: opponent, team_b: null });
     else setParams({ kind: next });
   }
@@ -186,11 +143,28 @@ export function AssistantView() {
     };
   }
 
+  /** Who the report is about, with the names that are already known. */
+  function subject(): Subject {
+    const find = (id: string | undefined) => {
+      const t = teams.find((x) => x.id === id);
+      return t && { ...t, who: toneOf(t.id) };
+    };
+    const p = kind === "player" || kind === "question" ? filters?.players.find((x) => x.id === player) : undefined;
+    return {
+      kind,
+      team: kind === "player" ? undefined : find(team),
+      opponent: kind === "compare" ? find(opponent) : undefined,
+      player: p && { id: p.id, name: p.name, team: p.team_name, who: toneOf(p.team_id) },
+      question: kind === "question" ? question.trim() : undefined,
+    };
+  }
+
   async function start() {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
     const id = ++runCount.current;
+    if (!calm) setScreen({ id, open: true, subject: subject(), scope: describeFilters(scope) });
     const end = (phase: "error" | "cancelled", error?: string) => change(id, (r) => (r.phase === "running" ? finish(r, phase, error) : r));
     setRun({ id, choice, key, engine, phase: "running", steps: [], startedAt: Date.now() });
     try {
@@ -203,7 +177,7 @@ export function AssistantView() {
     }
   }
 
-  async function save({ id, result }: Run) {
+  async function save({ id, result }: AssistantRun) {
     if (!result) return;
     change(id, (r) => ({ ...r, saving: { state: "saving" } }));
     try {
@@ -229,7 +203,7 @@ export function AssistantView() {
     <div className="flex min-w-0 flex-col gap-4">
       <Engines query={status} engine={engine} onChange={setPreferred} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button size="lg" onClick={start} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
+        <Button size="lg" onClick={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
           {running && <Loader2 className="animate-spin" />}
           {running ? "Generating…" : "Generate report"}
         </Button>
@@ -246,14 +220,39 @@ export function AssistantView() {
       </div>
     </div>
   );
-  const toneOf = (teamId: string | null | undefined) => (ours.has(teamId ?? "") ? "us" : "them");
+  const hide = () => setScreen((s) => s && { ...s, open: false });
   return (
     <Sections>
+      {screen && current?.id === screen.id && current.phase !== "cancelled" && (
+        <Suspense>
+          <ReportRun
+            key={current.id}
+            run={current}
+            subject={screen.subject}
+            scope={screen.scope}
+            by={ENGINE[current.engine]}
+            open={screen.open}
+            onClose={hide}
+            onClosed={() => page.current?.focus({ preventScroll: true })}
+            onStop={() => abort.current?.abort()}
+            onRetry={start}
+            onRead={() => {
+              hide();
+              page.current?.scrollIntoView({ block: "start" });
+            }}
+          />
+        </Suspense>
+      )}
       <TitleBoard title="Scouting Assistant" className="no-print">
         <p>
           Reports on a team, a player or a matchup, and answers to your own questions, built from the statistics in this app. Every finding is marked as an observation or a hypothesis. Figures are compared with the data, except whole numbers up to
           10, and any that do not match are listed.
         </p>
+        <div>
+          <Button asChild variant="outline">
+            <ScopedLink href="/reports">Saved reports</ScopedLink>
+          </Button>
+        </div>
       </TitleBoard>
       <Desk />
       <PageBody>
@@ -284,7 +283,7 @@ export function AssistantView() {
               {kind === "compare" && (
                 <>
                   <Field label="Our team">
-                    <BoardTeamField required label="Our team" tone="us" value={team} exclude={opponent} onChange={(id) => setParams({ team: id })} placeholder="Choose our team" />
+                    <BoardTeamField label="Our team" tone="us" value={team} exclude={opponent} onChange={(id) => setParams({ team: id })} placeholder="Choose our team" />
                   </Field>
                   <Field label="Opponent">
                     <BoardTeamField label="Opponent" tone="them" value={opponent} exclude={team} onChange={(id) => setParams({ team_b: id })} placeholder="Choose the opponent" />
@@ -294,7 +293,7 @@ export function AssistantView() {
               {kind === "question" && engine === "claude" && (
                 <>
                   <div className="flex min-w-0 flex-col gap-3">
-                    <TextField label="Your question" value={question} onChange={setQuestion} rows={3} placeholder="For example: How does Cloud9's attack side differ between Haven and Lotus?" describedBy={hint ? hintId : undefined} />
+                    <TextField label="Your question" value={question} onChange={setQuestion} rows={3} placeholder="For example: Which teams win the most rounds after the first kill?" describedBy={hint ? hintId : undefined} />
                     <ul className="border-b border-border" aria-label="Examples">
                       {SUGGESTED.map((s) => (
                         <li key={s} className="border-t border-border">
@@ -334,7 +333,7 @@ export function AssistantView() {
           </Section>
 
           {current ? (
-            <RunView key={current.id} run={current} onRetry={start} onSave={() => save(current)} />
+            <RunView key={current.id} top={page} run={current} onRetry={start} onSave={() => save(current)} onShow={screen?.id === current.id ? () => setScreen({ ...screen, open: true }) : undefined} />
           ) : (
             <>
               {run?.result && (
@@ -347,7 +346,6 @@ export function AssistantView() {
                   </Button>
                 </div>
               )}
-              <Saved />
               <HowItWorks />
             </>
           )}
@@ -363,7 +361,7 @@ export function AssistantView() {
 function KindChoice({ value, onChange }: { value: ReportKind; onChange: (kind: ReportKind) => void }) {
   return (
     <div role="radiogroup" aria-label="Report type" className="grid grid-cols-4 gap-0.5 max-[1199px]:grid-cols-2">
-      {KINDS.map(({ kind, icon: Icon, name, about }) => {
+      {REPORT_KINDS.map(({ kind, icon: Icon, name, about }) => {
         const on = kind === value;
         return (
           <button key={kind} type="button" role="radio" aria-checked={on} onClick={() => onChange(kind)} className={cn("flex min-h-13 flex-col items-start gap-1.5 px-4 py-3 text-left focus-visible:z-10 phone:justify-center wide:min-h-24 wide:py-4", on ? "bg-foreground text-ink" : "bg-card hover:bg-accent")}>
@@ -439,27 +437,6 @@ function Engines({ query, engine, onChange }: { query: UseQueryResult<S["Assista
 
 /* ───────────── while there is no report ───────────── */
 
-/** The latest saved reports, so there is something to read without a new run. */
-function Saved() {
-  const reports = useReports().data;
-  if (!reports?.length) return null;
-  return (
-    <Section
-      id="saved"
-      label="Saved reports"
-      title="Saved reports"
-      className="no-print"
-      aside={
-        <>
-          <p>Finished reports that you kept. They open at once and stay on this computer.</p>
-          <MoreLink href="/reports">All reports</MoreLink>
-        </>
-      }
-    >
-      <ReportList rows={reports.slice(0, 4)} limit={4} />
-    </Section>
-  );
-}
 
 const HOW: { tone: FlagTone; sign: FlagSign; title: string; body: string }[] = [
   {
@@ -507,16 +484,15 @@ function HowItWorks() {
 
 /* ───────────── a run and its report ───────────── */
 
-function RunView({ run, onRetry, onSave }: { run: Run; onRetry: () => void; onSave: () => void }) {
-  const top = useRef<HTMLDivElement>(null);
+function RunView({ run, top, onRetry, onSave, onShow }: { run: AssistantRun; top: RefObject<HTMLDivElement | null>; onRetry: () => void; onSave: () => void; /** Opens the analysis again. */ onShow: (() => void) | undefined }) {
   const r = run.result;
   const finished = !!r;
   // The button is above, so the log and then the finished report would stay out of sight.
   useEffect(() => {
     top.current?.scrollIntoView({ block: "start" });
-  }, [finished]);
+  }, [finished, top]);
   return (
-    <div ref={top} className="mt-[clamp(3rem,5vw,5.25rem)] scroll-mt-[calc(var(--below-header)-1rem)] print:mt-0">
+    <div ref={top} tabIndex={-1} className="mt-[clamp(3rem,5vw,5.25rem)] scroll-mt-[calc(var(--below-header)-1rem)] outline-none print:mt-0">
       {r ? (
         <>
           <ScoutingReportView
@@ -546,7 +522,7 @@ function RunView({ run, onRetry, onSave }: { run: Run; onRetry: () => void; onSa
           </Section>
         </>
       ) : (
-        <Section id="run" label="Progress" title={RUN_TITLE[run.phase]} className="no-print" aside={<RunText run={run} onRetry={onRetry} />}>
+        <Section id="run" label="Progress" title={RUN_TITLE[run.phase]} className="no-print" aside={<RunText run={run} onRetry={onRetry} onShow={onShow} />}>
           <RunLog run={run} />
         </Section>
       )}
@@ -554,16 +530,23 @@ function RunView({ run, onRetry, onSave }: { run: Run; onRetry: () => void; onSa
   );
 }
 
-const RUN_TITLE: Record<Run["phase"], string> = { running: "Working on the report", done: "Report finished", error: "The report could not be generated", cancelled: "The run was stopped" };
+const RUN_TITLE: Record<AssistantRun["phase"], string> = { running: "Working on the report", done: "Report finished", error: "The report could not be generated", cancelled: "The run was stopped" };
 
-function RunText({ run, onRetry }: { run: Run; onRetry: () => void }) {
+function RunText({ run, onRetry, onShow }: { run: AssistantRun; onRetry: () => void; onShow: (() => void) | undefined }) {
   if (run.phase === "running")
     return (
-      <p>
-        {run.engine === "claude"
-          ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
-          : "The rules are putting the report together. This takes a few seconds."}
-      </p>
+      <>
+        <p>
+          {run.engine === "claude"
+            ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
+            : "The rules are putting the report together. This takes a few seconds."}
+        </p>
+        {onShow && (
+          <Button size="sm" variant="outline" onClick={onShow} className="mt-1 self-start text-foreground">
+            <Maximize2 /> Show the analysis
+          </Button>
+        )}
+      </>
     );
   const stopped = run.phase === "cancelled";
   return (
@@ -611,19 +594,19 @@ const STEP: Record<StepState, { mark: ReactNode; className: string; text: string
   failed: { mark: <X className="size-3.5" strokeWidth={2.6} />, className: "bg-bad text-ink", text: "Failed" },
   stopped: { mark: <Square className="size-3" strokeWidth={2.6} />, className: "ring-1 ring-line ring-inset text-muted-foreground", text: "Stopped" },
 };
-const OPEN_STEP: Record<Run["phase"], StepState> = { running: "running", done: "done", error: "failed", cancelled: "stopped" };
+const OPEN_STEP: Record<AssistantRun["phase"], StepState> = { running: "running", done: "done", error: "failed", cancelled: "stopped" };
 
 /** A step that was still open when the run ended shares the fate of the run. */
-function stepState(s: Step, last: boolean, phase: Run["phase"]): StepState {
+function stepState(s: Step, last: boolean, phase: AssistantRun["phase"]): StepState {
   if (s.status === "error") return "failed";
   const open = s.kind === "tool" ? s.status === "running" : last;
   return open ? OPEN_STEP[phase] : "done";
 }
 
-const PHASE: Record<Run["phase"], string> = { running: "Working on it…", done: "Report finished.", error: "The run failed.", cancelled: "The run was stopped." };
+const PHASE: Record<AssistantRun["phase"], string> = { running: "Working on it…", done: "Report finished.", error: "The run failed.", cancelled: "The run was stopped." };
 
 /** Every step of the run with the time it took, and the clock of the whole run. */
-function RunLog({ run }: { run: Run }) {
+function RunLog({ run }: { run: AssistantRun }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (run.phase !== "running") return;

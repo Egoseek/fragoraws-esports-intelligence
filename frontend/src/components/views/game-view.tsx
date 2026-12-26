@@ -23,6 +23,7 @@ import type { S } from "@/lib/api";
 import { buyType, date, duration, mapName, num, plural, seconds, side, winType } from "@/lib/format";
 import { facing } from "@/lib/match";
 import { onPage } from "@/lib/on-page";
+import { goTo } from "@/lib/opening";
 import type { Outline } from "@/lib/outlines";
 import { usePageTitle } from "@/lib/page-title";
 import { useApi, useOurs } from "@/lib/queries";
@@ -132,7 +133,8 @@ function GameBody({ game, teams }: { game: Game; teams: Pair }) {
   const number = linked?.round_number;
   useEffect(() => {
     // A link should end at its round. After a click the reader is already there.
-    if (number !== undefined && !picked.current) onPage("round")?.scrollIntoView({ block: "start" });
+    const place = number !== undefined && !picked.current && onPage("round");
+    if (place) goTo(place);
     picked.current = false;
   }, [number]);
   const pick = (n: number) => {
@@ -144,7 +146,7 @@ function GameBody({ game, teams }: { game: Game; teams: Pair }) {
   const open = (n: number) => {
     pick(n);
     const place = onPage("round");
-    if (place && place.getBoundingClientRect().top > window.innerHeight * 0.72) place.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (place && place.getBoundingClientRect().top > window.innerHeight * 0.72) goTo(place);
   };
 
   return (

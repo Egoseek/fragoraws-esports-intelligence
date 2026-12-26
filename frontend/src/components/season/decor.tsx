@@ -4,15 +4,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCalm } from "@/lib/calm";
 import { newYear, type NewYear } from "@/lib/season/clock";
-import type { Style } from "@/lib/season/names";
 import { runSeason, standSeason } from "@/lib/season/run";
 import { lastSwitch } from "@/lib/season/store";
 
 /** The board of the first page stands after this time. */
 const OPENED = 900;
 
-/** What falls over the page, and what lies on the upper edge of the board. */
-export default function Decor({ style }: { style: Style }) {
+/** What falls over the page, and what lies and hangs on the upper edge of the board. */
+export default function Decor() {
   const sky = useRef<HTMLCanvasElement>(null);
   const edge = useRef<HTMLCanvasElement>(null);
   const running = useRef<ReturnType<typeof runSeason>>(undefined);
@@ -21,10 +20,10 @@ export default function Decor({ style }: { style: Style }) {
 
   useEffect(() => {
     if (!sky.current || !edge.current) return;
-    if (calm) return standSeason({ style, edge: edge.current }).stop;
+    if (calm) return standSeason(edge.current).stop;
     const [air, strip, last] = [sky.current, edge.current, lastSwitch()];
     const switched = last && performance.now() - last.at < 1500 ? last : undefined;
-    const start = () => void (running.current = runSeason({ style, sky: air, edge: strip, switched }));
+    const start = () => void (running.current = runSeason({ sky: air, edge: strip, switched }));
     // When the app opens, the two halves of the board come first.
     const timer = window.setTimeout(start, switched ? 0 : Math.max(0, OPENED - performance.now()));
     return () => {
@@ -32,7 +31,7 @@ export default function Decor({ style }: { style: Style }) {
       running.current?.stop();
       running.current = undefined;
     };
-  }, [style, calm]);
+  }, [calm]);
 
   // Not on the first page, which was there before.
   const first = useRef(path);
@@ -45,16 +44,10 @@ export default function Decor({ style }: { style: Style }) {
   return (
     <>
       <div className="season-edge">
-        {style === "new-year" && (
-          <>
-            <i className="season-gold" aria-hidden />
-            <Clock onMidnight={() => running.current?.show(40)} />
-          </>
-        )}
-        {/* A new canvas for every style: each has its own way to draw. */}
-        <canvas key={style} ref={edge} aria-hidden />
+        <Clock onMidnight={() => running.current?.show(40)} />
+        <canvas ref={edge} aria-hidden />
       </div>
-      <canvas key={`${style} sky`} ref={sky} className="season-sky" aria-hidden />
+      <canvas ref={sky} className="season-sky" aria-hidden />
     </>
   );
 }

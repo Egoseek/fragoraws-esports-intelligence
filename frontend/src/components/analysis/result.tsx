@@ -6,18 +6,19 @@ import { ScopedLink } from "@/components/domain/links";
 import { Button } from "@/components/ui/button";
 import { bestMap, sharesOf, WHO, type Analysis } from "@/lib/analysis/data";
 import { APART, boardOf, inside, LOW, NARROW } from "@/lib/analysis/layouts";
+import type { ChartProps } from "@/lib/analysis/show";
 import { mapName, num, pct, plural } from "@/lib/format";
 import { edgesOf } from "@/lib/prep";
 import { circuitName } from "@/lib/teams";
 import { cn } from "@/lib/utils";
-import { at, Swatch, type ChartProps } from "./chart-parts";
+import { at, Swatch } from "./chart-parts";
 import { SaveResult } from "./save";
 
 /**
  * All simulated matches as one board: the seam between the two colors is the chance. Below it, why, and how good such a
  * number is. Teams that cannot be simulated have a board each, with the rounds they won and lost in their own circuit.
  */
-export function ResultChart({ a, w, h, rem }: ChartProps) {
+export function ResultChart({ a, w, h, rem }: ChartProps<Analysis>) {
   const s = a.simulation?.available ? a.simulation : undefined;
   const shares = sharesOf(a);
   const box = inside({ x: 0, y: 0, w, h }, "board", rem);
@@ -43,7 +44,7 @@ export function ResultChart({ a, w, h, rem }: ChartProps) {
             <div key={who} className={cn("min-w-0", side === 1 && "text-right")}>
               <p className={cn("result-figure type-figure tabular", side === 1 && "origin-top-right")}>{pct(share)}</p>
               <p className={cn("result-who chart-pop flex items-baseline gap-1.5 text-sm text-muted-foreground", side === 1 && "justify-end")} style={at(300)}>
-                <Swatch who={who} />
+                <Swatch tone={who} />
                 {/* On a phone the name stands right above, next to the emblem. */}
                 {(s || !narrow) && <b className="truncate text-foreground">{a.prep[who].name}</b>}
                 <span className="flex-none">

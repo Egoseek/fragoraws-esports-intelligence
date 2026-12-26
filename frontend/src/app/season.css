@@ -1,20 +1,18 @@
 /*
- * The season style: winter, Christmas and New Year. The reader turns it on and off (components/season/switch.tsx).
+ * The season style: winter, Christmas and New Year in one look. The reader turns it on and off
+ * (components/season/switch.tsx).
  *
- * - The dark colors around the data get a tint: cold blue, pine green, midnight violet. They are as light as the normal
- *   ones, so every text is as readable as before. The colors that mean something (the teams, attack and defense, good
- *   and bad) are the same in every season.
- * - Snow or gold paper falls over the page, strong above the board and faint where people read (lib/season/sky.ts).
- *   The edge of the board carries snow, a string of lights or a clock (lib/season/edge.ts), the end of the page is a
- *   landscape (components/season/landscape.tsx).
+ * - The dark colors around the data get a cold blue tint, and gold is the color of the feast. They are as light as the
+ *   normal ones, so every text is as readable as before. The colors that mean something (the teams, attack and defense,
+ *   good and bad) stay the same.
+ * - Snow and a little gold paper fall over the page, strong above the board and faint where people read
+ *   (lib/season/sky.ts). The edge of the board carries snow, a string of lights and the countdown to the New Year
+ *   (lib/season/edge.ts), the end of the page is a village (components/season/landscape.tsx).
  * - It rests on the AI match analysis, on paper, and it stands still for readers who want less motion.
  */
 
 :root {
   --lying-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='24' viewBox='0 0 420 24' preserveAspectRatio='none'%3E%3Cpath d='M0 14C26 13 34 6 62 7s38 8 66 7 40-12 74-10 34 9 60 9 36-7 66-6 32 6 48 6 26 0 44 1v5c-20 1-24 4-42 3s-26-5-52-4-34 6-62 5-30-4-56-4-38 5-66 4-34-5-60-4-36 5-52 4-20-3-30-4Z' fill='%23f4f9ff'/%3E%3C/svg%3E");
-  --candy: repeating-linear-gradient(-55deg, #e2342d 0 0.5rem, #fbf7f1 0.5rem 1rem);
-  --gold-line: linear-gradient(90deg, #ffe7a3, #ffc94d 22%, #c98f24 58%, #6b4d12 100%);
-  --gold-edge: linear-gradient(90deg, #a87722, #ffd76a 18%, #fff7dc 25%, #ffd76a 32%, #a87722 50%, #ffd76a 68%, #fff7dc 75%, #ffd76a 82%, #a87722);
 }
 
 /* ───────────── the switch ───────────── */
@@ -28,11 +26,11 @@
   background: var(--muted);
   color: var(--muted-foreground);
 }
-.season-button:is(:hover, [data-state="open"]) {
+.season-button:hover {
   background: var(--accent);
   color: var(--foreground);
 }
-.season-button[data-season-on] {
+.season-button[aria-pressed="true"] {
   color: var(--season, var(--foreground));
 }
 .season-choices {
@@ -86,12 +84,8 @@
   width: 6.25rem;
   height: auto;
 }
-.season-choices[data-look="list"] > label {
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--border);
-}
 .season-choices[data-look="cards"] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 .season-choices[data-look="cards"] > label {
@@ -132,9 +126,17 @@
 .season-choices[data-look="row"] > label[data-on] {
   background: var(--foreground);
 }
-@media (max-width: 767px) {
-  .season-choices[data-look="cards"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* On a desk the picture stands next to its text. */
+@media (min-width: 1000px) {
+  .season-choices[data-look="cards"] > label {
+    flex-direction: row;
+    align-items: center;
+  }
+  .season-choices[data-look="cards"] .season-picture {
+    width: 46%;
+  }
+  .season-choices[data-look="cards"] > label > span {
+    padding: 1rem 1.5rem;
   }
 }
 
@@ -147,7 +149,7 @@
 @media screen {
   /* ───────────── the colors ───────────── */
 
-  :root[data-season="winter"] {
+  :root[data-season] {
     --background: #070f17;
     --card: #0c1a25;
     --popover: #142534;
@@ -163,56 +165,16 @@
     --mid-dim: #2e4458;
     --hollow: #73899d;
     --row-mark: #16304f;
-    --season: #a9dcff;
+    --season: #ffd76a;
     --season-sky: #10283f;
     --season-ground: #c3d9ec;
     --season-text: #1d3246;
-  }
-  :root[data-season="christmas"] {
-    --background: #07100c;
-    --card: #0d1b15;
-    --popover: #14281f;
-    --secondary: #14281f;
-    --muted: #14281f;
-    --accent: #1b3329;
-    --border: #1e342b;
-    --line: #3f574c;
-    --input: #30473c;
-    --faint: #8b9d94;
-    --muted-foreground: #b6c2bc;
-    --shape: #51695e;
-    --mid-dim: #30473c;
-    --hollow: #778b81;
-    --season: #ffcf5c;
-    --season-sky: #11291f;
-    --season-ground: #cfe2e2;
-    --season-text: #1b3630;
-  }
-  :root[data-season="new-year"] {
-    --background: #110c17;
-    --card: #1c1425;
-    --popover: #281e33;
-    --secondary: #281e33;
-    --muted: #281e33;
-    --accent: #332740;
-    --border: #352a41;
-    --line: #574b66;
-    --input: #473b55;
-    --faint: #9c94a8;
-    --muted-foreground: #c2bdca;
-    --shape: #695d79;
-    --mid-dim: #473b55;
-    --hollow: #8b8199;
-    --season: #ffd76a;
-    --season-sky: #2a1940;
-    --season-ground: #d5c8e6;
-    --season-text: #33254a;
   }
   :root[data-season] .header-ground {
     background: linear-gradient(var(--season-sky), var(--background));
   }
 
-  /* The line above every part of a page. */
+  /* Snow lies on the line above every part of a page. */
   :root[data-season] .part-line {
     position: relative;
     border-top-color: transparent;
@@ -220,51 +182,38 @@
   :root[data-season] .part-line::before {
     content: "";
     position: absolute;
-    inset: -0.3125rem 0 auto;
-    height: 0.3125rem;
-  }
-  :root[data-season="winter"] .part-line::before {
-    top: -0.625rem;
+    inset: -0.625rem 0 auto;
     height: 0.75rem;
     background: var(--lying-snow) repeat-x 0 0 / auto 100%;
   }
-  :root[data-season="christmas"] .part-line::before {
-    background: var(--candy);
+  /* When the part opens, the snow goes from the seam to both sides like the line does. */
+  :root[data-season] .part-line[data-piece="open"]::before {
+    animation: from-seam 0.8s var(--after) var(--land) backwards;
   }
-  :root[data-season="new-year"] .part-line::before {
-    height: 0.1875rem;
-    background: var(--gold-line);
+  :root[data-season] .part-line[data-piece="open"]::after {
+    content: none;
   }
 
-  /* The small board in the menu bar. */
+  /* The mark in the menu bar: snow on its blue wing, a hat on the white one. Both are drawn in the measures of the mark. */
   :root[data-season] .brand-mark {
     position: relative;
   }
   :root[data-season] .brand-mark::after {
     content: "";
     position: absolute;
-    background: no-repeat 0 0 / 100% 100%;
+    top: -51.85%;
+    left: -4.323%;
+    width: 121.04%;
+    aspect-ratio: 168 / 70;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -35 168 70'%3E%3Cpath d='M-1 1C2-4 9-3 14-1C20-1 24 2 30 3C37 3 41 8 48 8C55 8 58 13 65 13C70 13 74 17 79 18L82 24C78 27 75 22 71 23C67 25 65 19 60 20C55 21 52 14 46 16C40 17 37 11 31 12C25 13 23 6 17 7C11 8 5 7-1 1Z' fill='%23f6faff'/%3E%3Cg transform='translate(124 12) rotate(38) scale(.86)'%3E%3Cpath d='M-15 0C-14-20-4-34 10-37C24-38 31-28 32-18C26-24 20-24 15-20C16-13 16-6 15 0Z' fill='%23e2342d'/%3E%3Cpath d='M10-37C24-38 31-28 32-18C26-24 20-24 15-20C15-27 13-33 10-37Z' fill='%23b8221d'/%3E%3Crect x='-19' y='-6' width='38' height='12' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='-15' r='7' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%;
     pointer-events: none;
   }
-  :root[data-season="winter"] .brand-mark::after {
-    inset: -0.3rem -0.125rem auto;
-    height: 0.75rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 24' preserveAspectRatio='none'%3E%3Cpath d='M1 13C1 7 8 5 15 5s9-3 17-1 9 4 13 3 8-5 17-4 13 5 13 11c0 5-5 5-6 1s-4-3-5 0-1 7-4 7-3-6-6-6-3 3-6 3-3-4-7-4-3 8-7 8-3-9-7-9-4 5-7 4-3-4-6-3-4 5-7 4-6-3-6-6Z' fill='%23f6faff'/%3E%3C/svg%3E");
+  /* The hat needs a little room next to the name. With it on, the wings stay where they are. */
+  :root[data-season] .brand-mark + span {
+    translate: 0.25rem 0;
   }
-  :root[data-season="christmas"] .brand-mark::after {
-    top: -0.8125rem;
-    left: -0.375rem;
-    width: 1.75rem;
-    height: 1.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 40'%3E%3Cpath d='M7 30C9 15 20 4 33 5c8 1 13 7 14 15l-8 1c-1-3-3-4-5-4 4 4 5 8 5 13Z' fill='%23e2342d'/%3E%3Cpath d='M20 9C27 4 38 4 44 12l3 8-8 1c-1-3-3-4-5-4-3-4-8-7-14-8Z' fill='%23b8221d'/%3E%3Crect x='2' y='28' width='42' height='10' rx='5' fill='%23fff'/%3E%3Ccircle cx='44' cy='22' r='6' fill='%23fff'/%3E%3C/svg%3E");
-  }
-  :root[data-season="new-year"] .brand-mark::after {
-    top: -0.625rem;
-    right: -0.625rem;
-    width: 1.25rem;
-    height: 1.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 0c2 13 7 18 20 20-13 2-18 7-20 20-2-13-7-18-20-20C13 18 18 13 20 0Z' fill='%23ffd76a'/%3E%3C/svg%3E");
-    animation: season-spark 3.2s ease-in-out infinite;
+  :root[data-season] .brand:hover .brand-mark path {
+    rotate: none;
   }
 
   /* ───────────── the edge of the board ───────────── */
@@ -283,19 +232,6 @@
     width: 100%;
     height: 3.6rem;
     view-transition-name: season-edge;
-  }
-  .season-gold {
-    position: absolute;
-    inset: -0.1875rem 0 auto;
-    height: 0.1875rem;
-    overflow: hidden;
-  }
-  .season-gold::before {
-    content: "";
-    position: absolute;
-    inset: 0 -100% 0 0;
-    background: var(--gold-edge) 0 0 / 50% 100%;
-    animation: season-shine 9s linear infinite;
   }
   .season-clock {
     position: absolute;
@@ -377,8 +313,10 @@
     content-visibility: auto;
     color: var(--season);
   }
+  /* It covers the last pixel of the scene: on a screen with a scale of 125% or 150%, a line would show between the two. */
   .season-scene + .site-footer {
-    margin-top: 0;
+    position: relative;
+    margin-top: -1px;
     border-top: 0;
     background: var(--season-ground);
     color: var(--season-text);
@@ -428,104 +366,52 @@
     fill: #221817;
   }
 
-  [data-season="winter"] {
-    & .season-scene {
-      background: linear-gradient(transparent, rgb(74 128 184 / 0.34));
-    }
-    & .rock-lit {
-      fill: #2f4f6d;
-    }
-    & .rock-shade {
-      fill: #1d3751;
-    }
-    & .peak-lit {
-      fill: #dcebf8;
-    }
-    & .peak-shade {
-      fill: #93b6d4;
-    }
-    & .wood {
-      fill: #14304a;
-    }
-    & .ground-back {
-      fill: #8fb2d0;
-    }
-    & .landscape {
-      --fir-lit: #2c6472;
-      --fir-shade: #1b4656;
-      --fir-snow: #f1f7fd;
-    }
-    & .landscape .snow {
-      fill: #f1f7fd;
-    }
-    & .wall {
-      fill: #46322d;
-    }
+  .season-scene {
+    background: linear-gradient(transparent, rgb(74 128 184 / 0.34));
   }
-  [data-season="christmas"] {
-    & .season-scene {
-      background: linear-gradient(transparent, rgb(46 120 92 / 0.3));
-    }
-    & .hill {
-      fill: #17402f;
-    }
-    & .wood {
-      fill: #0f3024;
-    }
-    & .ground-back {
-      fill: #97b8b8;
-    }
-    & .landscape {
-      --fir-lit: #278a60;
-      --fir-shade: #166043;
-      --fir-snow: #f3faf8;
-    }
-    & .landscape .snow {
-      fill: #f3faf8;
-    }
-    & [data-color="0"] .wall {
-      fill: #7b302b;
-    }
-    & [data-color="1"] .wall {
-      fill: #2a5a4b;
-    }
-    & [data-color="2"] .wall {
-      fill: #7a5c33;
-    }
+  .rock-lit {
+    fill: #2f4f6d;
   }
-  [data-season="new-year"] {
-    & .season-scene {
-      background: linear-gradient(transparent, rgb(142 92 196 / 0.42));
-    }
-    & .town-far {
-      fill: #3a2752;
-    }
-    & .town-far .window {
-      fill: #b98d4b;
-    }
-    & .town {
-      fill: #1b1228;
-    }
-    & .town .snow {
-      fill: #a893c4;
-    }
-    & .windows {
-      animation: season-window 11s steps(1) infinite;
-    }
-    & .landscape {
-      --fir-lit: #23795f;
-      --fir-shade: #135243;
-      --fir-snow: #f0e8fb;
-    }
-    & .year {
-      fill: #ffd76a;
-      font-weight: 700;
-      font-stretch: 125%;
-      letter-spacing: -0.03em;
-    }
-    & .year-back {
-      fill: #8c6018;
-    }
+  .rock-shade {
+    fill: #1d3751;
+  }
+  .peak-lit {
+    fill: #dcebf8;
+  }
+  .peak-shade {
+    fill: #93b6d4;
+  }
+  .landscape .wood {
+    fill: #14304a;
+  }
+  .ground-back {
+    fill: #8fb2d0;
+  }
+  .landscape {
+    --fir-lit: #2a7a66;
+    --fir-shade: #18524a;
+    --fir-snow: #f1f7fd;
+  }
+  .landscape .snow {
+    fill: #f1f7fd;
+  }
+  [data-color="0"] .wall {
+    fill: #7b302b;
+  }
+  [data-color="1"] .wall {
+    fill: #2a5a4b;
+  }
+  [data-color="2"] .wall {
+    fill: #7a5c33;
+  }
+  .year {
+    fill: #ffd76a;
+    font-weight: 700;
+    font-stretch: 125%;
+    letter-spacing: -0.03em;
+  }
+  .year-back {
+    fill: #8c6018;
   }
 
   /* The big tree on the seam, with a present in the color of each half. */
@@ -556,9 +442,6 @@
   .tree-shine[data-group="3"] {
     color: #fff3d6;
   }
-  [data-season="new-year"] .tree-shine:is([data-group="0"], [data-group="2"]) {
-    color: #ffd76a;
-  }
   .gift[data-tone="us"] {
     fill: var(--us);
   }
@@ -567,9 +450,6 @@
   }
   .gift[data-tone="plain"] {
     fill: #c43a33;
-  }
-  [data-season="new-year"] .gift[data-tone="plain"] {
-    fill: #7a55b0;
   }
   .gift .ribbon {
     fill: #fff4dc;
@@ -592,31 +472,6 @@
 @keyframes season-star {
   50% {
     opacity: 0.2;
-  }
-}
-@keyframes season-spark {
-  50% {
-    scale: 0.55;
-    rotate: 45deg;
-    opacity: 0.6;
-  }
-}
-@keyframes season-shine {
-  to {
-    transform: translateX(-50%);
-  }
-}
-/* A part of the windows goes dark for a while. */
-@keyframes season-window {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  46% {
-    opacity: 0.25;
-  }
-  70% {
-    opacity: 1;
   }
 }
 @keyframes season-breathe {
@@ -670,18 +525,9 @@
   mask-image: radial-gradient(circle at 60px 60px, #000 60px, transparent 200px);
   will-change: transform;
 }
-.season-warm > .winter {
+.season-warm > .snow {
   height: 12px;
   background: var(--lying-snow) repeat-x 0 0 / auto 100%;
-}
-.season-warm > .christmas {
-  background: var(--candy);
-}
-.season-warm > .gold {
-  background: var(--gold-line);
-}
-.season-warm > .shine {
-  background: var(--gold-edge) 0 0 / 200% 100%;
 }
 
 /* ───────────── on and off ───────────── */

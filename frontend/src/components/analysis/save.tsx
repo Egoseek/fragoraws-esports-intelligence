@@ -5,6 +5,7 @@ import { lazy, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import type { Analysis } from "@/lib/analysis/data";
+import { useOnRoot } from "@/lib/on-root";
 import { loadFaces } from "@/lib/sheet/faces";
 
 const loadSheets = () => import("./save-sheets");
@@ -21,6 +22,7 @@ export function SaveResult({ a }: { a: Analysis }) {
   const [open, setOpen] = useState(false);
   /** Stays true, so that the sheets can also leave. */
   const [used, setUsed] = useState(false);
+  useOnRoot("room", open ? "sheets" : undefined);
   return (
     <Dialog
       open={open}

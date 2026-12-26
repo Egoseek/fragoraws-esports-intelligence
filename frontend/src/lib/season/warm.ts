@@ -1,9 +1,8 @@
 import { ABOVE, BELOW, createEdge } from "./edge";
-import type { Style } from "./names";
 import { createDust, createFireworks, createPaper, createSnow, type World } from "./sky";
 import { lastSwitch } from "./store";
 
-/** The list of the styles has finished opening after this time, and nothing moves on the screen. */
+/** The hint at the button has opened after this time, and nothing moves on the screen. */
 const QUIET = 380;
 /** Between two steps, so that the mouse is never slow. */
 const PAUSE = 130;
@@ -13,7 +12,7 @@ let done = false;
 /**
  * The first time that a computer draws something of a new kind, its graphics driver needs a part of a second to get
  * ready, and everything stands still for that long. So each kind is drawn once, unseen and small, while the reader
- * looks at the choices. The style that is chosen then comes smoothly. It ends early when the choice is made.
+ * has the mouse on the button. The season then comes smoothly. It ends early when the button is pressed.
  */
 export function warmUp() {
   if (done) return;
@@ -34,18 +33,15 @@ export function warmUp() {
     const c = canvas(320).getContext("2d");
     if (c) part.draw(c);
   };
-  const edge = (style: Style) => () => {
-    const strip = createEdge(canvas(60), style, false);
-    strip.resize(420, (ABOVE + BELOW) * 16, 16, 1);
-    strip.paint(0, true);
-  };
   const steps = [
-    ...["header", "spread", "winter"].map((name) => () => place.append(Object.assign(document.createElement("i"), { className: name }))),
-    edge("winter"),
+    ...["header", "spread", "snow"].map((name) => () => place.append(Object.assign(document.createElement("i"), { className: name }))),
+    () => {
+      const strip = createEdge(canvas(60), false);
+      strip.resize(420, (ABOVE + BELOW) * 16, 16, 1);
+      strip.paint(0, true);
+    },
     sky(() => createSnow(world, 1, undefined, () => {}), 6),
-    ...["christmas", "gold", "shine"].map((name) => () => place.append(Object.assign(document.createElement("i"), { className: name }))),
-    edge("christmas"),
-    sky(() => createPaper(world, undefined), 6),
+    sky(() => createPaper(world, 1, undefined), 6),
     sky(() => {
       const dust = createDust(world, "255 255 255");
       dust.add(9, () => ({ x: 200, y: 100 }));

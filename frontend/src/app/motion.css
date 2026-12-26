@@ -5,9 +5,12 @@
  *   the word that was clicked flies to the board and becomes its big name, and the white mark in the menu slides to
  *   the new page. The browser makes the way from the old to the new picture (view transitions, started by
  *   src/components/shell/page.tsx and src/lib/flight.ts). A new filter is not a new page, so nothing moves then.
+ * - A part of the page opens when the reader gets to it: its white line goes from the seam to both sides, its title and
+ *   its rows come up, and its bars grow from the line where they begin. src/lib/opening.ts says when. Every part
+ *   opens once: nothing moves again on the way back up.
  * - Lists and filters unfold from their button, the menu and the search slide in from their edge.
- * - Everything is over after half a second, and the page can be used at once. Readers who asked their system for
- *   less motion get none (see the rule in globals.css), and paper has none.
+ * - Everything can be read and used after a moment. Readers who asked their system for less motion get none (see the
+ *   rule in globals.css), and paper has none.
  */
 :root {
   /* Starts fast and lands softly. */
@@ -38,6 +41,25 @@
 @keyframes to-right {
   to {
     translate: 100% 0;
+  }
+}
+/* Bars grow from the line where they begin, everything else from the seam. */
+@keyframes grow-wide {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes grow-tall {
+  from {
+    scale: 1 0;
+  }
+}
+@keyframes from-seam {
+  from {
+    clip-path: inset(-1rem 50%);
+  }
+  to {
+    clip-path: inset(-1rem);
   }
 }
 @keyframes unfold {
@@ -225,18 +247,73 @@
   .half > .half-name[data-landed] {
     animation: none;
   }
-  .part {
-    --rise: 1.5rem;
-    animation: arrive 0.6s var(--land) backwards;
+
+  /* ── A part of the page opens (the marks come from lib/opening.ts) ── */
+  [data-piece="wait"]:not(:focus-within) {
+    opacity: 0;
   }
-  .part:nth-of-type(2) {
-    animation-delay: 0.07s;
+  [data-piece="open"] {
+    --rise: 1.75rem;
+    animation: arrive 0.7s var(--after) var(--land) backwards;
   }
-  .part:nth-of-type(3) {
-    animation-delay: 0.13s;
+  li[data-piece="open"] {
+    --rise: 1.125rem;
+  }
+  /* Many rows of a table move at the same time, so each one is quick. */
+  :is(tr, thead)[data-piece="open"] {
+    --rise: 0.875rem;
+    animation-duration: 0.45s;
+  }
+  /* The line above a part, and then its title and what stands next to it. */
+  .part-line[data-piece="open"] {
+    position: relative;
+    border-top-color: transparent;
+    animation: none;
+  }
+  .part-line[data-piece="open"]::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 2px;
+    background: var(--foreground);
+    animation: grow-wide 0.8s var(--after) var(--land) backwards;
+  }
+  .part-line[data-piece="open"] > * {
+    animation: arrive 0.7s calc(var(--after) + 0.06s) var(--land) backwards;
+  }
+  .part-line[data-piece="open"] > * + * {
+    animation-delay: calc(var(--after) + 0.14s);
+  }
+  /* Bars, and the figures that stand on them or at their end. */
+  [data-piece="open"] [data-grow] {
+    animation: grow-wide 0.85s calc(var(--after) + 0.1s) var(--land) backwards;
+  }
+  [data-piece="open"] [data-grow="seam"] {
+    animation-name: from-seam;
+  }
+  [data-piece="open"] :is([data-grow="up"], [data-grow="down"], .recharts-bar-rectangle) {
+    animation: grow-tall 0.85s calc(var(--after) + 0.1s) var(--land) backwards;
+  }
+  [data-piece="open"] :is(.whisker, .tally-bar > b, .point-text) {
+    animation: fade-in 0.3s calc(var(--after) + 0.35s) ease-out backwards;
+  }
+  [data-grow="right"] {
+    transform-origin: 0 50%;
+  }
+  [data-grow="left"] {
+    transform-origin: 100% 50%;
+  }
+  [data-grow="up"],
+  .recharts-bar-rectangle {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+  [data-grow="down"] {
+    transform-origin: 50% 0;
   }
   /* Numbers that come quickly do not need a sign that they are coming. */
-  .loading-block {
+  .loading-block,
+  .loading-block[data-piece="open"] {
     animation: fade-in 0.3s 0.18s backwards;
   }
 
@@ -306,7 +383,4 @@
     transform 0.34s var(--land),
     width 0.34s var(--land);
 }
-/* The small board in the menu bar takes the colors of the page. */
-.brand-mark > i {
-  transition: background-color 0.3s;
-}
+

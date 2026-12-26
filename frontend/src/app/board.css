@@ -349,30 +349,25 @@
   visibility: hidden;
 }
 
-/* The mark in the menu bar is a small board: its right half shows what stands on the right of this page. */
+/* The two wings in the menu bar (lib/brand.ts). They lift a little under the mouse. */
 .brand-mark {
-  display: flex;
   flex: none;
-  gap: 2px;
-  width: 2.125rem;
-  height: 1.375rem;
+  width: 2.625rem;
 }
-.brand-mark > i {
-  flex: 1;
-  background: var(--us);
+.brand-mark > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
 }
-.brand-mark > i + i {
-  background: none;
-  box-shadow: inset 0 0 0 2px var(--foreground);
+.brand-mark path {
+  transform-origin: 47% 100%;
+  transition: rotate 0.3s var(--land);
 }
-/* The board of the shown page writes the color of its right half into <html> (lib/on-root.ts). Until then, it is the only one. */
-:root:is([data-tone="them"], :not([data-page]):has(.half[data-side="right"][data-tone="them"])) .brand-mark > i + i {
-  background: var(--them);
-  box-shadow: none;
+.brand:hover .brand-mark path {
+  rotate: 5deg;
 }
-:root:is([data-tone="average"], :not([data-page]):has(.half[data-side="right"][data-tone="average"])) .brand-mark > i + i {
-  background: var(--mid);
-  box-shadow: none;
+.brand:hover .brand-mark path + path {
+  rotate: -5deg;
 }
 
 /* Middle widths: the facts take two lines. */

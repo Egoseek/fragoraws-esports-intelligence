@@ -1,4 +1,5 @@
 import type { Who } from "../analysis/data";
+import { BLUE_WING, MARK, WHITE_WING, WING_BLUE } from "../brand";
 import type { Row, Sign } from "./content";
 import { fit, lengthOf, widthOf, type Ink, type Pen } from "./pen";
 
@@ -21,12 +22,12 @@ export function mix(a: string, b: string, share: number): string {
     .join("")}`;
 }
 
-/** The two halves of the app, in the colors of both teams. */
+/** The mark and the name of the app. The second wing has the color of the text, white or ink. */
 export function brand(pen: Pen, x: number, y: number, size: number, color: string) {
-  const [half, gap] = [size * 0.86, size * 0.12];
-  pen.rect(x, y - size * 0.86, half, size, BLUE);
-  pen.rect(x + half + gap, y - size * 0.86, half, size, ORANGE);
-  pen.text(APP, x + 2 * half + gap + size * 0.6, y, { face: "wide", size: size * 0.92, color });
+  const spot = { x, y: y - size * 0.86, scale: (size * 0.98) / MARK.h };
+  pen.fill(BLUE_WING, WING_BLUE, spot);
+  pen.fill(WHITE_WING, color, spot);
+  pen.text(APP, x + MARK.w * spot.scale + size * 0.5, y, { face: "wide", size: size * 0.92, color });
 }
 
 /** Short words in one line, with a slash between them. It ends at `right`. */

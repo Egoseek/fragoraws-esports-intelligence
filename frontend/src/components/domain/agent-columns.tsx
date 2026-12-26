@@ -31,7 +31,7 @@ export function AgentColumns({ agents, className }: { agents: AgentEntry[]; clas
                   <span className="block text-xs leading-snug text-muted-foreground">{a.sub}</span>
                 </span>
                 <span className="type-figure text-[2rem]">{a.figure}</span>
-                <i className={cn("absolute -bottom-px left-0 h-[5px]", a.value === top ? "bg-foreground" : "bg-[#646c78]")} style={{ width: `${((a.value / top) * 100).toFixed(1)}%` }} aria-hidden />
+                <i data-grow="right" className={cn("absolute -bottom-px left-0 h-[5px]", a.value === top ? "bg-foreground" : "bg-[#646c78]")} style={{ width: `${((a.value / top) * 100).toFixed(1)}%` }} aria-hidden />
               </li>
             ))}
           </ul>

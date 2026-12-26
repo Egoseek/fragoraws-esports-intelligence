@@ -3,6 +3,9 @@
  * their rounds stream into the core between them, and come out of it as one chart after the other. Lime is only for the
  * machine: the core, the lines of light, the progress. Blue and orange stay the colors of the teams.
  *
+ * The same room lies over the Scouting Assistant while a report is written (.analysis-over). It is calmer when the
+ * offline rules write it: thin lines and a ring instead of the streams and the core ([data-look="ribbon"]).
+ *
  * src/components/analysis has the parts, src/lib/analysis the clock, the points and the light. The light is one picture
  * above everything, in [data-part="light"].
  */
@@ -53,7 +56,8 @@
   transition: translate 0.2s var(--land);
 }
 .machine-link:hover svg,
-.teaser:hover .machine-button svg {
+.teaser-main:hover .machine-button svg,
+.teaser-reports a:hover b svg {
   translate: 0.25rem 0;
 }
 .machine-button {
@@ -68,21 +72,69 @@
   white-space: nowrap;
 }
 .teaser {
+  margin-block: 2.5rem;
+  border: 1px solid var(--border);
+  background: #08090b;
+  /* Its streams stand still while nobody sees them. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 27rem;
+}
+.teaser-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem 1.5rem;
-  margin-block: 2.5rem;
   padding: 1.125rem 1.25rem;
-  background: #08090b;
-  box-shadow: inset 0 0 0 1px var(--border);
-  transition: box-shadow 0.2s;
-  /* Its streams stand still while nobody sees them. */
-  content-visibility: auto;
-  contain-intrinsic-height: auto 11rem;
+  outline: 1px solid transparent;
+  transition: outline-color 0.2s;
 }
-.teaser:hover {
-  box-shadow: inset 0 0 0 1px var(--lime);
+.teaser-main:hover {
+  outline-color: var(--lime);
+}
+@media (max-width: 639px) {
+  .teaser-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .teaser-main .machine-button {
+    justify-content: space-between;
+  }
+}
+/* The reports of the assistant: one below the other on a phone, in one row on a desk. */
+.teaser-reports > li {
+  border-top: 1px solid var(--border);
+}
+.teaser-reports a {
+  display: flex;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 0.8125rem 1.25rem 0.875rem;
+  transition: background-color 0.2s;
+}
+.teaser-reports a:hover {
+  background: var(--accent);
+}
+.teaser-reports a > svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--lime);
+}
+.teaser-reports b {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+.teaser-reports b svg {
+  color: var(--muted-foreground);
+  transition: translate 0.2s var(--land);
+}
+.teaser-about {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 .teaser-picture {
   position: relative;
@@ -110,12 +162,10 @@
   background: var(--us);
   clip-path: polygon(0 0, 78% 0, 100% 50%, 78% 100%, 0 100%);
   color: var(--ink);
-  font-size: 1.125rem;
-  font-stretch: 125%;
-  font-weight: 800;
 }
-.teaser-plate[data-letters="4"] {
-  font-size: 0.9375rem;
+.teaser-plate svg {
+  width: 1.625rem;
+  height: 1.625rem;
 }
 .teaser-side[data-side="them"] .teaser-plate {
   padding: 0 0 0 0.75rem;
@@ -183,9 +233,18 @@
 }
 @media (min-width: 1000px) {
   .teaser {
+    contain-intrinsic-height: auto 12.5rem;
+  }
+  .teaser-main {
     grid-template-columns: minmax(20rem, 0.8fr) minmax(0, 1fr) auto;
     gap: 2.5rem;
-    contain-intrinsic-height: auto 5.5rem;
+  }
+  .teaser-reports {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .teaser-reports > li + li {
+    border-left: 1px solid var(--border);
   }
   .teaser-picture {
     grid-column: auto;
@@ -195,6 +254,10 @@
 /* ── The room ── */
 .analysis {
   --band: 8.5rem;
+  /* How the small squares blink that say "at work". */
+  --pulse: steps(2, jump-none);
+  /* The part of an emblem's plate without its tips. */
+  --flat: 70%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -265,6 +328,7 @@
   position: absolute;
   top: 27%;
   left: 0;
+  isolation: isolate;
   display: grid;
   align-items: center;
   height: 46%;
@@ -279,16 +343,17 @@
 .emblem-plate > * {
   grid-area: 1 / 1;
 }
-.emblem-plate svg {
+.emblem-shape {
   width: 100%;
   height: 100%;
+  overflow: visible;
   fill: currentcolor;
 }
 /* In the middle of the plate, without its tip. */
 .emblem-plate span {
   position: relative;
   z-index: 1;
-  width: 70%;
+  width: var(--flat);
   text-align: center;
   color: var(--ink);
 }
@@ -298,16 +363,51 @@
 .emblem-plate span[data-letters="4"] {
   font-size: 0.72em;
 }
+.emblem-plate span > svg {
+  width: 1.85em;
+  height: 1.85em;
+  margin-inline: auto;
+}
 .emblem[data-side="them"] .emblem-plate {
   right: 0;
   left: auto;
+}
+.emblem[data-tone="them"] .emblem-plate {
   color: var(--them);
 }
-.emblem[data-side="them"] .emblem-plate svg {
+.emblem[data-tone="none"] .emblem-plate {
+  color: var(--foreground);
+}
+.emblem[data-side="them"] .emblem-shape {
   scale: -1 1;
 }
+/* An empty plate: of a team that is not chosen yet, or of a report. */
+.emblem:is([data-tone="open"], [data-tone="report"]) {
+  & .emblem-plate {
+    color: #14161a;
+  }
+  & .emblem-shape {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+  }
+  & .emblem-plate span {
+    color: var(--foreground);
+  }
+}
+/* That of a report fills up from its tip, where the letters arrive. */
+.emblem[data-tone="report"] {
+  & .emblem-filled {
+    fill: var(--foreground);
+    stroke: none;
+    clip-path: inset(0 0 0 calc((1 - var(--p, 0)) * 100%));
+  }
+  /* White on the empty part, black on the full one. */
+  & .emblem-plate span {
+    mix-blend-mode: difference;
+  }
+}
 .emblem[data-side="them"] .emblem-plate span {
-  margin-left: 30%;
+  margin-left: calc(100% - var(--flat));
 }
 .emblem-name {
   position: absolute;
@@ -319,6 +419,90 @@
   right: 0;
   left: auto;
   text-align: right;
+}
+
+/* Before an analysis: two empty halves that meet at a seam. The line on top is the color that a half gets with its team. */
+.choose-teams {
+  container-type: inline-size;
+  display: grid;
+  gap: 2px;
+  padding-top: 1.25rem;
+}
+.choose-teams > p {
+  padding-top: 0.875rem;
+  color: var(--muted-foreground);
+}
+.choose-half {
+  --side: var(--us);
+  position: relative;
+  display: grid;
+  min-width: 0;
+  background: var(--card);
+  box-shadow: inset 0 3px var(--side);
+  transition: background-color 0.3s;
+}
+.choose-half[data-side="them"] {
+  --side: var(--them);
+}
+.choose-half:not([data-chosen]):hover {
+  background: var(--accent);
+}
+.choose-half[data-chosen] {
+  background: var(--side);
+  color: var(--ink);
+}
+.choose-open {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  min-height: 7.5rem;
+  padding: 1rem 1.125rem 0.875rem;
+  text-align: left;
+}
+.choose-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.choose-name svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.choose-clear {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.choose-clear:hover {
+  background: rgb(0 0 0 / 14%);
+}
+@media (min-width: 640px) {
+  .choose-teams {
+    grid-template-columns: 1fr 1fr;
+  }
+  .choose-teams > p {
+    grid-column: 1 / -1;
+  }
+  .choose-open {
+    min-height: clamp(8rem, 26dvh, 15rem);
+  }
+  .choose-name {
+    font-size: clamp(1.25rem, 4.3cqi, 2.75rem);
+  }
+}
+/* Without a chart, the stage is only as high as what it says. */
+[data-stuck] .stage-chart {
+  height: auto;
+  padding-bottom: 2.5rem;
 }
 
 /* ── The stage: its name, what is being worked on, and the chart ── */
@@ -356,7 +540,7 @@
   width: 0.5rem;
   height: 0.5rem;
   background: var(--lime);
-  animation: blink 0.9s steps(2, jump-none) infinite alternate;
+  animation: blink 0.9s var(--pulse) infinite alternate;
 }
 .stage-chart {
   position: relative;
@@ -467,8 +651,82 @@
   transition: width 0.6s 0.1s var(--land);
   animation: grow 0.7s var(--land) backwards;
 }
-.player-bar i[data-who="them"] {
+.player-bar i[data-tone="them"] {
   background: var(--them);
+}
+.player-bar i[data-tone="none"] {
+  background: var(--foreground);
+}
+
+/* The report: a dark page that the letters fly to, and next to it what they say. */
+.report-sheet {
+  position: absolute;
+  background: #101216;
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 0 4rem rgb(0 0 0 / 0.5);
+}
+.report-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 1.875rem;
+}
+.report-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  background: var(--lime);
+  color: var(--ink);
+}
+.report-mark svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+.report-mark[data-state="running"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--lime);
+}
+.report-mark[data-state="running"]::after {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  background: var(--lime);
+  animation: blink 0.9s var(--pulse) infinite alternate;
+}
+.report-mark[data-state="error"] {
+  background: var(--line);
+  color: var(--foreground);
+}
+/* The sentence that is written now. A long one shows its end. */
+.report-now {
+  margin-top: 1rem;
+}
+.report-now > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 6.25rem;
+  margin-top: 0.25rem;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  line-height: 1.5625rem;
+}
+.report-now p {
+  /* Short ones start at the top. */
+  margin-bottom: auto;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.report-now i {
+  display: inline-block;
+  width: 0.5rem;
+  height: 1rem;
+  margin-left: 0.1875rem;
+  vertical-align: -0.125rem;
+  background: var(--lime);
 }
 
 /* The result: the figures of the simulation become big. */
@@ -605,7 +863,7 @@ li[data-state="active"] .check-mark::after {
   width: 0.4375rem;
   height: 0.4375rem;
   background: var(--lime);
-  animation: blink 0.9s steps(2, jump-none) infinite alternate;
+  animation: blink 0.9s var(--pulse) infinite alternate;
 }
 button.check-row:not(:disabled):hover .check-title {
   text-decoration: underline;
@@ -662,7 +920,7 @@ li[data-shown][data-state="done"] .check-mark {
   background: var(--ground);
 }
 .analysis-bar {
-  order: -1;
+  order: -3;
   flex: 1 0 100%;
   display: flex;
   gap: 3px;
@@ -681,7 +939,60 @@ li[data-shown][data-state="done"] .check-mark {
   box-shadow: 0 0 0.75rem color-mix(in srgb, var(--lime) 45%, transparent);
 }
 
+/* ── The room above the Scouting Assistant ── */
+.analysis-shade,
+.analysis-over {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.analysis-over {
+  --background: #08090b;
+  --ground: #08090b;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: #08090b;
+  outline: none;
+  animation: fade-in 0.35s both;
+}
+.analysis-over[data-state="closed"] {
+  animation: fade-out 0.25s both;
+}
+.analysis-shade[data-state="closed"] {
+  animation: fade-out 0.25s both;
+}
+[data-stage="report"] .stage-chart {
+  height: 35rem;
+}
+/* What the run does. On a phone it has a line of its own, with the time at the end. */
+.run-now {
+  order: -2;
+  flex: 1 1 calc(100% - 5rem);
+  min-width: 0;
+  display: flex;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.run-now[data-state="error"] {
+  color: var(--foreground);
+}
+.run-time {
+  order: -1;
+}
+
 @media (min-width: 1000px) {
+  .analysis-over > .analysis {
+    height: max(100dvh, 43rem);
+  }
+  .run-now {
+    order: 0;
+    flex: 0 1 17rem;
+  }
+  .run-time {
+    order: 0;
+  }
   /* The whole screen in one window. A low window scrolls. */
   :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) body {
     height: max(100dvh, 43rem);
@@ -756,7 +1067,8 @@ li[data-shown][data-state="done"] .check-mark {
 }
 /* A window that is lower than 43rem gets smaller parts instead. 1rem grows with the width of the window (globals.css). */
 @media (min-width: 1000px) and (max-height: 687px), (min-width: 1600px) and (max-height: 733px), (min-width: 1760px) and (max-height: 779px), (min-width: 1920px) and (max-height: 825px) {
-  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) body {
+  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) body,
+  .analysis-over > .analysis {
     height: max(100dvh, 35rem);
   }
   .analysis {
@@ -837,10 +1149,14 @@ li[data-shown][data-state="done"] .check-mark {
     translate: 1.5rem 0;
   }
 }
-.analysis-field[data-state="paused"] :is(.stage-chart *, .stage-live, .stage-live::before, .check-mark::after) {
+.analysis-field[data-state="paused"] :is(.stage-chart *, .stage-live),
+.analysis-field[data-state="paused"] :is(.check-mark, .report-mark)::after {
   animation-play-state: paused;
 }
 .analysis-field:is([data-state="paused"], [data-state="hold"]) .stage-live::before {
+  animation: none;
+}
+.analysis-field[data-stuck] .check-mark::after {
   animation: none;
 }
 /* A finished stage without any movement. */
@@ -851,14 +1167,35 @@ li[data-shown][data-state="done"] .check-mark {
   visibility: hidden;
 }
 
+/* The calm look, for reports by the fixed rules: a plate with one tip, thinner lines, and everything comes and goes softly. */
+.analysis[data-look="ribbon"] {
+  --pulse: ease-in-out;
+  --flat: 80%;
+}
+:where(.analysis[data-look="ribbon"]) {
+  & .stage-part {
+    animation: fade-in 0.45s 0.2s ease-out backwards;
+  }
+  & .stage-part[data-leaving] {
+    animation: fade-out 0.28s ease-out forwards;
+  }
+  & .analysis-bar {
+    gap: 4px;
+    height: 0.25rem;
+  }
+  & .analysis-bar i {
+    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--lime) 40%, transparent);
+  }
+}
+
 /* The two halves of the board before become the two emblems, and grow out of them again. */
-.emblem[data-side="us"] .emblem-plate {
-  view-transition-name: half-left;
-}
-.emblem[data-side="them"] .emblem-plate {
-  view-transition-name: half-right;
-}
 :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) {
+  & .emblem[data-side="us"] .emblem-plate {
+    view-transition-name: half-left;
+  }
+  & .emblem[data-side="them"] .emblem-plate {
+    view-transition-name: half-right;
+  }
   &::view-transition-group(half-left),
   &::view-transition-group(half-right) {
     animation-duration: 0.7s;

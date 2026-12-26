@@ -20,7 +20,7 @@ function CommandInput({ className, ...props }: ComponentProps<typeof CommandPrim
 }
 
 function CommandList({ className, ...props }: ComponentProps<typeof CommandPrimitive.List>) {
-  return <CommandPrimitive.List className={cn("scrollbar-thin max-h-80 scroll-py-2 overflow-x-hidden overflow-y-auto p-2 outline-none", className)} {...props} />;
+  return <CommandPrimitive.List className={cn("scrollbar-thin max-h-[min(20rem,var(--room,100dvh))] scroll-py-2 overflow-x-hidden overflow-y-auto p-2 outline-none", className)} {...props} />;
 }
 
 function CommandEmpty({ className, ...props }: ComponentProps<typeof CommandPrimitive.Empty>) {

@@ -2,10 +2,11 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
+import { useOpening } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 import { Flag } from "./badges";
 
@@ -50,6 +51,13 @@ export function LoadingBlock({ className, rows = 4 }: { className?: string; rows
   );
 }
 
+/** What was loaded opens like the other parts of the page, also when it comes later than they do. */
+function Loaded(props: ComponentProps<"div">) {
+  const ref = useRef<HTMLDivElement>(null);
+  useOpening(ref);
+  return <div ref={ref} {...props} />;
+}
+
 /**
  * Renders a query's loading / error / empty / data states. While a filter change
  * refetches, the previous data stays on screen at reduced opacity (no skeleton flash).
@@ -73,8 +81,8 @@ export function QueryView<T>({
   if (query.data === undefined) return <>{loading ?? <LoadingBlock className={className} />}</>;
   if (isEmpty?.(query.data)) return <>{empty ?? <EmptyState className={className}>Nothing matches the current filters. Try widening them.</EmptyState>}</>;
   return (
-    <div className={cn("transition-opacity duration-200", query.isPlaceholderData && "pointer-events-none opacity-55", className)} aria-busy={query.isFetching}>
+    <Loaded className={cn("transition-opacity duration-200", query.isPlaceholderData && "pointer-events-none opacity-55", className)} aria-busy={query.isFetching}>
       {children(query.data)}
-    </div>
+    </Loaded>
   );
 }

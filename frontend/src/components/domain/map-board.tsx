@@ -113,7 +113,7 @@ function MapColumn({ d, m, column, attacker, outline, reach }: { d: Prep; m: Pre
   const verdict = clear(m) ? `${d[m.edge].name} clearly stronger` : !m.us || !m.them ? `Only ${m.us ? d.us.name : d.them.name} played it` : m.edge === "even" ? "No clear difference" : `Fewer than ${d.min_maps} maps`;
   const name = mapName(m.map);
   return (
-    <article className="map-column" data-edge={clear(m) ? m.edge : undefined} data-open={open ? "" : undefined} style={{ gridColumn: column }} aria-label={name}>
+    <article data-pieces className="map-column" data-edge={clear(m) ? m.edge : undefined} data-open={open ? "" : undefined} style={{ gridColumn: column }} aria-label={name}>
       <div className="map-head" style={{ gridRow: 1 }}>
         <div className="map-drawing">
           {outline && (

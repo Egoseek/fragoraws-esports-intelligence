@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { MapSilhouette } from "@/components/charts/map-shape";
 import { AgentColumns } from "@/components/domain/agent-columns";
-import { AnalysisTeaser } from "@/components/domain/analysis-door";
+import { AnalysisTeaser } from "@/components/domain/analysis-teaser";
 import { HomeBoard, NextOpponentLoading, SecondTeam } from "@/components/domain/home-board";
 import { LatestMatch } from "@/components/domain/latest-match";
 import { MoreLink, NameCell, ScopedLink, TeamLink } from "@/components/domain/links";
@@ -29,7 +29,7 @@ import { useOutlines } from "@/lib/outlines";
 import { roundsHref } from "@/lib/prep";
 import { useApi, useFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
-import { averageName, circuitName, homeTeams, resultsOf } from "@/lib/teams";
+import { averageName, circuitName, homeTeams } from "@/lib/teams";
 import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +71,7 @@ export function OverviewView() {
       {other && <SecondTeam team={other} d={second.data?.team.id === other.id ? second.data : undefined} onSwap={() => setParams({ us: other.id })} />}
       <Desk />
       <PageBody>
+        <AnalysisTeaser />
         {profile.error && !d ? null : d && d.summary.maps > 0 && <OurTeam d={d} />}
         <QueryView
           query={overview}
@@ -93,10 +94,8 @@ export function OverviewView() {
 
 function OurTeam({ d }: { d: Profile }) {
   const latest = d.recent_matches[0];
-  const [opponent] = resultsOf(d.team.id, d.recent_matches);
   return (
     <>
-      {opponent && <AnalysisTeaser us={d.team} them={opponent} />}
       <Standouts d={d} />
       {latest && (latest.maps ?? []).length > 0 && <LatestMatch key={latest.id} team={d.team} match={latest} />}
     </>
@@ -325,7 +324,7 @@ function MapPool({ maps, insights, withInvalid }: { maps: Overview["map_frequenc
               >
                 <span className="pool-count" style={{ "--v": (m.games / top).toFixed(4) } as CSSProperties}>
                   <b className="type-figure">{num(m.games)}</b>
-                  <i />
+                  <i data-grow="up" />
                 </span>
                 {outlines.has(m.map) || !outlines.size ? <MapSilhouette map={m.map} className="pool-shape" /> : <span className="pool-shape grid place-items-center text-xs text-faint">no outline</span>}
                 <span data-fly className="pool-name type-wide">
@@ -333,6 +332,7 @@ function MapPool({ maps, insights, withInvalid }: { maps: Overview["map_frequenc
                 </span>
                 <span className="pool-lean">
                   <i
+                    data-grow={lean < 0 ? "down" : "up"}
                     className={cn(few && "sketched")}
                     style={{ "--d": Math.min(10, Math.abs(lean)).toFixed(2), "--sketch": lean >= 0 ? "var(--attack)" : "var(--defense)", ...(few ? {} : { background: `var(--${lean >= 0 ? "attack" : "defense"}${m.favors ? "" : "-dim"})` }) } as CSSProperties}
                     data-down={lean < 0 ? "" : undefined}

@@ -65,7 +65,7 @@ export function PlayerPicker({
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align={align} aria-label={label}>
+      <PopoverContent className="w-80 p-0 [--room:calc(var(--radix-popover-content-available-height)-3.25rem)]" align={align} collisionPadding={8} aria-label={label}>
         <Command>
           <CommandInput placeholder="Search players or teams…" />
           <CommandList>

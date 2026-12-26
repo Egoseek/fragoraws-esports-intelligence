@@ -55,7 +55,7 @@ type Flake = {
 
 export type Start = { x: number; y: number } | undefined;
 
-/** `much` is the amount: 1 for the winter, less for Christmas. `landed` hears of every flake that settles on the board. */
+/** `much` is the amount, 1 is a lot. `landed` hears of every flake that settles on the board. */
 export function createSnow(world: World, much: number, start: Start, landed: (x: number, r: number) => void) {
   const soft = [8, 16, 34].map((size) => spot(size * world.ratio, "255 255 255", 0.34));
   const large = spot(64, "226 240 255", 0.55, 0.8);
@@ -235,7 +235,7 @@ export function createSmoke(world: World) {
   };
 }
 
-/* ───────────── gold paper for the New Year ───────────── */
+/* ───────────── gold paper ───────────── */
 
 type Paper = { x: number; y: number; z: number; w: number; h: number; angle: number; turn: number; pace: number; sway: number; phase: number; vx: number; vy: number; kind: number; wait: number; age: number };
 
@@ -246,8 +246,8 @@ const METALS = [
   ["#4a3576", "#6a4fa3", "#8d70c9", "#ad93e4", "#ccb9f5", "#f0e8ff"],
 ] as const;
 
-export function createPaper(world: World, start: Start) {
-  const wanted = () => Math.round(min(118, max(34, (world.w * world.h) / 17500)));
+export function createPaper(world: World, much: number, start: Start) {
+  const wanted = () => Math.round(min(118, max(34, (world.w * world.h) / 17500)) * much);
   let share = 1;
   let time = 0;
   const make = (anywhere: boolean): Paper => {
@@ -398,7 +398,7 @@ export function createFireworks(world: World) {
   };
 
   return {
-    /** A few at once: when the style is turned on, and at midnight. */
+    /** A few at once: when the season is turned on, and at midnight. */
     show(count: number) {
       waiting = max(waiting, count);
       next = 0.1;

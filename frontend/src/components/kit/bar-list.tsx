@@ -58,7 +58,7 @@ export function BarList({
                 {r.sub && <span className={cn("text-xs leading-snug font-normal text-muted-foreground", wide ? "wide:truncate" : "truncate")}>{r.sub}</span>}
               </span>
               <span className="relative" style={{ height: barHeight }} aria-hidden>
-                <i className={cn("absolute inset-y-0 left-0", r.few && "sketched")} style={{ width: `${w.toFixed(2)}%`, ...(r.few ? { "--sketch": color } : { background: color }) } as CSSProperties} />
+                <i data-grow="right" className={cn("absolute inset-y-0 left-0", r.few && "sketched")} style={{ width: `${w.toFixed(2)}%`, ...(r.few ? { "--sketch": color } : { background: color }) } as CSSProperties} />
                 {line && <i className="absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: `${Math.min(1, reference / top) * 100}%` }} />}
               </span>
               <span className="type-figure min-w-14 text-right text-[1.375rem]">{r.display}</span>
@@ -81,7 +81,7 @@ export function RateMeter({ value, baseline, color = INK.bar, className }: { val
   const at = (v: number) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(2)}%`;
   return (
     <span className={cn("relative block h-2 w-16 bg-muted", className)} aria-hidden>
-      {value !== null && value !== undefined && <i className="absolute inset-y-0 left-0" style={{ width: at(value), background: color }} />}
+      {value !== null && value !== undefined && <i data-grow="right" className="absolute inset-y-0 left-0" style={{ width: at(value), background: color }} />}
       {baseline !== null && baseline !== undefined && <i className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: at(baseline) }} />}
     </span>
   );

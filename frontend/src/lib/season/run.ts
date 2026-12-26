@@ -1,6 +1,5 @@
 import { loop, REST } from "../loop";
 import { ABOVE, BELOW, createEdge } from "./edge";
-import type { Style } from "./names";
 import { createDust, createFireworks, createPaper, createSmoke, createSnow, type World } from "./sky";
 import { between } from "./random";
 import type { Switched } from "./store";
@@ -9,26 +8,24 @@ import type { Switched } from "./store";
 const MOST_PIXELS = 3_000_000;
 
 type Options = {
-  style: Style;
   /** The whole window. */
   sky: HTMLCanvasElement;
   /** The strip on the upper edge of the board. */
   edge: HTMLCanvasElement;
-  /** The click that turned the style on, when it was just now. */
+  /** The click that turned the season on, when it was just now. */
   switched?: Switched;
 };
 
 const visible = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].find((e) => e.checkVisibility());
 
-/** Draws everything that moves in a season, until `stop` is called. */
-export function runSeason({ style, sky, edge, switched }: Options) {
+/** Draws everything that moves in the season, until `stop` is called. */
+export function runSeason({ sky, edge, switched }: Options) {
   const c = sky.getContext("2d")!;
   const strip = edge.parentElement!;
   const world: World = { w: 1, h: 1, rem: 16, ratio: 1, edge: 0, board: 0, scene: Infinity, wind: 0, mouse: { x: -9999, y: -9999, vx: 0, vy: 0 } };
   const { mouse } = world;
   const start = switched && { x: switched.x, y: switched.y };
-  const gold = style === "new-year";
-  const upper = createEdge(edge, style, !!switched);
+  const upper = createEdge(edge, !!switched);
 
   const measure = () => {
     const box = visible("main .board")?.getBoundingClientRect();
@@ -53,10 +50,11 @@ export function runSeason({ style, sky, edge, switched }: Options) {
   resize();
   measure();
   world.edge = strip.getBoundingClientRect().top;
-  const falling = gold ? createPaper(world, start) : createSnow(world, style === "winter" ? 1 : 0.62, start, (x, r) => upper.land(x, r));
-  const dust = createDust(world, gold ? "255 221 128" : "255 255 255");
-  const fire = gold ? createFireworks(world) : undefined;
-  const smoke = gold ? undefined : createSmoke(world);
+  // Mostly snow, and here and there a piece of gold paper.
+  const falling = [createSnow(world, 0.78, start, (x, r) => upper.land(x, r)), createPaper(world, 0.3, start)];
+  const dust = createDust(world, "255 255 255");
+  const fire = createFireworks(world);
+  const smoke = createSmoke(world);
   const chimneys = () =>
     world.scene < world.h
       ? [...document.querySelectorAll(".season-scene [data-chimney]")].map((e) => {
@@ -67,18 +65,18 @@ export function runSeason({ style, sky, edge, switched }: Options) {
 
   const observer = new ResizeObserver(() => {
     const before = resize();
-    if (before) falling.resized(...before);
+    if (before) for (const f of falling) f.resized(...before);
   });
   observer.observe(sky);
   observer.observe(edge);
 
   if (start) {
-    // The style comes out of the button that was pressed.
+    // The season comes out of the button that was pressed.
     dust.add(64, () => {
       const [angle, speed] = [Math.random() * Math.PI * 2, world.rem * between(3, 26, Math.random())];
       return { ...start, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, weight: 7, life: between(0.6, 1.5, Math.random()) };
     });
-    fire?.show(6);
+    fire.show(6);
   }
 
   let last = performance.now();
@@ -94,18 +92,20 @@ export function runSeason({ style, sky, edge, switched }: Options) {
     const real = Math.max(1, now - last);
     const dt = Math.min(0.05, real / 1000);
     last = now;
+    // Nobody sees it behind the analysis of a report.
+    if (document.documentElement.dataset.room) return;
 
     // A computer that cannot follow gets less to draw.
     slow = real > 26 && real < 250 ? slow + 1 : Math.max(0, slow - 0.5);
     if (slow > 45 && now - calmSince > 3000) {
-      falling.less();
+      for (const f of falling) f.less();
       slow = 0;
       calmSince = now;
     }
 
     const t = now / 1000;
     gust *= Math.exp(-1.1 * dt);
-    world.wind = world.rem * ((style === "winter" ? 1 : 0.35) * (0.75 * Math.sin(t * 0.13) + 0.5 * Math.sin(t * 0.37 + 1.7) + 0.4) + gust);
+    world.wind = world.rem * (0.7 * (0.75 * Math.sin(t * 0.13) + 0.5 * Math.sin(t * 0.37 + 1.7) + 0.4) + gust);
     mouse.vx *= Math.exp(-6 * dt);
     mouse.vy *= Math.exp(-6 * dt);
     if (now - measured > 140) {
@@ -115,8 +115,8 @@ export function runSeason({ style, sky, edge, switched }: Options) {
     world.edge = strip.getBoundingClientRect().top;
     const y = window.scrollY;
     if (Math.abs(y - scroll) > 0.5 && Math.abs(y - scroll) < world.h) {
-      falling.scrolled(y - scroll);
-      smoke?.scrolled(y - scroll);
+      for (const f of falling) f.scrolled(y - scroll);
+      smoke.scrolled(y - scroll);
     }
     scroll = y;
 
@@ -132,18 +132,18 @@ export function runSeason({ style, sky, edge, switched }: Options) {
       }
     }
 
-    falling.step(dt);
+    for (const f of falling) f.step(dt);
     dust.step(dt);
-    fire?.step(dt);
-    smoke?.step(dt, chimneys);
+    fire.step(dt);
+    smoke.step(dt, chimneys);
     if (world.edge > -world.rem * 3) {
       upper.grow(dt, start?.x ?? 0, (now - began) / 1000);
       upper.paint(dt);
     }
     c.clearRect(0, 0, world.w, world.h);
-    smoke?.draw(c);
-    falling.draw(c);
-    fire?.draw(c);
+    smoke.draw(c);
+    for (const f of falling) f.draw(c);
+    fire.draw(c);
     dust.draw(c);
   };
 
@@ -194,7 +194,7 @@ export function runSeason({ style, sky, edge, switched }: Options) {
       gust += (Math.random() < 0.5 ? -1 : 1) * 2.2;
       clap = performance.now() + 210;
     },
-    show: (count: number) => fire?.show(count),
+    show: fire.show,
     stop() {
       sleep?.();
       observer.disconnect();
@@ -206,8 +206,8 @@ export function runSeason({ style, sky, edge, switched }: Options) {
 }
 
 /** For readers who want less motion: the same look as one picture that stands still, without anything that falls. */
-export function standSeason({ style, edge }: Pick<Options, "style" | "edge">) {
-  const upper = createEdge(edge, style, false);
+export function standSeason(edge: HTMLCanvasElement) {
+  const upper = createEdge(edge, false);
   const paint = () => {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     upper.resize(edge.clientWidth, (ABOVE + BELOW) * rem, rem, Math.min(window.devicePixelRatio, 2));

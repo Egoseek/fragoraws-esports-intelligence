@@ -12,7 +12,7 @@ export function Parts({ parts, className }: { parts: Part[]; className?: string 
   const look = (p: Part) => ({ className: cn(!p.color && "border-[1.5px] border-hollow"), style: p.color ? { background: p.color } : {} });
   return (
     <div className={className}>
-      <div className="flex h-14 gap-0.5" aria-hidden>
+      <div data-grow="seam" className="flex h-14 gap-0.5" aria-hidden>
         {parts.map((p) => p.n > 0 && <i key={p.key} className={cn("min-w-0.5", look(p).className)} style={{ width: `${((p.n / total) * 100).toFixed(2)}%`, ...look(p).style }} />)}
       </div>
       <StatGrid className="mt-7">

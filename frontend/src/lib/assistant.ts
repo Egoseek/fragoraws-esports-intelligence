@@ -17,10 +17,20 @@ export type ToolEvent = {
   input?: unknown;
 };
 export type StatusEvent = { message: string; mode?: "claude" | "template"; model?: string | null; scope_text?: string; turn?: number };
+/** What the AI has written so far, several times in a second. `text` is the sentence that it writes now. */
+export type Draft = {
+  characters: number;
+  title: string;
+  step: "summary" | "sections" | "review" | "gaps";
+  kind: "observation" | "hypothesis" | null;
+  text: string;
+  sections: { heading: string; findings: number }[];
+};
 
 export type RunEvent =
   | { type: "status"; data: StatusEvent }
   | { type: "tool"; data: ToolEvent }
+  | { type: "draft"; data: Draft }
   | { type: "report"; data: RunResult }
   | { type: "error"; data: { message: string; retryable: boolean } }
   | { type: "done"; data: Record<string, never> };

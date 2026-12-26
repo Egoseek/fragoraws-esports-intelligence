@@ -62,6 +62,7 @@ export function RateBar({
   const to = (v: number) => `${at(v).toFixed(2)}%`;
   const [dim, full] = COLOR[tone];
   const color = lit ? full : dim;
+  const away = from === "right" ? "left" : "right";
   /** One end of the interval: dark on the bar, light beyond it. */
   const reach = (a: number, b: number, end: "start" | "end") =>
     b > a && <i className={cn("whisker", end === "start" ? "border-s-2 text-ink" : "border-e-2 text-foreground")} style={{ insetInlineStart: to(a), width: `${(at(b) - at(a)).toFixed(2)}%` }} />;
@@ -69,12 +70,12 @@ export function RateBar({
     <div dir={from === "right" ? "rtl" : "ltr"} className={cn("relative h-4 min-w-12 bg-card", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
       {has(rate) && (
         <>
-          <i className={cn("absolute inset-y-0 start-0", few && "sketched")} style={{ width: to(rate), ...(few ? { "--sketch": full } : { background: color }) } as CSSProperties} />
+          <i data-grow={away} className={cn("absolute inset-y-0 start-0", few && "sketched")} style={{ width: to(rate), ...(few ? { "--sketch": full } : { background: color }) } as CSSProperties} />
           {!few && has(low) && reach(Math.max(low, domain[0]), rate, "start")}
           {!few && has(high) && reach(rate, Math.min(high, domain[1]), "end")}
         </>
       )}
-      {has(recent) && <i className="absolute start-0 top-[calc(100%+3px)] h-1" style={{ width: to(recent), background: color }} />}
+      {has(recent) && <i data-grow={away} className="absolute start-0 top-[calc(100%+3px)] h-1" style={{ width: to(recent), background: color }} />}
       {has(average) && <i className="absolute -inset-y-1 w-0.5 bg-foreground" style={{ insetInlineStart: `calc(${to(average)} - 1px)` }} />}
     </div>
   );
@@ -119,7 +120,7 @@ export function GapBar({
 }) {
   const at = (v: number) => Math.max(0, Math.min(100, ((v + reach) / (2 * reach)) * 100));
   return (
-    <div className={cn("relative h-4.5 min-w-20", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
+    <div data-grow="seam" className={cn("relative h-4.5 min-w-20", className)} {...(label ? markTip(label) : { "aria-hidden": true })}>
       {band && <i className="absolute -inset-y-2.5 bg-card" style={{ left: `${at(-band).toFixed(2)}%`, width: `${(at(band) - at(-band)).toFixed(2)}%` }} />}
       <i className={cn("absolute inset-y-0", !lit && "border-[1.5px] border-hollow")} style={{ left: `${at(low).toFixed(2)}%`, width: `${(at(high) - at(low)).toFixed(2)}%`, ...(lit ? { background: COLOR[tone][1] } : {}) }} />
       {line && <i className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-foreground" />}

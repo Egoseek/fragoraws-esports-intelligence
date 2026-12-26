@@ -23,7 +23,7 @@ export function FormBars({ games, caption = true, className }: { /** Newest firs
           const height = `${((Math.min(FULL, Math.max(1, Math.abs(g.own - g.opp))) / FULL) * 48).toFixed(1)}%`;
           return (
             <span key={g.key} className="relative w-[var(--bar,clamp(0.5rem,0.9vw,1.0625rem))]" {...markTip(g.label)}>
-              {g.won ? <i className="absolute inset-x-0 bottom-1/2 bg-current" style={{ height }} /> : <i className="absolute inset-x-0 top-1/2 shadow-[inset_0_0_0_2px_currentcolor]" style={{ height }} />}
+              {g.won ? <i data-grow="up" className="absolute inset-x-0 bottom-1/2 bg-current" style={{ height }} /> : <i data-grow="down" className="absolute inset-x-0 top-1/2 shadow-[inset_0_0_0_2px_currentcolor]" style={{ height }} />}
             </span>
           );
         })}

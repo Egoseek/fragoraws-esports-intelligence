@@ -72,7 +72,6 @@ export function Board({
   const [names] = useState(loading ? arriving : undefined);
   if (names) [left, right] = [{ name: names.left, ...left }, { name: names.right, ...right }];
   useBoard(ref, `${left.name}|${right.name}|${left.figure === undefined}|${size}`);
-  useOnRoot("tone", right.tone);
   useOnRoot("door", door ? "open" : undefined);
   const duel = left.figure !== undefined && right.figure !== undefined;
   // On the closed board a word stands next to the figure, so it keeps the room for it.

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { goTo, useOpening } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 import { InlineInfo } from "./info-tip";
 
@@ -63,6 +64,7 @@ export function Section({
   const ref = useRef<HTMLElement>(null);
   const name = label ?? title ?? id;
   useEffect(() => (ref.current ? add({ id, label: name, el: ref.current }) : undefined), [add, id, name]);
+  useOpening(ref);
   return (
     <section
       ref={ref}
@@ -165,7 +167,7 @@ export function SectionNav({ className }: { className?: string }) {
   const go = (e: MouseEvent, el: HTMLElement) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    el.scrollIntoView({ block: "start" });
+    goTo(el);
     el.focus({ preventScroll: true });
   };
   if (items.length < 2) return null;

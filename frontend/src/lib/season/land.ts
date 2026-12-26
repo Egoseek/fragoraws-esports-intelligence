@@ -120,35 +120,6 @@ export function house(x: number, base: number, w: number, wall: number, roof: nu
   };
 }
 
-export type City = { walls: string; roofs: string; windows: string[] };
-
-/** Towers next to each other. Their windows come in groups, so that some can go on and off. */
-export function city(seed: number, count: number, base: number, low: number, high: number, chanceOfLight: number, groups: number, free = 0): City {
-  const chance = seeded(seed);
-  const walls: string[] = [];
-  const roofs: string[] = [];
-  const windows: string[][] = Array.from({ length: groups }, () => []);
-  const step = WIDE / count;
-  for (let i = 0; i < count; i++) {
-    const w = step * between(0.72, 1.12, chance());
-    const x = i * step + (step - w) * chance();
-    // Lower towards the middle, where the tree and the year stand.
-    const low2 = Math.min(1, 0.52 + Math.abs(x + w / 2 - WIDE / 2) / 640);
-    const h = between(low, high, chance() ** 1.3) * low2;
-    const top = base - h;
-    walls.push(box(x, top, w, h + 40));
-    const kind = chance();
-    if (kind < 0.22) walls.push(box(x + w * 0.46, top - 22, w * 0.08, 24));
-    else if (kind < 0.42) walls.push(shape([x + w * 0.18, top], [x + w * 0.5, top - 20], [x + w * 0.82, top]));
-    else if (kind < 0.6) walls.push(box(x + w * 0.2, top - 9, w * 0.6, 10));
-    if (kind >= 0.6) roofs.push(box(x - 1.5, top - 3.5, w + 3, 5));
-    if (Math.abs(x + w / 2 - WIDE / 2) < free) continue;
-    const [sx, sy] = [9.5, 12];
-    for (let wx = x + 6; wx < x + w - 8; wx += sx) for (let wy = top + 9; wy < base - 4; wy += sy) if (chance() < chanceOfLight) windows[(chance() * groups) | 0].push(box(wx, wy, 4.6, 6));
-  }
-  return { walls: walls.join(""), roofs: roofs.join(""), windows: windows.map((g) => g.join("")) };
-}
-
 /** Lights on the big tree: along a curve on every layer. */
 export function treeLights(layers: readonly Layer[], x: number, y: number, size: number, wide: number): { x: number; y: number; kind: number }[] {
   const count = layers.length;

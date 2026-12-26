@@ -32,9 +32,12 @@ export function useMoments(moments: readonly number[]): number {
 
 const softly = (p: number) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 
-/** A number that runs to its value, from the moment `at` on. */
+/** Keeps the place of a number that is not there yet. */
+const EMPTY = "\u00a0";
+
+/** A number that runs to its value, from the moment `at` on. Before that its place is empty, also on a computer that is too slow for the clock. */
 export function Count({ to, from = 0, at = 0, ms = 800, show, className }: { to: number; from?: number; at?: number; ms?: number; show: (v: number) => string; className?: string }) {
-  return <Live className={cn("tabular", className)} text={(time) => show(from + (to - from) * softly((time - at) / ms))} />;
+  return <Live className={cn("tabular", className)} text={(time) => (time < at ? EMPTY : show(from + (to - from) * softly((time - at) / ms)))} />;
 }
 
 /** Changes a text. Only the letters: a new piece of text would make the browser check its styles again, for every picture. */

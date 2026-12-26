@@ -113,7 +113,11 @@ function MapResult({ g, left, right, winner }: { g: S["MapScore"]; left: number 
   );
 }
 
-/** A list of matches. */
+/** A list of matches. Its rows open one after the other (see lib/opening.ts). */
 export function MatchList({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid gap-[3px]", className)}>{children}</div>;
+  return (
+    <div data-pieces className={cn("grid gap-[3px]", className)}>
+      {children}
+    </div>
+  );
 }
