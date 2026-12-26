@@ -8,7 +8,7 @@ const Popover = PopoverPrimitive.Root;
 const PopoverTrigger = PopoverPrimitive.Trigger;
 
 /** What opens over the page: raised, with a deep shadow instead of a frame. */
-export const raised = "z-50 bg-popover text-popover-foreground shadow-[0_1.25rem_3.75rem_rgb(0_0_0/0.55)] outline-hidden data-[state=open]:animate-in data-[state=open]:duration-100 data-[state=open]:fade-in-0";
+export const raised = "z-50 bg-popover text-popover-foreground shadow-[0_1.25rem_3.75rem_rgb(0_0_0/0.55)] outline-hidden unfold";
 
 function PopoverContent({ className, align = "center", sideOffset = 4, ...props }: ComponentProps<typeof PopoverPrimitive.Content>) {
   return (

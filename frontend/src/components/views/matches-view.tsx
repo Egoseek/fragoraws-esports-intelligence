@@ -11,13 +11,14 @@ import { Section, Sections } from "@/components/kit/sections";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { FIRST } from "@/lib/ahead";
 import type { S } from "@/lib/api";
 import { useApi, useFilters, useOurs } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 
 type Match = S["MatchItem"];
 
-const PAGE = 25;
+const PAGE = FIRST.matches.limit;
 
 /** The page number in the address, starting at 1. Anything that is not a page number means page 1. */
 function readPage(value: string | null): number {

@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/ki
 import { SeamHead, Tally, type SeamTone } from "@/components/kit/tally";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { useAddress } from "@/lib/address";
 import { byRole, useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
 import { buyType, date, mapName, num, pct, plural, winType } from "@/lib/format";
@@ -49,7 +50,8 @@ const FEW_MAPS = 5;
 const TOP_LINEUPS = 3;
 const MAIN_AGENTS = 4;
 
-export function TeamProfileView({ id }: { id: string }) {
+export function TeamProfileView() {
+  const id = useAddress("teamId");
   const { params } = useScope();
   const filters = useFilters();
   const query = useApi<Profile>(`/teams/${encodeURIComponent(id)}`, params);

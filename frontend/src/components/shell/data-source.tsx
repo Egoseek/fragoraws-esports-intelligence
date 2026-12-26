@@ -27,7 +27,7 @@ export function DataNote() {
 
 export function Footer() {
   return (
-    <footer className="no-print mt-auto grid gap-x-(--g) gap-y-2 border-t border-border px-(--m) pt-5 pb-9 text-xs text-pretty text-faint wide:grid-cols-2">
+    <footer className="site-footer no-print mt-auto grid gap-x-(--g) gap-y-2 border-t border-border px-(--m) pt-5 pb-9 text-xs text-pretty text-faint wide:grid-cols-2">
       <p>
         <DataNote />
       </p>

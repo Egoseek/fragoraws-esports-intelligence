@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu as MenuIcon, X } from "lucide-react";
+import { SeasonChoices } from "@/components/season/switch";
 import { Dialog, DialogClose, DialogTitle, PaneContent } from "@/components/ui/dialog";
 import { menuOverlay, useOverlay } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export function MenuPane() {
     <Dialog open={open} onOpenChange={menuOverlay.set}>
       <PaneContent
         side="left"
+        className="menu-pane"
         aria-describedby={undefined}
         onCloseAutoFocus={menuOverlay.restoreFocus}
         onOpenAutoFocus={(e) => {
@@ -50,7 +52,13 @@ export function MenuPane() {
             </ul>
           ))}
         </nav>
-        <p className="mt-auto py-4 pr-(--g) pl-(--m) text-xs text-pretty text-faint">
+        <div className="mt-auto pt-5 pr-(--g) pl-(--m)">
+          <p className="mb-2 text-sm text-muted-foreground" aria-hidden>
+            Season style
+          </p>
+          <SeasonChoices look="row" />
+        </div>
+        <p className="py-4 pr-(--g) pl-(--m) text-xs text-pretty text-faint">
           <DataNote />
         </p>
       </PaneContent>

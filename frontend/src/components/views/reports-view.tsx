@@ -13,6 +13,7 @@ import { Panel } from "@/components/kit/panel";
 import { Section, Sections } from "@/components/kit/sections";
 import { StatGrid, StatTile } from "@/components/kit/stat-tile";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { SeasonChoices } from "@/components/season/switch";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import type { S } from "@/lib/api";
@@ -50,6 +51,7 @@ function Workspace() {
           <SavedReports />
           <MatchData />
           <FlagTest />
+          <SeasonStyle />
           <Settings />
         </div>
       </PageBody>
@@ -385,6 +387,15 @@ function FlagResults({ r }: { r: S["ReliabilityOut"] }) {
 }
 
 /* ───────────── settings ───────────── */
+
+/** The look of the app for the cold months. It is kept in this browser. */
+function SeasonStyle() {
+  return (
+    <Section id="season" label="Season style" title="Season style" aside={<p>Dress the app for the winter, for Christmas or for the New Year, and turn it off again at any time. The numbers and the colors of the teams stay the same. This browser remembers your choice.</p>}>
+      <SeasonChoices look="cards" />
+    </Section>
+  );
+}
 
 function Settings() {
   return (

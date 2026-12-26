@@ -85,7 +85,7 @@ function MapStrip() {
   return (
     <nav aria-label="Open a map" className="no-print -mx-1 flex h-13 items-center phone:hidden">
       {maps.map(({ name }) => (
-        <ScopedLink key={name} href={`/maps/${encodeURIComponent(name)}`} aria-label={mapName(name)} {...tip(mapName(name))} className="group grid h-13 min-w-0 flex-1 place-items-center px-1 hover:bg-accent">
+        <ScopedLink key={name} href={`/maps/${encodeURIComponent(name)}`} data-fly={mapName(name)} aria-label={mapName(name)} {...tip(mapName(name))} className="group grid h-13 min-w-0 flex-1 place-items-center px-1 hover:bg-accent">
           {outlines.size > 0 && !outlines.has(name) ? (
             <span className="max-w-full truncate text-xs tracking-tight text-muted-foreground group-hover:text-foreground">{mapName(name)}</span>
           ) : (

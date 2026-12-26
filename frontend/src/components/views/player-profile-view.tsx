@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/ki
 import { Tally } from "@/components/kit/tally";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { useAddress } from "@/lib/address";
 import { useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
 import { date, num, pct, plural, prettyId, shortDate, title } from "@/lib/format";
@@ -38,7 +39,8 @@ type Profile = S["PlayerProfile"];
 type Tendency = S["Tendency"];
 type Tone = "us" | "them";
 
-export function PlayerProfileView({ id }: { id: string }) {
+export function PlayerProfileView() {
+  const id = useAddress("playerId");
   const { params } = useScope();
   const filters = useFilters();
   const query = useApi<Profile>(`/players/${encodeURIComponent(id)}`, params);

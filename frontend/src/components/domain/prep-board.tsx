@@ -5,9 +5,11 @@ import { Fragment } from "react";
 import { Board, Choice, CHOICE_FITS, type HalfProps } from "@/components/kit/board";
 import type { S } from "@/lib/api";
 import { date, num, pct } from "@/lib/format";
+import { onPage } from "@/lib/on-page";
 import { edgesOf, record, type Edge } from "@/lib/prep";
 import type { Opponent } from "@/lib/teams";
 import { cn } from "@/lib/utils";
+import { AnalysisLink } from "./analysis-door";
 import { TeamPicker } from "./team-picker";
 
 type Team = S["TeamOption"];
@@ -29,7 +31,15 @@ function Edges({ list }: { list: Edge[] }) {
       {shown.map((e, i) => (
         <Fragment key={e.key}>
           {i > 0 && (i === shown.length - 1 && !more ? " and " : ", ")}
-          <a href={`#point-${e.key}`}>{e.text}</a>
+          <a
+            href={`#point-${e.key}`}
+            onClick={(click) => {
+              click.preventDefault();
+              onPage(`point-${e.key}`)?.scrollIntoView({ block: "start" });
+            }}
+          >
+            {e.text}
+          </a>
         </Fragment>
       ))}
       {more > 0 && ` and ${more} more`}
@@ -129,7 +139,7 @@ export function PrepBoard({
         top: (
           <div role="group" aria-label="Opponent" className="flex min-w-0 items-center justify-end">
             {listed.map((o, i) => (
-              <Choice key={o.id} active={o.id === them?.id} onClick={() => onThem(o.id)} className={cn("phone:hidden", o.id !== them?.id && [CHOICE_FITS, i > 2 && "max-[1279px]:hidden", i > 4 && "max-[1399px]:hidden"])}>
+              <Choice key={o.id} active={o.id === them?.id} onClick={() => onThem(o.id)} className={cn("phone:hidden", o.id !== them?.id && [CHOICE_FITS, i > 2 && "max-[1279px]:hidden", i > 4 && "max-[1719px]:hidden"])}>
                 {o.name}
               </Choice>
             ))}
@@ -150,6 +160,7 @@ export function PrepBoard({
         ),
         facts: d && facts(d.them),
       }}
+      door={both && <AnalysisLink us={both.us.team_id} them={both.them.team_id} />}
       seam={
         d &&
         (met ? (

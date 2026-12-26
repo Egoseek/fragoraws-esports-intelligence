@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import { MapBoard } from "@/components/domain/map-board";
 import { PrepBoard } from "@/components/domain/prep-board";
 import { Lineups, Meetings, ShortVersion, Situations } from "@/components/domain/prep-sections";
@@ -8,45 +7,17 @@ import { Sections } from "@/components/kit/sections";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
 import type { S } from "@/lib/api";
-import { date, mapName } from "@/lib/format";
+import { useMatchup } from "@/lib/matchup";
 import { usePageTitle } from "@/lib/page-title";
-import { useApi, useFilters } from "@/lib/queries";
-import { useScope, type Scope } from "@/lib/scope";
-import { circuitName, homeTeams, opponentsOf } from "@/lib/teams";
-
-/** The current filters in words, because the filter strip is not printed. */
-function describe(scope: Scope): string {
-  const parts = [scope.circuit === "all" ? null : circuitName(scope.circuit), scope.event ?? null, scope.map ? `${mapName(scope.map)} only` : null];
-  if (scope.date_from || scope.date_to) parts.push(`${scope.date_from ? `from ${date(scope.date_from)}` : ""}${scope.date_from && scope.date_to ? " " : ""}${scope.date_to ? `to ${date(scope.date_to)}` : ""}`);
-  if (scope.include_invalid) parts.push("including maps that GRID marks invalid");
-  const text = parts.filter(Boolean).join(", ");
-  return text || "all matches of both teams in the data";
-}
+import { useApi } from "@/lib/queries";
+import { describeScope, useScope } from "@/lib/scope";
 
 export function PrepView() {
-  const { scope, params, searchParams, setParams } = useScope();
-  const filters = useFilters();
-  const teams = useMemo(() => filters.data?.teams ?? [], [filters.data]);
-  const homes = useMemo(() => homeTeams(teams), [teams]);
-  const chosen = searchParams.get("them") ?? undefined;
-  // Without a choice: our team that plays in the opponent's circuit, otherwise our first team.
-  const circuit = teams.find((t) => t.id === chosen)?.circuit;
-  const others = homes.filter((t) => t.id !== chosen);
-  const us = searchParams.get("us") ?? (others.find((t) => t.circuit === circuit) ?? others[0])?.id;
-
-  const played = useApi<S["MatchPage"]>(us ? "/matches" : null, { ...params, team: us, limit: 100 });
-  const opponents = useMemo(() => opponentsOf(us, played.isPlaceholderData ? [] : (played.data?.items ?? [])), [us, played.data, played.isPlaceholderData]);
-  const them = chosen ?? opponents[0]?.id;
-  const ready = !!us && !!them && us !== them;
+  const { scope, params } = useScope();
+  const { us, them, teams, homes, opponents, ready, waiting, pickUs, pickThem } = useMatchup();
   const prep = useApi<S["PrepOut"]>(ready ? "/prep" : null, { ...params, us, them });
   const reliability = useApi<S["ReliabilityOut"]>("/reliability", undefined, { staleTime: 60 * 60_000 });
   usePageTitle(ready && prep.data ? `${prep.data.us.name} vs ${prep.data.them.name}` : null);
-
-  const pickUs = (id: string) => {
-    // An opponent from the other circuit makes no sense for the new team.
-    const same = teams.find((t) => t.id === id)?.circuit === teams.find((t) => t.id === them)?.circuit;
-    setParams({ us: id, them: same && them !== id ? (chosen ?? null) : null });
-  };
 
   return (
     <Sections>
@@ -58,15 +29,15 @@ export function PrepView() {
         d={ready && !prep.isPlaceholderData ? prep.data : undefined}
         narrowed={!!(scope.event || scope.map || scope.date_from || scope.date_to)}
         onUs={pickUs}
-        onThem={(id) => setParams({ them: id })}
+        onThem={pickThem}
       />
       <Desk />
       <PageBody>
         {ready ? (
           <QueryView query={prep} loading={<LoadingBlock rows={14} className="mt-10" />} className={prep.data ? undefined : "mt-10"}>
-            {(d) => <Prep d={d} filters={describe(scope)} reliability={reliability.data} />}
+            {(d) => <Prep d={d} filters={describeScope(scope)} reliability={reliability.data} />}
           </QueryView>
-        ) : filters.isPending || (us && !them && played.isFetching) ? (
+        ) : waiting ? (
           <LoadingBlock rows={14} className="mt-10" />
         ) : us && us === them ? (
           <EmptyState title="Pick two different teams" className="mt-10">

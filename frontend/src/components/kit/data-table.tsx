@@ -2,7 +2,8 @@
 
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { takeOff } from "@/lib/flight";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "./info-tip";
@@ -21,10 +22,10 @@ export type Column<T> = {
 /** The text of the outer columns stands on the edges of the page. */
 const EDGES = "first:pl-0 last:pr-0";
 
-/** [ref, onScroll, wide, hidden]: `wide` when the table is wider than its box, `hidden` while there are columns to the right. */
+/** [ref, onScroll, wide, hidden]: `wide` when the table is wider than its box (undefined until it is measured), `hidden` while there are columns to the right. */
 function useOverflow() {
   const ref = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState<boolean>();
   const [hidden, setHidden] = useState(false);
   const update = useCallback(() => {
     const el = ref.current;
@@ -124,7 +125,8 @@ export function DataTable<T>({
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className={cn("relative", (wide || maxHeight) && "scrollbar-thin overflow-auto")}
+        // Before it is measured, a wide table must not stick out: a phone would zoom out, and break off the opening of the page.
+        className={cn("relative", wide || maxHeight ? "scrollbar-thin overflow-auto" : wide === undefined && "overflow-x-clip")}
         style={maxHeight ? { maxHeight } : undefined}
       >
         {/* The lines belong to the cells, not the rows: a collapsed border is painted under the fixed first column. */}
@@ -170,10 +172,16 @@ export function DataTable<T>({
           <tbody>
             {shown.map((row, i) => {
               const href = rowHref?.(row);
+              const open = (e: MouseEvent<HTMLElement>) => {
+                if (!href || (e.target as HTMLElement).closest("a,button")) return;
+                takeOff(e.currentTarget.querySelector("[data-fly]"));
+                router.push(href);
+              };
               return (
                 <tr
                   key={rowKey(row)}
-                  onClick={href ? (e) => !(e.target as HTMLElement).closest("a,button") && router.push(href) : undefined}
+                  data-href={href}
+                  onClick={href ? open : undefined}
                   onMouseEnter={onRowHover ? () => onRowHover(row) : undefined}
                   onMouseLeave={onRowHover ? () => onRowHover(null) : undefined}
                   className={cn(

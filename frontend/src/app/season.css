@@ -1,0 +1,744 @@
+/*
+ * The season style: winter, Christmas and New Year. The reader turns it on and off (components/season/switch.tsx).
+ *
+ * - The dark colors around the data get a tint: cold blue, pine green, midnight violet. They are as light as the normal
+ *   ones, so every text is as readable as before. The colors that mean something (the teams, attack and defense, good
+ *   and bad) are the same in every season.
+ * - Snow or gold paper falls over the page, strong above the board and faint where people read (lib/season/sky.ts).
+ *   The edge of the board carries snow, a string of lights or a clock (lib/season/edge.ts), the end of the page is a
+ *   landscape (components/season/landscape.tsx).
+ * - It rests on the AI match analysis, on paper, and it stands still for readers who want less motion.
+ */
+
+:root {
+  --lying-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='24' viewBox='0 0 420 24' preserveAspectRatio='none'%3E%3Cpath d='M0 14C26 13 34 6 62 7s38 8 66 7 40-12 74-10 34 9 60 9 36-7 66-6 32 6 48 6 26 0 44 1v5c-20 1-24 4-42 3s-26-5-52-4-34 6-62 5-30-4-56-4-38 5-66 4-34-5-60-4-36 5-52 4-20-3-30-4Z' fill='%23f4f9ff'/%3E%3C/svg%3E");
+  --candy: repeating-linear-gradient(-55deg, #e2342d 0 0.5rem, #fbf7f1 0.5rem 1rem);
+  --gold-line: linear-gradient(90deg, #ffe7a3, #ffc94d 22%, #c98f24 58%, #6b4d12 100%);
+  --gold-edge: linear-gradient(90deg, #a87722, #ffd76a 18%, #fff7dc 25%, #ffd76a 32%, #a87722 50%, #ffd76a 68%, #fff7dc 75%, #ffd76a 82%, #a87722);
+}
+
+/* ───────────── the switch ───────────── */
+
+.season-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.season-button:is(:hover, [data-state="open"]) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.season-button[data-season-on] {
+  color: var(--season, var(--foreground));
+}
+.season-choices {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.season-choices > label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  cursor: pointer;
+  user-select: none;
+}
+.season-choices > label:hover {
+  background: var(--accent);
+}
+.season-choices > label[data-on] {
+  background: var(--foreground);
+  color: var(--ink);
+}
+.season-choices > label:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--foreground);
+  outline-offset: -3px;
+}
+.season-choices > label[data-on]:has(:focus-visible) {
+  outline-color: var(--ink);
+  outline-offset: -6px;
+}
+.season-choices b {
+  display: block;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.season-note {
+  display: block;
+  color: var(--muted-foreground);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.season-choices > [data-on] .season-note {
+  color: #33373e;
+}
+.season-picture {
+  flex: none;
+  display: block;
+  width: 6.25rem;
+  height: auto;
+}
+.season-choices[data-look="list"] > label {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--border);
+}
+.season-choices[data-look="cards"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.season-choices[data-look="cards"] > label {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  background: var(--card);
+}
+.season-choices[data-look="cards"] > label:hover {
+  background: var(--accent);
+}
+.season-choices[data-look="cards"] > label[data-on] {
+  background: var(--foreground);
+  box-shadow: 0 0 0 3px var(--foreground);
+}
+.season-choices[data-look="cards"] > label > span {
+  padding: 0.75rem 0.875rem 0.875rem;
+  font-size: 0.875rem;
+}
+.season-choices[data-look="cards"] b {
+  font-size: 1.0625rem;
+}
+.season-choices[data-look="cards"] .season-picture {
+  width: 100%;
+}
+.season-choices[data-look="row"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+}
+.season-choices[data-look="row"] > label {
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding-inline: 0.75rem;
+  background: var(--muted);
+  font-size: 0.875rem;
+}
+.season-choices[data-look="row"] > label[data-on] {
+  background: var(--foreground);
+}
+@media (max-width: 767px) {
+  .season-choices[data-look="cards"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  :is(.season-sky, .season-edge, .season-scene) {
+    display: none !important;
+  }
+}
+
+@media screen {
+  /* ───────────── the colors ───────────── */
+
+  :root[data-season="winter"] {
+    --background: #070f17;
+    --card: #0c1a25;
+    --popover: #142534;
+    --secondary: #142534;
+    --muted: #142534;
+    --accent: #1b2f42;
+    --border: #1e3143;
+    --line: #3d5469;
+    --input: #2e4458;
+    --faint: #889bad;
+    --muted-foreground: #b4c1cf;
+    --shape: #4f667c;
+    --mid-dim: #2e4458;
+    --hollow: #73899d;
+    --row-mark: #16304f;
+    --season: #a9dcff;
+    --season-sky: #10283f;
+    --season-ground: #c3d9ec;
+    --season-text: #1d3246;
+  }
+  :root[data-season="christmas"] {
+    --background: #07100c;
+    --card: #0d1b15;
+    --popover: #14281f;
+    --secondary: #14281f;
+    --muted: #14281f;
+    --accent: #1b3329;
+    --border: #1e342b;
+    --line: #3f574c;
+    --input: #30473c;
+    --faint: #8b9d94;
+    --muted-foreground: #b6c2bc;
+    --shape: #51695e;
+    --mid-dim: #30473c;
+    --hollow: #778b81;
+    --season: #ffcf5c;
+    --season-sky: #11291f;
+    --season-ground: #cfe2e2;
+    --season-text: #1b3630;
+  }
+  :root[data-season="new-year"] {
+    --background: #110c17;
+    --card: #1c1425;
+    --popover: #281e33;
+    --secondary: #281e33;
+    --muted: #281e33;
+    --accent: #332740;
+    --border: #352a41;
+    --line: #574b66;
+    --input: #473b55;
+    --faint: #9c94a8;
+    --muted-foreground: #c2bdca;
+    --shape: #695d79;
+    --mid-dim: #473b55;
+    --hollow: #8b8199;
+    --season: #ffd76a;
+    --season-sky: #2a1940;
+    --season-ground: #d5c8e6;
+    --season-text: #33254a;
+  }
+  :root[data-season] .header-ground {
+    background: linear-gradient(var(--season-sky), var(--background));
+  }
+
+  /* The line above every part of a page. */
+  :root[data-season] .part-line {
+    position: relative;
+    border-top-color: transparent;
+  }
+  :root[data-season] .part-line::before {
+    content: "";
+    position: absolute;
+    inset: -0.3125rem 0 auto;
+    height: 0.3125rem;
+  }
+  :root[data-season="winter"] .part-line::before {
+    top: -0.625rem;
+    height: 0.75rem;
+    background: var(--lying-snow) repeat-x 0 0 / auto 100%;
+  }
+  :root[data-season="christmas"] .part-line::before {
+    background: var(--candy);
+  }
+  :root[data-season="new-year"] .part-line::before {
+    height: 0.1875rem;
+    background: var(--gold-line);
+  }
+
+  /* The small board in the menu bar. */
+  :root[data-season] .brand-mark {
+    position: relative;
+  }
+  :root[data-season] .brand-mark::after {
+    content: "";
+    position: absolute;
+    background: no-repeat 0 0 / 100% 100%;
+    pointer-events: none;
+  }
+  :root[data-season="winter"] .brand-mark::after {
+    inset: -0.3rem -0.125rem auto;
+    height: 0.75rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 24' preserveAspectRatio='none'%3E%3Cpath d='M1 13C1 7 8 5 15 5s9-3 17-1 9 4 13 3 8-5 17-4 13 5 13 11c0 5-5 5-6 1s-4-3-5 0-1 7-4 7-3-6-6-6-3 3-6 3-3-4-7-4-3 8-7 8-3-9-7-9-4 5-7 4-3-4-6-3-4 5-7 4-6-3-6-6Z' fill='%23f6faff'/%3E%3C/svg%3E");
+  }
+  :root[data-season="christmas"] .brand-mark::after {
+    top: -0.8125rem;
+    left: -0.375rem;
+    width: 1.75rem;
+    height: 1.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 40'%3E%3Cpath d='M7 30C9 15 20 4 33 5c8 1 13 7 14 15l-8 1c-1-3-3-4-5-4 4 4 5 8 5 13Z' fill='%23e2342d'/%3E%3Cpath d='M20 9C27 4 38 4 44 12l3 8-8 1c-1-3-3-4-5-4-3-4-8-7-14-8Z' fill='%23b8221d'/%3E%3Crect x='2' y='28' width='42' height='10' rx='5' fill='%23fff'/%3E%3Ccircle cx='44' cy='22' r='6' fill='%23fff'/%3E%3C/svg%3E");
+  }
+  :root[data-season="new-year"] .brand-mark::after {
+    top: -0.625rem;
+    right: -0.625rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 0c2 13 7 18 20 20-13 2-18 7-20 20-2-13-7-18-20-20C13 18 18 13 20 0Z' fill='%23ffd76a'/%3E%3C/svg%3E");
+    animation: season-spark 3.2s ease-in-out infinite;
+  }
+
+  /* ───────────── the edge of the board ───────────── */
+
+  .season-edge {
+    position: relative;
+    z-index: 31;
+    height: 0;
+    pointer-events: none;
+  }
+  /* The same sizes as ABOVE and BELOW in lib/season/edge.ts. */
+  .season-edge > canvas {
+    position: absolute;
+    top: -1.9rem;
+    left: 0;
+    width: 100%;
+    height: 3.6rem;
+    view-transition-name: season-edge;
+  }
+  .season-gold {
+    position: absolute;
+    inset: -0.1875rem 0 auto;
+    height: 0.1875rem;
+    overflow: hidden;
+  }
+  .season-gold::before {
+    content: "";
+    position: absolute;
+    inset: 0 -100% 0 0;
+    background: var(--gold-edge) 0 0 / 50% 100%;
+    animation: season-shine 9s linear infinite;
+  }
+  .season-clock {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    height: 1.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    white-space: nowrap;
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.3);
+    view-transition-name: season-clock;
+  }
+  .season-clock > b {
+    padding-inline: 0.5rem;
+    background: var(--season);
+    color: var(--ink);
+    font-weight: 700;
+    font-stretch: 112%;
+  }
+  .season-clock > span {
+    padding-inline: 0.5625rem;
+    background: var(--ink);
+    color: var(--season);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .season-clock i {
+    margin-right: 0.15em;
+    font-style: normal;
+  }
+  @media (max-width: 999px) {
+    .season-clock {
+      height: 1.25rem;
+      font-size: 0.8125rem;
+      line-height: 1.25rem;
+    }
+  }
+  /* On the board of two teams the way to their analysis has this place. */
+  @media (min-width: 1000px) {
+    :root[data-door="open"] .season-clock {
+      display: none;
+    }
+  }
+
+  .season-edge > canvas,
+  .season-clock,
+  .season-sky {
+    animation: fade-in 0.7s backwards;
+  }
+
+  /* ───────────── what falls ───────────── */
+
+  .season-sky {
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    view-transition-name: season-sky;
+  }
+  @media (max-width: 999px) {
+    /* The bar of a phone's browser comes and goes: the picture must not start again each time. */
+    .season-sky {
+      height: 100lvh;
+    }
+  }
+
+  /* ───────────── the end of the page ───────────── */
+
+  .season-scene {
+    position: relative;
+    flex: none;
+    height: clamp(9rem, 15.5vw, 18rem);
+    margin-top: auto;
+    overflow: clip;
+    content-visibility: auto;
+    color: var(--season);
+  }
+  .season-scene + .site-footer {
+    margin-top: 0;
+    border-top: 0;
+    background: var(--season-ground);
+    color: var(--season-text);
+  }
+  .landscape {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .landscape.stars {
+    fill: #fff;
+    animation: season-star 5s ease-in-out infinite;
+  }
+  .landscape[data-group="1"] {
+    animation-delay: -1.7s;
+  }
+  .landscape[data-group="2"] {
+    animation-delay: -3.3s;
+  }
+  .landscape[data-group="3"] {
+    animation-delay: -4.6s;
+  }
+  .landscape .ground {
+    fill: var(--season-ground);
+  }
+  .trunk {
+    fill: #3d2a24;
+  }
+  /* A tree is drawn many times from one picture. Rules with an outer element do not reach it there, named colors do. */
+  .fir-left {
+    fill: var(--fir-lit);
+  }
+  .fir-right {
+    fill: var(--fir-shade);
+  }
+  .fir-snow {
+    fill: var(--fir-snow);
+  }
+  .landscape .window {
+    fill: #ffd073;
+  }
+  .landscape .stone {
+    fill: #5a4b48;
+  }
+  .landscape .door {
+    fill: #221817;
+  }
+
+  [data-season="winter"] {
+    & .season-scene {
+      background: linear-gradient(transparent, rgb(74 128 184 / 0.34));
+    }
+    & .rock-lit {
+      fill: #2f4f6d;
+    }
+    & .rock-shade {
+      fill: #1d3751;
+    }
+    & .peak-lit {
+      fill: #dcebf8;
+    }
+    & .peak-shade {
+      fill: #93b6d4;
+    }
+    & .wood {
+      fill: #14304a;
+    }
+    & .ground-back {
+      fill: #8fb2d0;
+    }
+    & .landscape {
+      --fir-lit: #2c6472;
+      --fir-shade: #1b4656;
+      --fir-snow: #f1f7fd;
+    }
+    & .landscape .snow {
+      fill: #f1f7fd;
+    }
+    & .wall {
+      fill: #46322d;
+    }
+  }
+  [data-season="christmas"] {
+    & .season-scene {
+      background: linear-gradient(transparent, rgb(46 120 92 / 0.3));
+    }
+    & .hill {
+      fill: #17402f;
+    }
+    & .wood {
+      fill: #0f3024;
+    }
+    & .ground-back {
+      fill: #97b8b8;
+    }
+    & .landscape {
+      --fir-lit: #278a60;
+      --fir-shade: #166043;
+      --fir-snow: #f3faf8;
+    }
+    & .landscape .snow {
+      fill: #f3faf8;
+    }
+    & [data-color="0"] .wall {
+      fill: #7b302b;
+    }
+    & [data-color="1"] .wall {
+      fill: #2a5a4b;
+    }
+    & [data-color="2"] .wall {
+      fill: #7a5c33;
+    }
+  }
+  [data-season="new-year"] {
+    & .season-scene {
+      background: linear-gradient(transparent, rgb(142 92 196 / 0.42));
+    }
+    & .town-far {
+      fill: #3a2752;
+    }
+    & .town-far .window {
+      fill: #b98d4b;
+    }
+    & .town {
+      fill: #1b1228;
+    }
+    & .town .snow {
+      fill: #a893c4;
+    }
+    & .windows {
+      animation: season-window 11s steps(1) infinite;
+    }
+    & .landscape {
+      --fir-lit: #23795f;
+      --fir-shade: #135243;
+      --fir-snow: #f0e8fb;
+    }
+    & .year {
+      fill: #ffd76a;
+      font-weight: 700;
+      font-stretch: 125%;
+      letter-spacing: -0.03em;
+    }
+    & .year-back {
+      fill: #8c6018;
+    }
+  }
+
+  /* The big tree on the seam, with a present in the color of each half. */
+  .tree-star {
+    fill: #ffd34d;
+  }
+  .star-shine {
+    color: #ffd34d;
+    animation: season-breathe 4s ease-in-out infinite;
+  }
+  /* The bulbs that are dark, and above them the light that comes and goes. */
+  .tree-light {
+    fill: #8a7a58;
+  }
+  .tree-shine {
+    fill: currentcolor;
+    animation: season-light 5.6s ease-in-out infinite;
+  }
+  .tree-shine[data-group="0"] {
+    color: #ff5a4b;
+  }
+  .tree-shine[data-group="1"] {
+    color: #ffcf5c;
+  }
+  .tree-shine[data-group="2"] {
+    color: #6fd0ff;
+  }
+  .tree-shine[data-group="3"] {
+    color: #fff3d6;
+  }
+  [data-season="new-year"] .tree-shine:is([data-group="0"], [data-group="2"]) {
+    color: #ffd76a;
+  }
+  .gift[data-tone="us"] {
+    fill: var(--us);
+  }
+  .gift[data-tone="them"] {
+    fill: var(--them);
+  }
+  .gift[data-tone="plain"] {
+    fill: #c43a33;
+  }
+  [data-season="new-year"] .gift[data-tone="plain"] {
+    fill: #7a55b0;
+  }
+  .gift .ribbon {
+    fill: #fff4dc;
+  }
+
+  /* Northern lights: curtains that wander slowly. */
+  .aurora {
+    position: absolute;
+    inset: -10% -10% 30%;
+    background:
+      repeating-linear-gradient(94deg, transparent 0 3%, rgb(98 255 205 / 0.36) 6%, rgb(96 178 255 / 0.3) 10%, transparent 15% 19%),
+      repeating-linear-gradient(86deg, transparent 0 5%, rgb(84 220 255 / 0.26) 9%, transparent 16% 23%);
+    filter: blur(1.1rem);
+    mask-image: linear-gradient(transparent 14%, #000 62%, transparent), linear-gradient(90deg, transparent, #000 24% 76%, transparent);
+    mask-composite: intersect;
+    animation: season-aurora 26s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes season-star {
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes season-spark {
+  50% {
+    scale: 0.55;
+    rotate: 45deg;
+    opacity: 0.6;
+  }
+}
+@keyframes season-shine {
+  to {
+    transform: translateX(-50%);
+  }
+}
+/* A part of the windows goes dark for a while. */
+@keyframes season-window {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 0.25;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes season-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes season-light {
+  50% {
+    opacity: 0.34;
+  }
+}
+@keyframes season-aurora {
+  from {
+    translate: -5% 0;
+    scale: 1 0.92;
+  }
+  to {
+    translate: 5% 0;
+    scale: 1.12 1.1;
+  }
+}
+
+/* Every kind of drawing once, unseen (lib/season/warm.ts). */
+.season-warm {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 320px;
+  overflow: hidden;
+  opacity: 0.004;
+  pointer-events: none;
+}
+.season-warm > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.season-warm > i {
+  width: 400px;
+  height: 60px;
+}
+.season-warm > .header {
+  background: linear-gradient(#10283f, #070f17);
+}
+.season-warm > .spread {
+  height: 200px;
+  background: var(--card);
+  mask-image: radial-gradient(circle at 60px 60px, #000 60px, transparent 200px);
+  will-change: transform;
+}
+.season-warm > .winter {
+  height: 12px;
+  background: var(--lying-snow) repeat-x 0 0 / auto 100%;
+}
+.season-warm > .christmas {
+  background: var(--candy);
+}
+.season-warm > .gold {
+  background: var(--gold-line);
+}
+.season-warm > .shine {
+  background: var(--gold-edge) 0 0 / 200% 100%;
+}
+
+/* ───────────── on and off ───────────── */
+
+/* A new page opens below the snow, which goes on falling. The bar with its lights comes down with the menu bar. */
+::view-transition-group(season-edge),
+::view-transition-group(season-clock) {
+  z-index: 6;
+  animation-duration: 0.38s;
+}
+::view-transition-group(season-sky) {
+  z-index: 9;
+}
+::view-transition-old(season-edge),
+::view-transition-old(season-clock),
+::view-transition-old(season-sky) {
+  display: none;
+}
+::view-transition-new(season-edge),
+::view-transition-new(season-clock),
+::view-transition-new(season-sky) {
+  animation: none;
+}
+::view-transition-new(season-edge):only-child,
+::view-transition-new(season-clock):only-child {
+  animation: from-above 0.38s var(--land) both;
+}
+
+/* The new look spreads from the place of the click over the whole page, which is one picture for this moment. */
+@property --spread {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@keyframes season-spread {
+  from {
+    --spread: 0px;
+  }
+  to {
+    --spread: calc(var(--reach, 100vmax) + 14rem);
+  }
+}
+@keyframes season-stay {
+  from {
+    opacity: 1;
+  }
+}
+:root:active-view-transition-type(season) {
+  & :is(.half, .board-dash, .board-seam, .site-header, .header-ground, .nav-mark, .season-edge > canvas, .season-clock, .season-sky, [data-slot^="pane-"]) {
+    view-transition-name: none !important;
+  }
+  &::view-transition-old(root) {
+    display: block;
+    animation: season-stay 0.95s both;
+  }
+  &::view-transition-new(root) {
+    mask-image: radial-gradient(circle at var(--from-x) var(--from-y), #000 calc(var(--spread) - 14rem), transparent var(--spread));
+    animation: season-spread 0.95s cubic-bezier(0.35, 0.1, 0.3, 1) both;
+  }
+}

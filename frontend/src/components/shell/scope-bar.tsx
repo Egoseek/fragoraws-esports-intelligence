@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { DateField } from "@/components/kit/draft-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useWhere } from "@/lib/address";
 import { date, mapName, shortDate } from "@/lib/format";
 import { useFilters } from "@/lib/queries";
 import { mergeScope, scopeIsDefault, scopeQuery, useScope } from "@/lib/scope";
@@ -17,7 +18,7 @@ import { ApiStatus } from "./api-status";
 const ALL = "__all";
 /** A filter is quiet text until it is set: then it stands out, because it changes every number on the page. */
 const FILTER =
-  "flex items-center gap-1 border-0 bg-transparent text-sm whitespace-nowrap text-muted-foreground hover:text-foreground dark:bg-transparent dark:hover:bg-transparent data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg:not([class*='size-'])]:size-3.5 [&>svg]:size-3.5 [&>svg]:text-current [&>svg]:opacity-60";
+  "flex items-center gap-1 border-0 bg-transparent text-sm whitespace-nowrap transition-colors duration-150 text-muted-foreground hover:text-foreground dark:bg-transparent dark:hover:bg-transparent data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg:not([class*='size-'])]:size-3.5 [&>svg]:size-3.5 [&>svg]:text-current [&>svg]:opacity-60";
 const FILTER_ON = "bg-foreground font-semibold text-ink hover:text-ink dark:bg-foreground dark:hover:bg-foreground data-[state=open]:bg-foreground data-[state=open]:text-ink";
 /** In the strip, and as a row of the list that opens in narrow windows. */
 const LOOK = { bar: "h-7.5 w-fit px-2", list: "h-9 w-full justify-between bg-card px-3 dark:bg-card dark:hover:bg-card" } as const;
@@ -35,7 +36,7 @@ function unfilteredNote(pathname: string): [short: string, full: string] | null 
 
 /** Which matches are counted. The choice is shared by every analysis page and stored in the address. */
 export function ScopeBar() {
-  const pathname = usePathname();
+  const { path: pathname } = useWhere();
   const note = unfilteredNote(pathname);
   // The parts of a report have long names: their menu needs the room.
   const brief = pathname.startsWith("/reports");
@@ -270,6 +271,7 @@ function DateRange({
           return (
             <button
               key={p.label}
+              data-row
               type="button"
               aria-pressed={on}
               onClick={() => {

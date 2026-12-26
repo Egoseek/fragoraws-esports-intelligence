@@ -1,0 +1,227 @@
+/*
+ * Saving the result of the AI match analysis: a dark half with the picture and a light half with the sheet of paper.
+ * They close over the screen like the halves of a board. A line of light then uncovers both sheets.
+ * The parts are in src/components/analysis/save-sheets.tsx, the sheets themselves in src/lib/sheet.
+ */
+.save {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.save-half {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  padding: 1.125rem var(--m) 1.75rem;
+}
+.save-half[data-kind="picture"] {
+  --save-main: var(--lime);
+  --save-on: var(--ink);
+  background: #101216;
+  color: var(--foreground);
+}
+.save-half[data-kind="paper"] {
+  --save-main: var(--ink);
+  --save-on: var(--foreground);
+  background: #dfe3e7;
+  color: var(--ink);
+}
+/* The heading, the sheet and the buttons have the same width, and it follows from the room that is there. */
+.save-fit {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  width: 100%;
+}
+.save-note {
+  flex: none;
+  font-family: "Sheet mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+.save-sheet {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: #08090b;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 1.5rem 3.5rem rgb(0 0 0 / 0.5);
+}
+.save-sheet[data-kind="paper"] {
+  aspect-ratio: 595.28 / 841.89;
+  background: #fff;
+  box-shadow: 0 1.25rem 3rem rgb(11 12 15 / 0.22);
+}
+.save-reveal {
+  position: relative;
+  grid-area: 1 / 1;
+  overflow: hidden;
+}
+.save-reveal > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: save-uncover 1.05s 0.32s cubic-bezier(0.5, 0, 0.3, 1) backwards;
+}
+.save-reveal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-top: 2px solid var(--lime);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--lime) 26%, transparent), transparent 7rem);
+  pointer-events: none;
+  animation: save-line 1.05s 0.32s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+.save-half[data-kind="paper"] :is(.save-reveal > canvas, .save-reveal::after) {
+  animation-delay: 0.46s;
+}
+.save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding-inline: 1rem;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 35%, transparent);
+  font-size: 0.875rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.save-button:hover {
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+}
+.save-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+.save-main {
+  min-width: 9.75rem;
+  background: var(--save-main);
+  box-shadow: none;
+  color: var(--save-on);
+}
+.save-main:hover {
+  background: color-mix(in srgb, var(--save-main), #fff 22%);
+}
+.save-button:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.save-close {
+  position: fixed;
+  top: 0.75rem;
+  right: calc(var(--m) - 0.625rem);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: var(--ink);
+  color: var(--foreground);
+}
+.save-close:hover {
+  background: var(--accent);
+}
+@media (max-width: 999px) {
+  .save-half[data-kind="picture"] header {
+    padding-right: 2.75rem;
+  }
+}
+/* Both halves share their rows, so the headings, the sheets and the buttons stand at the same height. */
+@media (min-width: 1000px) {
+  .save {
+    grid-template: 1fr auto auto auto 1fr / 1fr 1fr;
+    align-content: stretch;
+    row-gap: 1rem;
+  }
+  .save-half {
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    padding-block: 0.25rem;
+  }
+  .save-fit {
+    /* 11rem: the heading, the buttons and all the room between and around them. */
+    --high: calc(max(100dvh, 34rem) - 11rem);
+    grid-row: 2 / 5;
+    grid-template-rows: subgrid;
+    width: min(100%, var(--high) * 0.8);
+  }
+  .save-half[data-kind="paper"] .save-fit {
+    width: min(100%, var(--high) * 0.70708);
+  }
+}
+
+/* ── Coming and going ── */
+.save[data-state="open"] {
+  animation: fade-in 0.5s step-start;
+}
+.save[data-state="closed"] {
+  animation: fade-out 0.24s step-end;
+}
+.save[data-state="open"] > .save-half {
+  animation: save-from-left 0.5s var(--land) backwards;
+}
+.save[data-state="open"] > .save-half[data-kind="paper"] {
+  animation-name: save-from-right;
+}
+/* Other names than on the way in: a browser does not start the same animation twice. */
+.save[data-state="closed"] > .save-half {
+  animation: save-to-left 0.24s ease-in forwards;
+}
+.save[data-state="closed"] > .save-half[data-kind="paper"] {
+  animation-name: save-to-right;
+}
+.save-close {
+  animation: fade-in 0.3s 0.35s backwards;
+}
+.save[data-state="closed"] > .save-close {
+  display: none;
+}
+@keyframes save-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes save-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes save-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes save-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes save-uncover {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes save-line {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}

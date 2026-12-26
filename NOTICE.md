@@ -25,10 +25,21 @@ Map callout names and positions are downloaded during setup from the public
 [valorant-api.com](https://valorant-api.com). They are not stored in this repository, and no game
 art is bundled.
 
+## Typefaces
+
+The saved analysis (picture and PDF) uses parts of two typefaces, both under the SIL Open Font License 1.1:
+
+- Special Gothic, © 2023 [The Special Gothic Project Authors](https://github.com/AlistairMcCready/Special-Gothic)
+- JetBrains Mono, © 2020 [The JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono)
+
+The files in `frontend/public/fonts/` are made by `scripts/make_sheet_fonts.py`: fixed widths and weights, Latin
+letters only. The license texts stand next to them.
+
 ## Trademarks and affiliation
 
 VALORANT is a trademark of Riot Games, Inc. The names of Cloud9, JetBrains, GRID, and the teams,
-players and events shown in the app belong to their owners.
+players and events shown in the app belong to their owners. The app uses no official logos and no portraits:
+the emblems in the match analysis are its own shapes with the short name of a team.
 
 This is an independent hackathon entry. It is not affiliated with or endorsed by Riot Games, Cloud9,
 JetBrains or GRID.

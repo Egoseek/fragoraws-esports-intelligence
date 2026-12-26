@@ -167,4 +167,50 @@
   .map-site > p {
     grid-column: 1 / -1;
   }
+
+  /* The AI match analysis: only its result and what was found, as text. The light stays on the screen. */
+  .analysis-top > :not(h1, p),
+  .analysis-band,
+  .analysis-lights,
+  .analysis-list,
+  .analysis-foot,
+  .analysis-field:not([data-stage="result"]) .analysis-stage {
+    display: none !important;
+  }
+  .analysis,
+  .analysis-field {
+    display: block;
+    min-height: 0;
+  }
+  .stage-chart,
+  .stage-part,
+  .stage-part :is(ul, div) {
+    position: static !important;
+    height: auto !important;
+  }
+  .result-parts {
+    margin-block: 1rem;
+  }
+  .result-parts li {
+    padding-block: 0.625rem;
+    border-right: 2px solid #ffffff;
+    background: var(--us-dim);
+  }
+  .result-parts li[data-who="them"] {
+    background: var(--them-dim);
+  }
+  .result-parts li[data-lost] {
+    background: #eceef0;
+  }
+  .analysis-found {
+    display: block;
+    mask-image: none;
+  }
+  .analysis-found ul {
+    container-type: normal;
+    overflow: visible;
+  }
+  .analysis-found li:not(:last-child) {
+    margin-bottom: 0.75rem;
+  }
 }

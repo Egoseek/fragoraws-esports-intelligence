@@ -1,0 +1,43 @@
+"use client";
+
+import { useMemo } from "react";
+import type { S } from "./api";
+import { useApi, useFilters } from "./queries";
+import { useScope } from "./scope";
+import { homeTeams, opponentsOf } from "./teams";
+
+/** The two teams of a page: those in the address ("us" and "them"), otherwise our team and its latest opponent. */
+export function useMatchup() {
+  const { params, searchParams, setParams } = useScope();
+  const filters = useFilters();
+  const teams = useMemo(() => filters.data?.teams ?? [], [filters.data]);
+  const homes = useMemo(() => homeTeams(teams), [teams]);
+  const chosen = searchParams.get("them") ?? undefined;
+  // Without a choice: our team that plays in the opponent's circuit, otherwise our first team.
+  const circuit = teams.find((t) => t.id === chosen)?.circuit;
+  const others = homes.filter((t) => t.id !== chosen);
+  const us = searchParams.get("us") ?? (others.find((t) => t.circuit === circuit) ?? others[0])?.id;
+
+  const played = useApi<S["MatchPage"]>(us ? "/matches" : null, { ...params, team: us, limit: 100 });
+  const opponents = useMemo(() => opponentsOf(us, played.isPlaceholderData ? [] : (played.data?.items ?? [])), [us, played.data, played.isPlaceholderData]);
+  const them = chosen ?? opponents[0]?.id;
+
+  return {
+    us,
+    them,
+    teams,
+    homes,
+    /** The teams that ours met, the latest first. */
+    opponents,
+    /** Two different teams are chosen. */
+    ready: !!us && !!them && us !== them,
+    /** The teams are not known yet. */
+    waiting: filters.isPending || (!!us && !them && played.isFetching),
+    pickUs(id: string) {
+      // An opponent from the other circuit makes no sense for the new team.
+      const same = teams.find((t) => t.id === id)?.circuit === teams.find((t) => t.id === them)?.circuit;
+      setParams({ us: id, them: same && them !== id ? (chosen ?? null) : null });
+    },
+    pickThem: (id: string) => setParams({ them: id }),
+  };
+}

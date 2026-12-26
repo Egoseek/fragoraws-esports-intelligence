@@ -1,8 +1,20 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiError } from "@/lib/api";
+import { opening } from "@/lib/flight";
+
+/**
+ * Numbers that arrive while a page is opening wait until it stands, a part of a second. The browser ends the movement
+ * at once when one of the moving parts is replaced, for example an empty board by the real one.
+ */
+if (typeof document !== "undefined")
+  notifyManager.setScheduler((flush) => {
+    const way = opening();
+    if (way) void way.finished.then(flush, flush);
+    else setTimeout(flush, 0);
+  });
 
 let browserQueryClient: QueryClient | undefined;
 

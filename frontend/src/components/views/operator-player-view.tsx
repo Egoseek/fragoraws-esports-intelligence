@@ -18,6 +18,7 @@ import { StatGrid, StatTile } from "@/components/kit/stat-tile";
 import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Tally } from "@/components/kit/tally";
 import { Desk, PageBody } from "@/components/shell/desk";
+import { useAddress } from "@/lib/address";
 import type { S } from "@/lib/api";
 import { listOf, mapName, num, pct, plural, prettyId } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
@@ -32,7 +33,8 @@ type Block = S["OpBlock"];
 type Tone = "us" | "them";
 
 /** One player with the Operator. */
-export function PlayerOperatorView({ id }: { id: string }) {
+export function PlayerOperatorView() {
+  const id = useAddress("playerId");
   const { params } = useScope();
   const filters = useFilters().data;
   const q = useApi<Profile>(`/operator/players/${encodeURIComponent(id)}`, params);

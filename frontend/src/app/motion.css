@@ -1,0 +1,312 @@
+/*
+ * Motion: how things open. It has one idea: two halves that close at the seam.
+ *
+ * - A page opens: the halves of the new board slide in over the old ones and meet, the content comes up below them,
+ *   the word that was clicked flies to the board and becomes its big name, and the white mark in the menu slides to
+ *   the new page. The browser makes the way from the old to the new picture (view transitions, started by
+ *   src/components/shell/page.tsx and src/lib/flight.ts). A new filter is not a new page, so nothing moves then.
+ * - Lists and filters unfold from their button, the menu and the search slide in from their edge.
+ * - Everything is over after half a second, and the page can be used at once. Readers who asked their system for
+ *   less motion get none (see the rule in globals.css), and paper has none.
+ */
+:root {
+  /* Starts fast and lands softly. */
+  --land: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise, 0.875rem);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes from-above {
+  from {
+    translate: 0 -3.5rem;
+  }
+}
+@keyframes to-left {
+  to {
+    translate: -100% 0;
+  }
+}
+@keyframes to-right {
+  to {
+    translate: 100% 0;
+  }
+}
+@keyframes unfold {
+  from {
+    clip-path: inset(var(--fold));
+    translate: 0 var(--from);
+  }
+  to {
+    clip-path: inset(-5rem);
+  }
+}
+
+/* ── A page opens ── */
+.half[data-side="left"] {
+  view-transition-name: half-left;
+}
+.half[data-side="right"] {
+  view-transition-name: half-right;
+}
+.board-dash {
+  view-transition-name: board-dash;
+}
+.board-seam {
+  view-transition-name: board-seam;
+}
+.site-header {
+  view-transition-name: site-header;
+}
+.header-ground {
+  view-transition-name: header-ground;
+}
+.nav-mark {
+  view-transition-name: nav-mark;
+}
+/* The menu and the search while they close after a click (see lib/flight.ts). */
+[data-slot="pane-left"][data-state="closed"] {
+  view-transition-name: pane-left;
+}
+[data-slot="pane-right"][data-state="closed"] {
+  view-transition-name: pane-right;
+}
+[data-slot="pane-shade"][data-state="closed"] {
+  view-transition-name: pane-shade;
+}
+[data-slot^="pane-"][data-state="open"] {
+  visibility: visible !important;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 0.46s;
+  animation-timing-function: var(--land);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+/* The strip and the content: the old one leaves quickly, the new one comes up in its own place. */
+::view-transition-group(.page) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: fade-out 0.13s ease-out both;
+}
+::view-transition-new(.page) {
+  animation: arrive 0.42s 0.06s var(--land) both;
+}
+/* Without an order of their own, the blocks of the new page would lie above everything that both pages have. */
+::view-transition-group(half-left),
+::view-transition-group(half-right) {
+  z-index: 1;
+  overflow: clip;
+}
+::view-transition-old(half-left),
+::view-transition-old(half-right) {
+  animation: none;
+}
+::view-transition-new(half-left) {
+  animation: from-left 0.46s var(--land) both;
+}
+::view-transition-new(half-right) {
+  animation: from-right 0.46s var(--land) both;
+}
+::view-transition-group(board-dash),
+::view-transition-group(board-seam) {
+  z-index: 2;
+  animation: none;
+}
+::view-transition-old(board-dash),
+::view-transition-old(board-seam),
+::view-transition-old(site-header),
+::view-transition-old(header-ground),
+::view-transition-old(nav-mark) {
+  display: none;
+}
+::view-transition-new(board-dash),
+::view-transition-new(board-seam) {
+  animation: fade-in 0.18s 0.28s both;
+}
+/*
+ * The menu bar stays where it is, and its mark slides below the words. On a page that was scrolled down there was no bar:
+ * then it comes down from above.
+ */
+::view-transition-group(header-ground),
+::view-transition-group(nav-mark),
+::view-transition-group(site-header) {
+  z-index: 3;
+  animation-duration: 0.38s;
+}
+::view-transition-group(nav-mark) {
+  z-index: 4;
+}
+::view-transition-group(site-header) {
+  z-index: 5;
+}
+::view-transition-new(header-ground),
+::view-transition-new(nav-mark),
+::view-transition-new(site-header) {
+  width: 100%;
+  height: 100%;
+  animation: none;
+}
+::view-transition-new(header-ground):only-child,
+::view-transition-new(nav-mark):only-child,
+::view-transition-new(site-header):only-child {
+  animation: from-above 0.38s var(--land) both;
+}
+/* The menu or the search, where the click was: it goes on closing above the new page. */
+::view-transition-group(pane-shade) {
+  z-index: 6;
+}
+::view-transition-group(pane-left),
+::view-transition-group(pane-right) {
+  z-index: 7;
+}
+::view-transition-old(pane-shade) {
+  animation: fade-out 0.24s ease-out both;
+}
+::view-transition-old(pane-left) {
+  animation: to-left 0.3s ease-in both;
+}
+::view-transition-old(pane-right) {
+  animation: to-right 0.3s ease-in both;
+}
+/* The big names that both boards have, and the words of the click, which fly above everything. */
+::view-transition-group(.flight) {
+  z-index: 2;
+  animation-duration: 0.5s;
+}
+::view-transition-group(.clicked) {
+  z-index: 8;
+}
+/* Together, both pictures of a word are always as strong as one. */
+::view-transition-old(.flight),
+::view-transition-new(.flight) {
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-old(.flight) {
+  animation: fade-out 0.18s linear both;
+}
+::view-transition-new(.flight) {
+  animation: fade-in 0.18s linear both;
+}
+/* One that has no place on the new board leaves at once. */
+::view-transition-old(.flight):only-child {
+  animation-duration: 0.06s;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* What stands on the board and below it comes up when it is there: at once, or when the numbers are loaded. */
+  .half > :is(.half-top, .half-name, .half-figure, .half-say, .half-facts, .half-free) {
+    animation: arrive 0.5s var(--land) backwards;
+  }
+  .half > :is(.half-say, .half-facts, .half-free) {
+    animation-delay: 0.05s;
+  }
+  .half > .half-name[data-landed] {
+    animation: none;
+  }
+  .part {
+    --rise: 1.5rem;
+    animation: arrive 0.6s var(--land) backwards;
+  }
+  .part:nth-of-type(2) {
+    animation-delay: 0.07s;
+  }
+  .part:nth-of-type(3) {
+    animation-delay: 0.13s;
+  }
+  /* Numbers that come quickly do not need a sign that they are coming. */
+  .loading-block {
+    animation: fade-in 0.3s 0.18s backwards;
+  }
+
+  /* ── Something opens on the page ── */
+  .unfold[data-state="open"] {
+    --fold: -5rem -5rem 100%;
+    --from: -0.375rem;
+    animation: unfold 0.3s var(--land);
+  }
+  .unfold[data-state="open"][data-side="top"] {
+    --fold: 100% -5rem -5rem;
+    --from: 0.375rem;
+  }
+  .unfold[data-state="closed"] {
+    animation: fade-out 0.12s ease-out both;
+  }
+  /* The rows come from above: from below, they would make the list longer than its box. */
+  .unfold[data-state="open"] :is([role="option"], [data-row]):nth-child(-n + 14),
+  .menu-pane[data-state="open"] li {
+    --rise: -0.625rem;
+    animation: arrive 0.36s calc(var(--n, 0) * 16ms + 20ms) var(--land) backwards;
+  }
+  .menu-pane[data-state="open"] li {
+    --rise: 0;
+    animation-name: arrive-left;
+    animation-duration: 0.45s;
+    animation-delay: calc(var(--n, 0) * 24ms + 60ms);
+  }
+  :is([role="option"], [data-row], .menu-pane li):nth-child(2) {
+    --n: 1;
+  }
+  :is([role="option"], [data-row], .menu-pane li):nth-child(3) {
+    --n: 2;
+  }
+  :is([role="option"], [data-row], .menu-pane li):nth-child(4) {
+    --n: 3;
+  }
+  :is([role="option"], [data-row]):nth-child(5) {
+    --n: 4;
+  }
+  :is([role="option"], [data-row]):nth-child(6) {
+    --n: 5;
+  }
+  :is([role="option"], [data-row]):nth-child(n + 7) {
+    --n: 6;
+  }
+}
+@keyframes arrive-left {
+  from {
+    opacity: 0;
+    translate: -1.75rem 0;
+  }
+}
+
+/* The mark under the open part in the strip: it slides from one part to the next. */
+.tab-mark {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--w, 0);
+  height: 3px;
+  background: var(--foreground);
+  transform: translateX(var(--x, 0));
+}
+.tab-mark[data-ready] {
+  transition:
+    transform 0.34s var(--land),
+    width 0.34s var(--land);
+}
+/* The small board in the menu bar takes the colors of the page. */
+.brand-mark > i {
+  transition: background-color 0.3s;
+}

@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import { MapSilhouette } from "@/components/charts/map-shape";
 import { AgentColumns } from "@/components/domain/agent-columns";
+import { AnalysisTeaser } from "@/components/domain/analysis-door";
 import { HomeBoard, NextOpponentLoading, SecondTeam } from "@/components/domain/home-board";
 import { LatestMatch } from "@/components/domain/latest-match";
 import { MoreLink, NameCell, ScopedLink, TeamLink } from "@/components/domain/links";
@@ -28,7 +29,7 @@ import { useOutlines } from "@/lib/outlines";
 import { roundsHref } from "@/lib/prep";
 import { useApi, useFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
-import { averageName, circuitName, homeTeams } from "@/lib/teams";
+import { averageName, circuitName, homeTeams, resultsOf } from "@/lib/teams";
 import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
@@ -92,8 +93,10 @@ export function OverviewView() {
 
 function OurTeam({ d }: { d: Profile }) {
   const latest = d.recent_matches[0];
+  const [opponent] = resultsOf(d.team.id, d.recent_matches);
   return (
     <>
+      {opponent && <AnalysisTeaser us={d.team} them={opponent} />}
       <Standouts d={d} />
       {latest && (latest.maps ?? []).length > 0 && <LatestMatch key={latest.id} team={d.team} match={latest} />}
     </>
@@ -325,7 +328,9 @@ function MapPool({ maps, insights, withInvalid }: { maps: Overview["map_frequenc
                   <i />
                 </span>
                 {outlines.has(m.map) || !outlines.size ? <MapSilhouette map={m.map} className="pool-shape" /> : <span className="pool-shape grid place-items-center text-xs text-faint">no outline</span>}
-                <span className="pool-name type-wide">{mapName(m.map)}</span>
+                <span data-fly className="pool-name type-wide">
+                  {mapName(m.map)}
+                </span>
                 <span className="pool-lean">
                   <i
                     className={cn(few && "sketched")}

@@ -1,8 +1,11 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
+import { useWhere } from "./address";
 import type { Params } from "./api";
+import { date, mapName } from "./format";
+import { circuitName } from "./teams";
 
 /**
  * The global analysis scope lives in the URL so every view is shareable and the
@@ -49,6 +52,14 @@ export function scopeIsDefault(scope: Scope) {
   return scope.circuit === "all" && !scope.date_from && !scope.date_to && !scope.event && !scope.map && !scope.include_invalid;
 }
 
+/** The filters in words, for a page about two teams that does not show the filter strip (or for paper). */
+export function describeScope(scope: Scope): string {
+  const parts = [scope.circuit === "all" ? null : circuitName(scope.circuit), scope.event ?? null, scope.map ? `${mapName(scope.map)} only` : null];
+  if (scope.date_from || scope.date_to) parts.push(`${scope.date_from ? `from ${date(scope.date_from)}` : ""}${scope.date_from && scope.date_to ? " " : ""}${scope.date_to ? `to ${date(scope.date_to)}` : ""}`);
+  if (scope.include_invalid) parts.push("including maps that GRID marks invalid");
+  return parts.filter(Boolean).join(", ") || "all matches of both teams in the data";
+}
+
 /** Only the scope part of a query string, for carrying scope across links. */
 export function scopeQuery(sp: ReadonlyURLSearchParamsLike): string {
   const out = new URLSearchParams();
@@ -70,9 +81,8 @@ export function mergeScope(href: string, scope: string): string {
 }
 
 export function useScope() {
-  const sp = useSearchParams();
+  const { search: sp, path: pathname } = useWhere();
   const router = useRouter();
-  const pathname = usePathname();
   const key = sp.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scope = useMemo(() => readScope(sp), [key]);

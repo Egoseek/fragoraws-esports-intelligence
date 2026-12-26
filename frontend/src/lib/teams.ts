@@ -15,6 +15,9 @@ export function averageName(circuit: string | null | undefined): string {
   return circuit === "vct" || circuit === "gc" ? `${circuitName(circuit)} average` : "average of all circuits";
 }
 
+/** The same for two teams. When they play in different circuits, each one has its own average. */
+export const averageOfBoth = (us: string | null | undefined, them: string | null | undefined) => (us === them ? averageName(us) : "average of the team's circuit");
+
 /**
  * The teams this app is made for: Cloud9's own (the VCT team first, then Game Changers).
  * Data without Cloud9, such as the fictional sample, falls back to the first team of each circuit.

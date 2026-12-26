@@ -1,0 +1,924 @@
+/*
+ * The AI match analysis: a dark room of its own, without the menu bar and the board. The two emblems face each other,
+ * their rounds stream into the core between them, and come out of it as one chart after the other. Lime is only for the
+ * machine: the core, the lines of light, the progress. Blue and orange stay the colors of the teams.
+ *
+ * src/components/analysis has the parts, src/lib/analysis the clock, the points and the light. The light is one picture
+ * above everything, in [data-part="light"].
+ */
+/*
+ * The page writes its name into <html> (lib/on-root.ts). Before that, it has just come from the server, and it is the
+ * only page in the document.
+ */
+:root:is([data-page="analysis"], :not([data-page]):has(.analysis)) {
+  & :is(.site-header, .site-footer) {
+    display: none;
+  }
+}
+@media screen {
+  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) {
+    --background: #08090b;
+    --ground: #08090b;
+  }
+}
+/* ── The way to it from other pages: a black block with lime words ── */
+:root {
+  --lime: #c8ff2e;
+}
+.machine-mark {
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--lime);
+  box-shadow: 0 0 0.75rem color-mix(in srgb, var(--lime) 60%, transparent);
+}
+[aria-current="page"] > .machine-mark {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.machine-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.875rem;
+  padding-inline: 0.75rem;
+  background: var(--ink);
+  color: var(--lime);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.machine-link svg,
+.machine-button svg {
+  transition: translate 0.2s var(--land);
+}
+.machine-link:hover svg,
+.teaser:hover .machine-button svg {
+  translate: 0.25rem 0;
+}
+.machine-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.75rem;
+  padding-inline: 1.125rem;
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.teaser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-block: 2.5rem;
+  padding: 1.125rem 1.25rem;
+  background: #08090b;
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow 0.2s;
+  /* Its streams stand still while nobody sees them. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 11rem;
+}
+.teaser:hover {
+  box-shadow: inset 0 0 0 1px var(--lime);
+}
+.teaser-picture {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4.5rem;
+  height: 3.25rem;
+}
+.teaser-side {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.teaser-side[data-side="them"] {
+  flex-direction: row-reverse;
+}
+.teaser-plate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4.875rem;
+  height: 100%;
+  padding-right: 0.75rem;
+  background: var(--us);
+  clip-path: polygon(0 0, 78% 0, 100% 50%, 78% 100%, 0 100%);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-stretch: 125%;
+  font-weight: 800;
+}
+.teaser-plate[data-letters="4"] {
+  font-size: 0.9375rem;
+}
+.teaser-side[data-side="them"] .teaser-plate {
+  padding: 0 0 0 0.75rem;
+  background: var(--them);
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 22% 100%, 0 50%);
+}
+.teaser-stream {
+  flex: 1;
+  display: grid;
+  align-content: space-evenly;
+  height: 100%;
+  margin-inline: 0.375rem;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000, #000 70%, transparent);
+}
+.teaser-side[data-side="them"] .teaser-stream {
+  scale: -1 1;
+}
+/* It runs all the time, so it only moves (which the graphics card does alone) and is never painted again. */
+.teaser-stream i {
+  height: 2px;
+  margin-left: -4rem;
+  background: repeating-linear-gradient(to right, var(--us) 0 1.25rem, transparent 1.25rem 4rem);
+  animation: stream 1.5s linear infinite;
+}
+.teaser-stream i:nth-child(2) {
+  animation-duration: 1s;
+}
+.teaser-stream i:nth-child(3) {
+  animation-duration: 1.9s;
+}
+.teaser-side[data-side="them"] .teaser-stream i {
+  background-image: repeating-linear-gradient(to right, var(--them) 0 1.25rem, transparent 1.25rem 4rem);
+}
+.teaser-core {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+}
+.teaser-core i {
+  grid-area: 1 / 1;
+  width: 62%;
+  height: 62%;
+  border: 2px solid var(--lime);
+  box-shadow: 0 0 1.25rem color-mix(in srgb, var(--lime) 45%, transparent);
+  animation: turn 9s linear infinite;
+}
+.teaser-core i:last-child {
+  width: 26%;
+  height: 26%;
+  animation-direction: reverse;
+}
+@keyframes stream {
+  to {
+    transform: translateX(4rem);
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (min-width: 1000px) {
+  .teaser {
+    grid-template-columns: minmax(20rem, 0.8fr) minmax(0, 1fr) auto;
+    gap: 2.5rem;
+    contain-intrinsic-height: auto 5.5rem;
+  }
+  .teaser-picture {
+    grid-column: auto;
+  }
+}
+
+/* ── The room ── */
+.analysis {
+  --band: 8.5rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 100dvh;
+  background: var(--ground);
+}
+.analysis-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  height: 3.25rem;
+  padding-inline: var(--m) calc(var(--m) - 0.625rem);
+}
+.analysis-mark {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  background: var(--lime);
+  box-shadow: 0 0 1.125rem color-mix(in srgb, var(--lime) 65%, transparent);
+}
+.analysis-field {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template:
+    "band" auto
+    "stage" auto
+    "list" auto
+    "found" auto / minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 2.6vw, 3.25rem);
+  min-height: 0;
+  padding-inline: var(--m);
+}
+/* It reaches behind the bar at the top. */
+.analysis-lights {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 1 / 3 / -1;
+  margin: -3.25rem calc(var(--m) * -1) 0;
+  pointer-events: none;
+}
+/* Words that light passes on its way stand in front of it. */
+.before-light {
+  position: relative;
+  z-index: 3;
+}
+.analysis-light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── The two teams and the core ── */
+.analysis-band {
+  grid-area: band;
+  display: grid;
+  /* On a phone the names stand a little lower than the core. */
+  grid-template: var(--band) 1.75rem / minmax(0, 1fr) var(--band) minmax(0, 1fr);
+}
+.emblem {
+  position: relative;
+  min-width: 0;
+}
+.emblem-plate {
+  position: absolute;
+  top: 27%;
+  left: 0;
+  display: grid;
+  align-items: center;
+  height: 46%;
+  aspect-ratio: 1.52;
+  color: var(--us);
+  font-size: calc(var(--band) * 0.168);
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.emblem-plate > * {
+  grid-area: 1 / 1;
+}
+.emblem-plate svg {
+  width: 100%;
+  height: 100%;
+  fill: currentcolor;
+}
+/* In the middle of the plate, without its tip. */
+.emblem-plate span {
+  position: relative;
+  z-index: 1;
+  width: 70%;
+  text-align: center;
+  color: var(--ink);
+}
+.emblem-plate span[data-letters="3"] {
+  font-size: 0.86em;
+}
+.emblem-plate span[data-letters="4"] {
+  font-size: 0.72em;
+}
+.emblem[data-side="them"] .emblem-plate {
+  right: 0;
+  left: auto;
+  color: var(--them);
+}
+.emblem[data-side="them"] .emblem-plate svg {
+  scale: -1 1;
+}
+.emblem[data-side="them"] .emblem-plate span {
+  margin-left: 30%;
+}
+.emblem-name {
+  position: absolute;
+  top: calc(73% + 0.5rem);
+  left: 0;
+  max-width: calc(100% + 2rem);
+}
+.emblem[data-side="them"] .emblem-name {
+  right: 0;
+  left: auto;
+  text-align: right;
+}
+
+/* ── The stage: its name, what is being worked on, and the chart ── */
+.analysis-stage {
+  grid-area: stage;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 1.25rem;
+}
+.stage-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  min-height: 3.25rem;
+  padding-block: 0.625rem 0.5rem;
+}
+.stage-live {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.stage-live::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--lime);
+  animation: blink 0.9s steps(2, jump-none) infinite alternate;
+}
+.stage-chart {
+  position: relative;
+  min-height: 0;
+  height: clamp(24rem, 100dvh - 22.75rem, 36rem);
+}
+[data-stage="result"] .stage-chart {
+  height: 38rem;
+}
+.stage-part {
+  position: absolute;
+  inset: 0;
+}
+.stage-part {
+  animation: fade-in 0.25s 0.2s backwards;
+}
+.stage-part[data-leaving] {
+  animation: into-core 0.26s ease-in forwards;
+}
+.chart-pop {
+  animation: chart-pop 0.5s var(--at, 0ms) var(--land) backwards;
+}
+.chart-leave {
+  animation: fade-out 0.3s var(--at, 0ms) ease-out forwards;
+}
+
+/* Ten situations: ours to the left, theirs to the right. */
+.situation {
+  display: grid;
+  grid-template: "name name name name" auto "left ours theirs right" minmax(0, 1fr) / 3rem minmax(0, 1fr) minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 0 0.5rem;
+  min-height: 0;
+  animation: chart-pop 0.5s var(--at) var(--land) backwards;
+}
+.situation-name {
+  grid-area: name;
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.situation-rate {
+  font-size: 1.125rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  line-height: 1;
+}
+.situation-bar {
+  position: relative;
+  display: flex;
+  height: min(1.125rem, 62%);
+  background: #15171b;
+}
+.situation-bar i {
+  transform-origin: left;
+  background: var(--them-dim);
+  animation: grow 0.75s var(--at) var(--land) backwards;
+}
+.situation-bar i[data-clear] {
+  background: var(--them);
+}
+.situation-bar i[data-who="us"] {
+  transform-origin: right;
+  background: var(--us-dim);
+}
+.situation-bar i[data-who="us"][data-clear] {
+  background: var(--us);
+}
+.situation-bar b {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  background: var(--mid);
+}
+
+/* Ten players, sorted anew for each measure. */
+.measure {
+  padding-bottom: 0.3125rem;
+  border-bottom: 2px solid transparent;
+  color: var(--faint);
+  transition:
+    color 0.3s,
+    border-color 0.3s;
+}
+.measure[data-state="active"] {
+  border-color: var(--lime);
+  color: var(--foreground);
+  font-weight: 650;
+}
+.player {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  transition: top 0.7s cubic-bezier(0.6, 0, 0.15, 1);
+}
+.player-bar {
+  flex: 1;
+  height: min(1.25rem, 56%);
+  background: #15171b;
+}
+.player-bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--us);
+  transition: width 0.6s 0.1s var(--land);
+  animation: grow 0.7s var(--land) backwards;
+}
+.player-bar i[data-who="them"] {
+  background: var(--them);
+}
+
+/* The result: the figures of the simulation become big. */
+.result-figure {
+  font-size: clamp(4rem, 7.4vw, 7rem);
+  animation: figure-grow 0.6s var(--land) backwards;
+  transform-origin: left top;
+}
+.result-who {
+  margin-top: 0.75rem;
+}
+[data-low] > div > div > .result-figure {
+  font-size: 4.25rem;
+}
+[data-low] .result-who {
+  margin-top: 0.5rem;
+}
+/* Four lines have room between the board and the buttons. */
+[data-low] dd {
+  line-height: 1.25;
+}
+/* The one button that the machine offers at its end. */
+.analysis-next {
+  background: var(--lime);
+}
+.analysis-next:hover {
+  background: #dcff7a;
+}
+
+/* ── The checklist ── */
+.analysis-list {
+  grid-area: list;
+  min-height: 0;
+  padding-block: 0.75rem 1.25rem;
+}
+.analysis-list ol {
+  display: grid;
+  grid-auto-rows: minmax(3.25rem, 1fr);
+  height: 100%;
+  max-height: 36rem;
+}
+.analysis-list li {
+  position: relative;
+  min-width: 0;
+}
+/* The way from one stage to the next: gray, and lime as far as the analysis is. */
+.analysis-list li:not(:last-child)::before,
+.check-way {
+  content: "";
+  position: absolute;
+  top: 1.625rem;
+  bottom: -0.25rem;
+  left: 0.5625rem;
+  width: 2px;
+  translate: -50% 0;
+  background: var(--border);
+}
+.check-way {
+  transform-origin: top;
+  scale: 1 0;
+  background: var(--lime);
+}
+li[data-state="done"] > .check-way {
+  scale: 1;
+}
+li[data-state="active"] > .check-way {
+  scale: 1 var(--stage, 0);
+}
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  width: 100%;
+  max-width: 100%;
+  padding-top: 0.25rem;
+  text-align: left;
+}
+.check-mark {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.0625rem;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--ink);
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.check-mark svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  animation: chart-pop 0.35s var(--land) backwards;
+}
+.check-title,
+.check-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.check-title {
+  color: var(--faint);
+  font-weight: 650;
+  line-height: 1.3;
+  transition: color 0.3s;
+}
+.check-note {
+  color: var(--faint);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+li[data-state="done"] .check-mark {
+  background: var(--lime);
+  box-shadow: none;
+}
+li:is([data-state="done"], [data-state="active"]) .check-title {
+  color: var(--foreground);
+}
+li:is([data-state="done"], [data-state="active"]) .check-note {
+  color: var(--muted-foreground);
+}
+li[data-state="active"] .check-mark {
+  box-shadow:
+    inset 0 0 0 1.5px var(--lime),
+    0 0 1rem color-mix(in srgb, var(--lime) 50%, transparent);
+}
+li[data-state="active"] .check-mark::after {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  background: var(--lime);
+  animation: blink 0.9s steps(2, jump-none) infinite alternate;
+}
+button.check-row:not(:disabled):hover .check-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The stage on the screen, when it is not the running one. */
+li[data-shown][data-state="done"] .check-mark {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+/* ── What was found ── */
+.analysis-found {
+  grid-area: found;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 0.75rem;
+  /* Findings that do not fit fade out below, and can be scrolled to. */
+  mask-image: linear-gradient(#000 calc(100% - 1.25rem), transparent);
+}
+.analysis-found ul {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.75rem;
+  padding-bottom: 1.25rem;
+  overflow-y: auto;
+}
+.analysis-found li {
+  margin-bottom: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line);
+  animation: found 0.55s var(--land) backwards;
+}
+.analysis-found li[data-who="us"] {
+  border-color: var(--us);
+}
+.analysis-found li[data-who="them"] {
+  border-color: var(--them);
+}
+
+/* ── The progress ── */
+.analysis-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem var(--m);
+  border-top: 1px solid var(--border);
+  background: var(--ground);
+}
+.analysis-bar {
+  order: -1;
+  flex: 1 0 100%;
+  display: flex;
+  gap: 3px;
+  height: 0.5rem;
+}
+.analysis-bar > span {
+  flex-basis: 0;
+  background: var(--border);
+}
+.analysis-bar i {
+  display: block;
+  height: 100%;
+  scale: var(--p, 0) 1;
+  transform-origin: left;
+  background: var(--lime);
+  box-shadow: 0 0 0.75rem color-mix(in srgb, var(--lime) 45%, transparent);
+}
+
+@media (min-width: 1000px) {
+  /* The whole screen in one window. A low window scrolls. */
+  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) body {
+    height: max(100dvh, 43rem);
+  }
+  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) main {
+    display: grid;
+    min-height: 0;
+  }
+  .analysis {
+    --band: clamp(10.5rem, 25dvh, 15rem);
+    min-height: 0;
+  }
+  .analysis-field {
+    grid-template:
+      "band band" var(--band)
+      "list stage" minmax(0, 1fr) / 14.5rem minmax(0, 1fr);
+  }
+  .analysis-found {
+    display: none;
+  }
+  .analysis-list {
+    container-type: size;
+  }
+  .analysis-list ol {
+    grid-auto-rows: minmax(2.25rem, 1fr);
+  }
+  .analysis-band {
+    grid-template-rows: var(--band);
+  }
+  .emblem-name {
+    max-width: 100%;
+  }
+  .analysis-field .stage-chart {
+    height: auto;
+  }
+  .stage-head {
+    flex-wrap: nowrap;
+    padding-bottom: 0;
+  }
+  .stage-head h2 {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  .stage-live {
+    flex-basis: auto;
+  }
+  .situation {
+    grid-template: "left ours name theirs right" / 3.75rem minmax(0, 1fr) 11.5rem minmax(0, 1fr) 3.75rem;
+    gap: 0.75rem;
+  }
+  .situation-name {
+    font-size: 0.875rem;
+  }
+  .situation-rate {
+    font-size: 1.3125rem;
+  }
+  .analysis-foot {
+    flex-wrap: nowrap;
+    height: 4rem;
+    padding-block: 0;
+  }
+  .analysis-bar {
+    order: 0;
+    flex: 1;
+  }
+}
+/* The stages without their notes, when there is no room for both. */
+@container (min-width: 10rem) and (max-height: 25.9rem) {
+  .check-note {
+    display: none;
+  }
+}
+/* A window that is lower than 43rem gets smaller parts instead. 1rem grows with the width of the window (globals.css). */
+@media (min-width: 1000px) and (max-height: 687px), (min-width: 1600px) and (max-height: 733px), (min-width: 1760px) and (max-height: 779px), (min-width: 1920px) and (max-height: 825px) {
+  :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) body {
+    height: max(100dvh, 35rem);
+  }
+  .analysis {
+    --band: 8.5rem;
+  }
+  .emblem-plate {
+    top: 10%;
+  }
+  .emblem-name {
+    top: calc(56% + 0.375rem);
+  }
+  .analysis-stage {
+    padding-bottom: 0.75rem;
+  }
+  .stage-head {
+    min-height: 2.5rem;
+    padding-block: 0.25rem;
+  }
+  .analysis-list {
+    padding-block: 0.25rem 0.5rem;
+  }
+  .analysis-found {
+    padding-top: 0.375rem;
+  }
+  .analysis-foot {
+    height: 3.25rem;
+  }
+}
+@media (min-width: 1280px) {
+  .analysis-field {
+    grid-template:
+      "band band band" var(--band)
+      "list stage found" minmax(0, 1fr) / 14.5rem minmax(0, 1fr) 15.5rem;
+  }
+  .analysis-found {
+    display: flex;
+  }
+  /* The six findings share the height that there is. */
+  .analysis-found ul {
+    container-type: size;
+  }
+  .analysis-found li:not(:last-child) {
+    margin-bottom: clamp(0.5rem, (100cqh - 21.6rem) / 5, 1.125rem);
+  }
+}
+
+/* ── Movement ── */
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes chart-pop {
+  from {
+    opacity: 0;
+    translate: 0 0.625rem;
+  }
+}
+@keyframes figure-grow {
+  from {
+    transform: scale(0.6);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes into-core {
+  to {
+    opacity: 0;
+    transform: translateY(-2rem) scale(0.94);
+  }
+}
+@keyframes found {
+  from {
+    opacity: 0;
+    translate: 1.5rem 0;
+  }
+}
+.analysis-field[data-state="paused"] :is(.stage-chart *, .stage-live, .stage-live::before, .check-mark::after) {
+  animation-play-state: paused;
+}
+.analysis-field:is([data-state="paused"], [data-state="hold"]) .stage-live::before {
+  animation: none;
+}
+/* A finished stage without any movement. */
+.analysis-field[data-still] :is(.stage-part, .stage-part *) {
+  animation: none;
+}
+.analysis-field[data-still] .chart-leave {
+  visibility: hidden;
+}
+
+/* The two halves of the board before become the two emblems, and grow out of them again. */
+.emblem[data-side="us"] .emblem-plate {
+  view-transition-name: half-left;
+}
+.emblem[data-side="them"] .emblem-plate {
+  view-transition-name: half-right;
+}
+:root:is([data-page="analysis"], :not([data-page]):has(.analysis)) {
+  &::view-transition-group(half-left),
+  &::view-transition-group(half-right) {
+    animation-duration: 0.7s;
+  }
+  /* The half gets the tip of the plate on its way. Together, both pictures are always as strong as one. */
+  &::view-transition-old(half-left),
+  &::view-transition-old(half-right) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    mix-blend-mode: plus-lighter;
+  }
+  &::view-transition-old(half-left) {
+    object-position: left;
+    animation:
+      plate-left 0.5s var(--land) both,
+      fade-out 0.2s 0.14s linear both;
+  }
+  &::view-transition-old(half-right) {
+    object-position: right;
+    animation:
+      plate-right 0.5s var(--land) both,
+      fade-out 0.2s 0.14s linear both;
+  }
+  &::view-transition-new(half-left),
+  &::view-transition-new(half-right) {
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: plus-lighter;
+    animation: fade-in 0.2s 0.14s linear both;
+  }
+  &::view-transition-new(.page) {
+    animation: fade-in 0.45s 0.1s both;
+  }
+  /* The menu bar leaves upwards. */
+  &::view-transition-old(site-header),
+  &::view-transition-old(header-ground),
+  &::view-transition-old(nav-mark) {
+    display: block;
+    animation: to-above 0.3s ease-in both;
+  }
+}
+@keyframes to-above {
+  to {
+    translate: 0 -3.75rem;
+  }
+}
+@keyframes plate-left {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 50%, 100% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 81% 0, 100% 50%, 81% 100%, 0 100%);
+  }
+}
+@keyframes plate-right {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 50%);
+  }
+  to {
+    clip-path: polygon(19% 0, 100% 0, 100% 100%, 19% 100%, 0 50%);
+  }
+}

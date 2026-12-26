@@ -2,6 +2,7 @@
 
 import { FileText, Printer, Table2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { AnalysisButton } from "@/components/domain/analysis-door";
 import { PlayerLink, ScopedLink } from "@/components/domain/links";
 import { Flag } from "@/components/kit/badges";
 import { Duel, Duels, type DuelSide } from "@/components/kit/duel";
@@ -68,6 +69,10 @@ export function ShortVersion({ d, filters }: { d: Prep; filters: string }) {
       <Points
         actions={
           <>
+            {/* On a wide screen this door is on the board. */}
+            <div className="no-print w-full wide:hidden">
+              <AnalysisButton us={d.us.team_id} them={d.them.team_id} className="w-full" />
+            </div>
             <Action onClick={() => window.print()} icon={Printer}>
               Print or save as PDF
             </Action>

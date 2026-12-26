@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/ki
 import { SeamHead } from "@/components/kit/tally";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { useAddress } from "@/lib/address";
 import type { S } from "@/lib/api";
 import { buyType, DASH, date, mapName, num, pct, plural, side, winType } from "@/lib/format";
 import { METRIC_LABEL, METRIC_OUTCOMES, ROUND_METRICS, ROUND_OUTCOME } from "@/lib/metrics";
@@ -56,7 +57,8 @@ function verdictOf(d: S["TeamProfile"], metric: string): string {
   return verdict === "strength" ? "clearly above" : verdict === "weakness" ? "clearly below" : "not clearly different";
 }
 
-export function TeamRoundsView({ id }: { id: string }) {
+export function TeamRoundsView() {
+  const id = useAddress("teamId");
   const { scope, params, searchParams, setParams } = useScope();
   const { metric, outcome, page } = readChoice(searchParams);
   const words = METRIC_OUTCOMES[metric.key] ?? ROUND_OUTCOME;

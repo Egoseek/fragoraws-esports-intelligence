@@ -28,6 +28,7 @@ import { SideBars } from "@/components/kit/side-bars";
 import { StatGrid, StatTile } from "@/components/kit/stat-tile";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
+import { useAddress } from "@/lib/address";
 import { byRole, useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
 import { DASH, mapName, num, pct, plural, prettyId, side, winType } from "@/lib/format";
@@ -55,7 +56,8 @@ const TEAMS = 12;
 /** The answer gives rates with enough digits to get the exact count back. */
 const countOf = (rate: number | null, n: number) => Math.round((rate ?? 0) * n);
 
-export function MapDetailView({ map }: { map: string }) {
+export function MapDetailView() {
+  const map = useAddress("map").toLowerCase();
   const { params } = useScope();
   // The address names the map, so a map filter that came along from another page must not apply here.
   const q = useApi<Detail>(`/maps/${encodeURIComponent(map)}`, { ...params, map: undefined });

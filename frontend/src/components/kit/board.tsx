@@ -1,8 +1,10 @@
 "use client";
 
 import { ArrowRight, Menu, Search } from "lucide-react";
-import { Suspense, useLayoutEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Suspense, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { ScopedLink } from "@/components/domain/links";
+import { arriving, land } from "@/lib/flight";
+import { useOnRoot } from "@/lib/on-root";
 import { menuOverlay, searchOverlay } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +49,9 @@ export function Board({
   left,
   right,
   seam,
+  door,
   size = "duel",
+  loading,
   className,
 }: {
   label: string;
@@ -57,11 +61,19 @@ export function Board({
   right: HalfProps;
   /** One line on the seam, for example what the score counts. */
   seam?: ReactNode;
+  /** A link at the upper end of the seam: where both sides go next. */
+  door?: ReactNode;
   size?: BoardSize;
+  /** The empty board of a page that is on its way: the names that were clicked already stand on it. */
+  loading?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const [names] = useState(loading ? arriving : undefined);
+  if (names) [left, right] = [{ name: names.left, ...left }, { name: names.right, ...right }];
   useBoard(ref, `${left.name}|${right.name}|${left.figure === undefined}|${size}`);
+  useOnRoot("tone", right.tone);
+  useOnRoot("door", door ? "open" : undefined);
   const duel = left.figure !== undefined && right.figure !== undefined;
   // On the closed board a word stands next to the figure, so it keeps the room for it.
   const score = size === "duel" || size === "answer";
@@ -73,6 +85,7 @@ export function Board({
       <Half {...right} side="right" />
       {duel && score && <i className="board-dash" aria-hidden />}
       {seam && <div className="board-seam">{seam}</div>}
+      {door && <div className="board-door no-print">{door}</div>}
       <div className="board-bug no-print">
         <div className="bug-side" data-tone={left.tone}>
           <button type="button" className="bug-button" aria-label="Open the menu" onClick={() => menuOverlay.set(true)}>
@@ -149,6 +162,7 @@ function useBoard(ref: RefObject<HTMLElement | null>, key: string) {
     };
 
     openOnce(board);
+    land(board.querySelectorAll<HTMLElement>(".half-name"));
     fit();
     let live = true;
     void document.fonts.ready.then(() => live && fit());

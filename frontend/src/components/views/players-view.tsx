@@ -18,6 +18,7 @@ import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ROLE_ORDER, useAgents } from "@/lib/agents";
+import { FIRST } from "@/lib/ahead";
 import type { S } from "@/lib/api";
 import { num, pct, plural } from "@/lib/format";
 import { useApi, useFilters, useOurs } from "@/lib/queries";
@@ -29,7 +30,7 @@ type Player = S["LeaderboardPlayer"];
 
 const ALL = "__all";
 /** Fewer rounds than this are hidden at first and marked as a small sample wherever they are listed. */
-const DEFAULT_MIN = 100;
+const DEFAULT_MIN = FIRST.players.min_rounds;
 const MAX_MIN = 5000;
 /** Rows at first. */
 const SHOWN = 50;
@@ -60,8 +61,8 @@ export function PlayersView() {
     agent,
     // A search is for one person, so it also finds players below the minimum.
     min_rounds: q ? 0 : minRounds,
-    sort: "rounds",
-    limit: 2000,
+    sort: FIRST.players.sort,
+    limit: FIRST.players.limit,
   });
 
   const teamName = team && (teams?.find((t) => t.id === team)?.name ?? "this team");

@@ -43,8 +43,10 @@ const SCORE = {
 export function MatchRow({ m, focusTeam, rival, compact, note }: { m: S["MatchItem"]; focusTeam?: string; rival?: string; compact?: boolean; note?: string }) {
   const ours = useOurs();
   const f = facing(m, focusTeam ?? ours);
+  // Both names fly to the board of the match, where our team stands on the left.
+  const seat = facing(m, ours);
   const name = (t: Contestant, className: string) => (
-    <TeamLink id={t.id} name={t.name} className={cn("relative z-10 min-w-0 truncate text-base leading-6", m.winner_team_id && !t.won && "text-muted-foreground", className)} />
+    <TeamLink data-fly data-seat={t.id === seat.right.id ? "right" : "left"} id={t.id} name={t.name} className={cn("relative z-10 min-w-0 truncate text-base leading-6", m.winner_team_id && !t.won && "text-muted-foreground", className)} />
   );
   const score = (t: Contestant) => {
     const tone = SCORE[rival ? (t.id === rival ? "them" : "us") : t.id && ours.has(t.id) ? "us" : focusTeam && t.id === focusTeam ? "them" : "other"];
@@ -59,7 +61,7 @@ export function MatchRow({ m, focusTeam, rival, compact, note }: { m: S["MatchIt
   );
   return (
     <div className="@container avoid-break">
-      <div className="relative isolate grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 bg-card px-3.5 py-2.5 hover:bg-popover">
+      <div data-flight className="relative isolate grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 bg-card px-3.5 py-2.5 hover:bg-popover">
         <div className="flex min-w-0 items-center gap-x-3">
           {focusTeam && <ResultMark won={m.winner_team_id ? f.left.won : null} />}
           <span className="hidden min-w-0 flex-1 gap-x-4 text-xs text-muted-foreground @4xl:flex">

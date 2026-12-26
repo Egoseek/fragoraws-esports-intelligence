@@ -18,8 +18,10 @@ import { StatGrid, StatTile } from "@/components/kit/stat-tile";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { FIRST } from "@/lib/ahead";
 import type { S } from "@/lib/api";
 import { DASH, mapName, num, pct, plural } from "@/lib/format";
+import { onPage } from "@/lib/on-page";
 import { useApi, useFilters, useOurs } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { ZONE_NOTE } from "@/lib/sites";
@@ -29,7 +31,7 @@ import { cn } from "@/lib/utils";
 type OperatorBoard = S["OperatorBoard"];
 type Tone = "us" | "them" | "plain";
 
-const DEFAULT_MIN = 20;
+const DEFAULT_MIN = FIRST.operator.min_op_rounds;
 const MAX_MIN = 1000;
 /** Rows at first. */
 const TEAMS = 13;
@@ -241,7 +243,7 @@ const NoTeams = () => <EmptyState title="No team with at least 5 maps">Widen the
 
 /** The kills are at the end of the page, so a click on a map goes there. */
 function showKills() {
-  const kills = document.getElementById("kills");
+  const kills = onPage("kills");
   kills?.scrollIntoView({ block: "start" });
   kills?.focus({ preventScroll: true });
 }

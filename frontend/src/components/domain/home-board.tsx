@@ -177,7 +177,11 @@ function OpponentLink({ us, team, result: r, circuit }: { us: Team; team: { id: 
       aria-label={`Prepare for ${team.name}${r ? `. Latest result ${r.own}–${r.other}, ${date(r.date)}` : ""}`}
       className="group/opp grid h-full grid-cols-[minmax(0,1fr)_4.875rem_3.625rem_5.5rem] items-center gap-2.5 text-sm transition-[padding] duration-100 hover:bg-them hover:px-3 hover:text-ink focus-visible:bg-them focus-visible:px-3 focus-visible:text-ink focus-visible:-outline-offset-3 phone:min-h-12 phone:grid-cols-[minmax(0,1fr)_4.875rem_1rem]"
     >
-      <span className="type-wide truncate text-[clamp(1rem,1.25vw,1.4375rem)]">{team.name}</span>
+      <span className="type-wide truncate text-[clamp(1rem,1.25vw,1.4375rem)]">
+        <span data-fly className="inline-block max-w-full truncate align-bottom">
+          {team.name}
+        </span>
+      </span>
       {r ? (
         <>
           <span className="flex items-center gap-2">
@@ -206,7 +210,7 @@ function QuickPick({ us, r, mark, className }: { us: string; r: Result; /** With
       className={cn("group/opp inline-flex h-8 items-center gap-2 px-2.5 text-sm font-semibold whitespace-nowrap hover:bg-them hover:text-ink", className)}
     >
       {mark && <ResultMark won={r.won} className="group-hover/opp:bg-ink group-hover/opp:text-foreground group-hover/opp:ring-0" />}
-      {r.name}
+      <span data-fly>{r.name}</span>
     </ScopedLink>
   );
 }

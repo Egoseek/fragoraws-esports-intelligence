@@ -3,14 +3,24 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { takeOff } from "@/lib/flight";
+import { mapName } from "@/lib/format";
 import { useScope } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 
-/** Internal link that keeps the current analysis scope. */
-export function ScopedLink({ href, className, children, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string; children: ReactNode }) {
+/** Internal link that keeps the current analysis scope. The clicked name flies to the board of the page that it opens (src/lib/flight.ts). */
+export function ScopedLink({ href, className, children, onClick, ...rest }: Omit<ComponentProps<typeof Link>, "href"> & { href: string; children: ReactNode }) {
   const { withScope } = useScope();
   return (
-    <Link href={withScope(href)} className={className} {...rest}>
+    <Link
+      href={withScope(href)}
+      className={className}
+      onClick={(e) => {
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) takeOff(e.currentTarget);
+        onClick?.(e);
+      }}
+      {...rest}
+    >
       {children}
     </Link>
   );
@@ -18,10 +28,10 @@ export function ScopedLink({ href, className, children, ...rest }: Omit<Componen
 
 const linkCls = "font-semibold text-foreground underline-offset-3 hover:underline";
 
-export function TeamLink({ id, name, className }: { id: string | null | undefined; name: string | null | undefined; className?: string }) {
+export function TeamLink({ id, name, className, ...rest }: { id: string | null | undefined; name: string | null | undefined; className?: string; "data-fly"?: boolean; "data-seat"?: "left" | "right" }) {
   if (!id) return <span className={className}>{name ?? "–"}</span>;
   return (
-    <ScopedLink href={`/teams/${encodeURIComponent(id)}`} className={cn(linkCls, className)}>
+    <ScopedLink href={`/teams/${encodeURIComponent(id)}`} className={cn(linkCls, className)} {...rest}>
       {name ?? id}
     </ScopedLink>
   );
@@ -38,7 +48,7 @@ export function PlayerLink({ id, name, className }: { id: string; name: string; 
 export function MapLink({ map, className, children }: { map: string; className?: string; children?: ReactNode }) {
   return (
     <ScopedLink href={`/maps/${encodeURIComponent(map)}`} className={cn(linkCls, className)}>
-      {children ?? map.charAt(0).toUpperCase() + map.slice(1)}
+      {children ?? mapName(map)}
     </ScopedLink>
   );
 }
@@ -59,7 +69,9 @@ export function NameCell({ href, name, sub, rank, className }: { href: string; n
       {rank !== undefined && <span className={cn("type-figure grid h-9 w-8 shrink-0 place-items-center text-xl", rank === 1 ? "bg-foreground text-ink" : "bg-muted text-muted-foreground")}>{rank}</span>}
       <span className="min-w-0">
         <ScopedLink href={href} className="type-wide block truncate text-base leading-tight underline-offset-3 hover:underline">
-          {name}
+          <span data-fly className="inline-block max-w-full truncate align-bottom">
+            {name}
+          </span>
         </ScopedLink>
         {sub && <span className="block truncate text-xs leading-tight text-muted-foreground">{sub}</span>}
       </span>

@@ -17,10 +17,12 @@ import { SplitScore } from "@/components/kit/split-score";
 import { EmptyState, ErrorState } from "@/components/kit/states";
 import { Tally, type TallyRow } from "@/components/kit/tally";
 import { Desk, PageBody, PageLoading } from "@/components/shell/desk";
+import { useAddress } from "@/lib/address";
 import { useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
 import { buyType, date, duration, mapName, num, plural, seconds, side, winType } from "@/lib/format";
 import { facing } from "@/lib/match";
+import { onPage } from "@/lib/on-page";
 import type { Outline } from "@/lib/outlines";
 import { usePageTitle } from "@/lib/page-title";
 import { useApi, useOurs } from "@/lib/queries";
@@ -42,7 +44,8 @@ const teamColor = (teams: Pair, id: string | null) => (id === teams[0].team_id ?
 const boundsOf = (g: Game) => ({ min_x: g.map_min_x, min_y: g.map_min_y, max_x: g.map_max_x, max_y: g.map_max_y });
 const sitesOf = (g: Game) => g.sites.map((s) => ({ label: s.site, x: s.centroid_x, y: s.centroid_y }));
 
-export function GameView({ id }: { id: string }) {
+export function GameView() {
+  const id = useAddress("gameId");
   const q = useApi<Game>(`/games/${encodeURIComponent(id)}`);
   const game = q.data?.id === id ? q.data : undefined;
   if (game) return <GamePage game={game} />;
@@ -129,7 +132,7 @@ function GameBody({ game, teams }: { game: Game; teams: Pair }) {
   const number = linked?.round_number;
   useEffect(() => {
     // A link should end at its round. After a click the reader is already there.
-    if (number !== undefined && !picked.current) document.getElementById("round")?.scrollIntoView({ block: "start" });
+    if (number !== undefined && !picked.current) onPage("round")?.scrollIntoView({ block: "start" });
     picked.current = false;
   }, [number]);
   const pick = (n: number) => {
@@ -140,7 +143,7 @@ function GameBody({ game, teams }: { game: Game; teams: Pair }) {
   /** From the chart: the round opens below it, so the page moves there when it is out of sight. */
   const open = (n: number) => {
     pick(n);
-    const place = document.getElementById("round");
+    const place = onPage("round");
     if (place && place.getBoundingClientRect().top > window.innerHeight * 0.72) place.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 

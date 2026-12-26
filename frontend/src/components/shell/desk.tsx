@@ -27,7 +27,7 @@ export function PageLoading({ title, size, left, right }: { title: string; size?
   const half = (of: HalfProps["tone"] | HalfProps) => (typeof of === "string" ? { tone: of } : of);
   return (
     <>
-      <Board label="Loading" title={title} size={size} left={half(left)} right={half(right)} />
+      <Board loading label="Loading" title={title} size={size} left={half(left)} right={half(right)} />
       <Desk />
       <PageBody className="pt-[clamp(1.5rem,2.5vw,2.75rem)]">
         <LoadingBlock rows={12} />

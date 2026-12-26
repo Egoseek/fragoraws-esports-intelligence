@@ -32,7 +32,7 @@ export function Panel({
   return (
     <section className={cn("flex min-w-0 flex-col print:block", className)}>
       {(title || action) && (
-        <div className={cn("mb-3.5 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 print:break-inside-avoid print:break-after-avoid", major ? "border-t-2 border-foreground pt-4" : "border-t border-line pt-3")}>
+        <div className={cn("mb-3.5 flex flex-wrap items-start justify-between gap-x-5 gap-y-2 print:break-inside-avoid print:break-after-avoid", major ? "part-line border-t-2 border-foreground pt-4" : "border-t border-line pt-3")}>
           <div className="min-w-0 grow basis-56">
             {title && (
               <Title className={cn(major ? "type-wide text-[clamp(1.25rem,1.75vw,1.875rem)] leading-[1.05] tracking-[-0.02em]" : "text-lg leading-snug font-bold")}>

@@ -17,6 +17,7 @@ import { SideBars } from "@/components/kit/side-bars";
 import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
+import { FIRST } from "@/lib/ahead";
 import type { S } from "@/lib/api";
 import { date, num, plural } from "@/lib/format";
 import { METRIC_DEF } from "@/lib/metrics";
@@ -26,7 +27,7 @@ import { circuitName, homeTeams } from "@/lib/teams";
 
 type Row = S["TeamRow"];
 
-const DEFAULT_MIN_MAPS = 3;
+const DEFAULT_MIN_MAPS = FIRST.teams.min_maps;
 // Limits of the API.
 const MOST_MAPS = 500;
 const MOST_LETTERS = 60;

@@ -1,12 +1,15 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import { ArrowRight, Search as SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as Key, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as Key, type ReactNode } from "react";
 import { MapShape } from "@/components/charts/map-shape";
 import { Dialog, DialogClose, DialogDescription, DialogTitle, PaneContent } from "@/components/ui/dialog";
+import { loadAhead } from "@/lib/ahead";
 import type { S } from "@/lib/api";
+import { takeOff } from "@/lib/flight";
 import { mapName, plural } from "@/lib/format";
 import { monogram } from "@/lib/monogram";
 import { useOutlines } from "@/lib/outlines";
@@ -19,8 +22,8 @@ import { cn } from "@/lib/utils";
 import { NAV } from "./nav-config";
 
 type Team = S["TeamOption"];
-/** `prepare` opens the match plan against this team. `map` is drawn in front of the name. */
-type Entry = { href: string; title: string; note?: string; prepare?: string; map?: string };
+/** `prepare` opens the match plan against this team. `map` is drawn in front of the name. `board` is the big name of the page. */
+type Entry = { href: string; title: string; note?: string; prepare?: string; map?: string; board?: string };
 /** `of` is how many there are when the list shows only the first ones. */
 type Group = { label: string; score: number; entries: Entry[]; of?: number };
 
@@ -39,7 +42,7 @@ export function SearchButton({ className }: { className?: string }) {
     >
       <SearchIcon className="size-4 phone:size-5" aria-hidden />
       <span className="xl:max-[1339px]:sr-only phone:sr-only">Search</span>
-      <kbd className="hidden border-l border-line pl-2 font-sans text-xs text-faint min-[1440px]:inline" aria-hidden>
+      <kbd className="hidden border-l border-line pl-2 font-sans text-xs text-faint min-[1600px]:inline" aria-hidden>
         {mac ? "⌘ K" : "Ctrl K"}
       </kbd>
     </button>
@@ -97,7 +100,17 @@ function Finder({ onPick }: { onPick: () => void }) {
   const best = [...columns.flat()].sort((a, b) => b.score - a.score)[0];
   const value = entries.some((e) => e.href === chosen) ? chosen : (best?.entries[0]?.href ?? "");
 
+  // Enter opens this one, so its numbers can already come.
+  const client = useQueryClient();
+  const ahead = value ? withScope(value) : "";
+  useEffect(() => {
+    const rest = window.setTimeout(() => ahead && loadAhead(client, ahead), 150);
+    return () => window.clearTimeout(rest);
+  }, [client, ahead]);
+
+  const list = useRef<HTMLDivElement>(null);
   const open = (href: string) => {
+    takeOff(list.current?.querySelector("[data-selected=true] [data-fly]") ?? null);
     onPick();
     router.push(withScope(href));
   };
@@ -129,7 +142,7 @@ function Finder({ onPick }: { onPick: () => void }) {
           className="type-wide mt-2.5 block h-[1.06em] w-full bg-transparent text-[clamp(1.5rem,min(6.1vw,58vw/var(--letters)),7.25rem)] leading-none caret-us outline-none placeholder:text-[0.42em] placeholder:text-[#5f646c] phone:text-[min(3.25rem,116vw/var(--letters))]"
         />
       </div>
-      <Command.List className="flex-1 pt-4 pr-(--m) pb-6 pl-(--g)">
+      <Command.List ref={list} className="flex-1 pt-4 pr-(--m) pb-6 pl-(--g)">
         {entries.length === 0 && typed.trim() !== "" && data && <p className="py-2 text-base text-muted-foreground">Nothing found for “{typed.trim()}”. Try a shorter part of the name.</p>}
         {/* Two columns need a wide pane. Below that they stand on top of each other, the one with the best match first. */}
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-(--g) gap-y-6.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -193,7 +206,7 @@ function Row({ e, typed, open, children }: { e: Entry; typed: string; open: (hre
     >
       {children}
       <span className="min-w-0 flex-1">
-        <span style={{ fontStretch: narrower(e.title) }} className={cn("type-wide block truncate text-lg leading-tight", !typed.trim() && "text-foreground group-data-selected/row:text-ink")}>
+        <span data-fly={e.board ?? ""} style={{ fontStretch: narrower(e.title) }} className={cn("type-wide block w-fit max-w-full truncate text-lg leading-tight", !typed.trim() && "text-foreground group-data-selected/row:text-ink")}>
           {at ? (
             <>
               {e.title.slice(0, at[0])}
@@ -227,8 +240,9 @@ function Row({ e, typed, open, children }: { e: Entry; typed: string; open: (hre
 
 /* ───────────── what is found ───────────── */
 
-const PAGES: Entry[] = NAV.map((n) => ({ href: n.href, title: n.label }));
-const prepHref = (us: { id: string }, them: { id: string }) => `/prep?us=${encodeURIComponent(us.id)}&them=${encodeURIComponent(them.id)}`;
+const PAGES: (Entry & { also?: string })[] = NAV.map((n) => ({ href: n.href, title: n.label, board: n.board, also: n.also }));
+const pairHref = (page: "prep" | "analysis", us: { id: string }, them: { id: string }) => `/${page}?us=${encodeURIComponent(us.id)}&them=${encodeURIComponent(them.id)}`;
+const prepHref = (us: { id: string }, them: { id: string }) => pairHref("prep", us, them);
 const player = (p: S["PlayerOption"]): Entry => ({ href: `/players/${encodeURIComponent(p.id)}`, title: p.name, note: p.team_name ?? undefined });
 const map = (m: { name: string; games: number }): Entry => ({ href: `/maps/${encodeURIComponent(m.name)}`, title: mapName(m.name), note: `played ${plural(m.games, "time")}`, map: m.name });
 
@@ -268,6 +282,7 @@ function find(data: S["FiltersOut"] | undefined, typed: string): Group[][] {
             score: 9,
             entries: [
               { href: prepHref(us, them), title: "Match plan", note: "Match Prep" },
+              { href: pairHref("analysis", us, them), title: "AI match analysis", note: "AI Matchup" },
               { href: `/teams/compare?a=${encodeURIComponent(us.id)}&b=${encodeURIComponent(them.id)}`, title: "All numbers", note: "Team comparison" },
               { href: `/assistant?kind=compare&team=${encodeURIComponent(us.id)}&team_b=${encodeURIComponent(them.id)}`, title: "AI matchup report", note: "AI Scouting Assistant" },
             ],
@@ -279,7 +294,7 @@ function find(data: S["FiltersOut"] | undefined, typed: string): Group[][] {
   const teams = matches(all, typed, (t) => t.name, short);
   const players = matches(data?.players ?? [], typed, (p) => p.name);
   const maps = matches(data?.maps ?? [], typed, (m) => m.name);
-  const pages = matches(PAGES, typed, (p) => p.title);
+  const pages = matches(PAGES, typed, (p) => p.title, (p) => p.also);
   // The match plan is from the point of view of Cloud9's team in the same circuit.
   const own = homeTeams(all);
   const prepare = (t: Team) => {

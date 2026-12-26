@@ -15,6 +15,7 @@ import { SeriesScore } from "@/components/kit/split-score";
 import { ErrorState, LoadingBlock } from "@/components/kit/states";
 import { Desk, PageBody, PageLoading } from "@/components/shell/desk";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAddress } from "@/lib/address";
 import type { S } from "@/lib/api";
 import { date, duration, mapName, plural, title } from "@/lib/format";
 import { facing } from "@/lib/match";
@@ -31,7 +32,8 @@ type Sides = ReturnType<typeof facing>;
 /** The API sends at most this many meetings. */
 const MAX_MEETINGS = 10;
 
-export function SeriesView({ id }: { id: string }) {
+export function SeriesView() {
+  const id = useAddress("seriesId");
   const q = useApi<Series>(`/matches/${encodeURIComponent(id)}`);
   const d = q.data?.id === id ? q.data : undefined;
   if (d) return <SeriesPage d={d} />;

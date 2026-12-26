@@ -161,6 +161,12 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* A double click on something that opens or switches must not mark its text. */
+  button,
+  summary,
+  nav a {
+    user-select: none;
+  }
   ::selection {
     background: var(--us);
     color: var(--ink);
@@ -272,6 +278,13 @@
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
+  }
+  /* The change from page to page (motion.css) is not part of "*". */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
   }
 }
 

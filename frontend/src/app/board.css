@@ -245,6 +245,29 @@
   right: var(--m);
   left: var(--seam);
 }
+/* At the upper end of the seam. The rows of the two halves leave room for it. */
+.board-door {
+  position: absolute;
+  z-index: 3;
+  top: 1.1rem;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 0.875rem;
+  opacity: calc(1 - var(--p) * 2.4);
+}
+@media (max-width: 999px) {
+  .board-door {
+    display: none;
+  }
+}
+@media (min-width: 1000px) {
+  .board:has(.board-door) .half[data-side="left"] > .half-top {
+    right: 7rem;
+  }
+  .board:has(.board-door) .half[data-side="right"] > .half-top {
+    left: 7rem;
+  }
+}
 .board-seam {
   position: absolute;
   z-index: 2;
@@ -285,7 +308,7 @@
 .board:not([data-closed]) .board-bug {
   visibility: hidden;
 }
-.board[data-closed] :is(.half-top, .half-say, .half-facts, .half-free, .board-seam) {
+.board[data-closed] :is(.half-top, .half-say, .half-facts, .half-free, .board-seam, .board-door) {
   visibility: hidden;
 }
 .board[data-closed] .half-name {
@@ -342,11 +365,12 @@
   background: none;
   box-shadow: inset 0 0 0 2px var(--foreground);
 }
-body:has(.half + .half[data-tone="them"]) .brand-mark > i + i {
+/* The board of the shown page writes the color of its right half into <html> (lib/on-root.ts). Until then, it is the only one. */
+:root:is([data-tone="them"], :not([data-page]):has(.half[data-side="right"][data-tone="them"])) .brand-mark > i + i {
   background: var(--them);
   box-shadow: none;
 }
-body:has(.half + .half[data-tone="average"]) .brand-mark > i + i {
+:root:is([data-tone="average"], :not([data-page]):has(.half[data-side="right"][data-tone="average"])) .brand-mark > i + i {
   background: var(--mid);
   box-shadow: none;
 }

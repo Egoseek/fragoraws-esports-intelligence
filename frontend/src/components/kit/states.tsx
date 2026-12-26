@@ -40,7 +40,7 @@ export function ErrorState({ error, onRetry, className }: { error: Error; onRetr
 
 export function LoadingBlock({ className, rows = 4 }: { className?: string; rows?: number }) {
   return (
-    <div className={cn("flex flex-col gap-px", className)} aria-busy="true" aria-label="Loading">
+    <div className={cn("loading-block flex flex-col gap-px", className)} aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <span key={i} className="flex h-11 items-center border-t border-border">
           <Skeleton className="h-3.5" style={{ width: `${72 - ((i * 17) % 35)}%` }} />

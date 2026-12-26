@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { InlineInfo } from "./info-tip";
 
@@ -70,10 +70,10 @@ export function Section({
       tabIndex={-1}
       aria-label={title ? undefined : name}
       aria-labelledby={title ? `${id}-title` : undefined}
-      className={cn("mt-[clamp(3rem,5vw,5.25rem)] print:mt-9 scroll-mt-(--below-header) outline-none first:mt-[clamp(1.5rem,2.5vw,2.75rem)]", className)}
+      className={cn("part mt-[clamp(3rem,5vw,5.25rem)] print:mt-9 scroll-mt-(--below-header) outline-none first:mt-[clamp(1.5rem,2.5vw,2.75rem)]", className)}
     >
       {title && (
-        <div className="halves mb-5 items-start gap-y-2 border-t-2 border-foreground pt-4 print:break-inside-avoid print:break-after-avoid">
+        <div className="part-line halves mb-5 items-start gap-y-2 border-t-2 border-foreground pt-4 print:break-inside-avoid print:break-after-avoid">
           <h2 id={`${id}-title`} className="type-wide text-[clamp(1.625rem,2.5vw,2.625rem)] leading-[1.02] tracking-[-0.02em] text-balance">
             {title}
             {info && <InlineInfo>{info}</InlineInfo>}
@@ -120,6 +120,7 @@ export function SectionNav({ className }: { className?: string }) {
   const items = useContext(List);
   const current = useCurrent(items);
   const strip = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLElement>(null);
   const [more, setMore] = useState(false);
   const measure = () => {
     const row = strip.current;
@@ -133,12 +134,31 @@ export function SectionNav({ className }: { className?: string }) {
     return () => resized.disconnect();
   }, [items]);
 
+  // The mark goes to the current part. It slides there, except when it appears for the first time.
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const line = mark.current;
+    if (!row || !line) return;
+    const place = () => {
+      const link = row.querySelector<HTMLElement>("[aria-current]");
+      line.hidden = !link;
+      if (!link) return;
+      line.style.setProperty("--x", `${link.offsetLeft}px`);
+      line.style.setProperty("--w", `${link.offsetWidth}px`);
+      requestAnimationFrame(() => line.setAttribute("data-ready", ""));
+    };
+    place();
+    const resized = new ResizeObserver(place);
+    for (const link of row.querySelectorAll("a")) resized.observe(link);
+    return () => resized.disconnect();
+  }, [current, items]);
+
   // When the row is wider than its place, keep the current part in view.
   useEffect(() => {
     const row = strip.current;
     const link = row?.querySelector<HTMLElement>("[aria-current]");
     if (!row || !link) return;
-    const left = link.offsetLeft - row.offsetLeft;
+    const left = link.offsetLeft;
     if (left < row.scrollLeft || left + link.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollTo({ left: left - 24 });
   }, [current]);
 
@@ -151,7 +171,7 @@ export function SectionNav({ className }: { className?: string }) {
   if (items.length < 2) return null;
   return (
     <nav aria-label="On this page" className={cn("min-w-0", className)}>
-      <div ref={strip} onScroll={measure} className={cn("no-scrollbar -ml-2.5 flex h-full min-w-0 overflow-x-auto", more && "[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]")}>
+      <div ref={strip} onScroll={measure} className={cn("no-scrollbar relative -ml-2.5 flex h-full min-w-0 overflow-x-auto", more && "[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]")}>
         {items.map((x) => (
           <a
             key={x.id}
@@ -159,13 +179,14 @@ export function SectionNav({ className }: { className?: string }) {
             aria-current={x.id === current ? "location" : undefined}
             onClick={(e) => go(e, x.el)}
             className={cn(
-              "flex h-(--desk) shrink-0 items-center border-y-3 border-transparent px-2.5 whitespace-nowrap hover:text-foreground focus-visible:-outline-offset-3",
-              x.id === current && "border-b-foreground font-semibold text-foreground",
+              "flex h-(--desk) shrink-0 items-center px-2.5 whitespace-nowrap transition-colors duration-150 hover:text-foreground focus-visible:-outline-offset-3",
+              x.id === current && "font-semibold text-foreground",
             )}
           >
             <span className="max-w-56 truncate">{x.label}</span>
           </a>
         ))}
+        <i ref={mark} className="tab-mark" aria-hidden hidden />
       </div>
     </nav>
   );
