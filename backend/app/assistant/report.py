@@ -5,6 +5,7 @@ import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
+from pydantic_core import from_json
 
 
 class _M(BaseModel):
@@ -75,6 +76,32 @@ REPORT_SCHEMA = _obj({
     "review_areas": {"type": "array", "items": _obj({"focus": _STR, "why": _STR})},
     "data_gaps": {"type": "array", "items": _STR},
 })
+
+
+# ───────────────────────── while it is being written ─────────────────────────
+def draft_of(text: str) -> dict[str, Any] | None:
+    """What can be read of a report whose JSON is not finished yet, or None before its first words.
+
+    `text` is the finding, or the sentence, that is being written at the moment.
+    """
+    try:
+        doc = from_json(text, allow_partial="trailing-strings")
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or not doc.get("title"):
+        return None
+    sections, review, gaps = (doc.get(k) or [] for k in ("sections", "review_areas", "data_gaps"))
+    step, kind, now = "summary", None, doc.get("summary")
+    if gaps:
+        step, now = "gaps", gaps[-1]
+    elif review:
+        step, now = "review", review[-1].get("why") or review[-1].get("focus")
+    elif sections:
+        items = sections[-1].get("items") or [{}]
+        step, now = "sections", items[-1].get("text")
+        kind = items[-1].get("kind") if items[-1].get("kind") in ("observation", "hypothesis") else None
+    return {"characters": len(text), "title": doc["title"], "step": step, "kind": kind, "text": now or "",
+            "sections": [{"heading": s.get("heading") or "", "findings": len(s.get("items") or [])} for s in sections]}
 
 
 # ───────────────────────── grounding ─────────────────────────

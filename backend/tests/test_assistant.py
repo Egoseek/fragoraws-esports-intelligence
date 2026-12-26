@@ -11,7 +11,15 @@ import pytest
 
 from app.assistant import claude
 from app.assistant.claude import AssistantError, run_claude, run_tool
-from app.assistant.report import REPORT_SCHEMA, Evidence, ScoutingReport, check_evidence, collect_numbers, ground
+from app.assistant.report import (
+    REPORT_SCHEMA,
+    Evidence,
+    ScoutingReport,
+    check_evidence,
+    collect_numbers,
+    draft_of,
+    ground,
+)
 from app.assistant.service import RunRequest
 from app.assistant.tools import ToolContext, api_tool_definitions
 from app.scope import Scope
@@ -158,6 +166,31 @@ def test_cancel_stops_in_the_middle_of_a_turn(fake):
     with pytest.raises(AssistantError, match="cancelled"):
         _run(cancel=cancel)
     assert len(client.calls) == 1
+
+
+def test_the_reader_sees_the_report_while_it_is_written(fake, monkeypatch):
+    monkeypatch.setattr(claude, "DRAFT_EVERY_S", 0)
+    text = json.dumps(REPORT)
+    msg = _msg("end_turn", _text(text))
+    msg.events = [SimpleNamespace(type="thinking", thinking="Hm"),
+                  *(SimpleNamespace(type="text", text="", snapshot=text[:n]) for n in range(1, len(text) + 1))]
+    fake([msg])
+    events = []
+    _run(events)
+    drafts = [d for e, d in events if e == "draft"]
+    assert [d["characters"] for d in drafts] == sorted(d["characters"] for d in drafts)
+    assert drafts[-1]["characters"] == len(text) and drafts[-1]["title"] == REPORT["title"]
+    assert drafts[-1]["sections"] == [{"heading": "Overall", "findings": 2}]
+    steps = [d["step"] for d in drafts]
+    assert list(dict.fromkeys(steps)) == ["summary", "sections", "review", "gaps"]
+    seen = {(d["kind"], d["text"]) for d in drafts}
+    for item in REPORT["sections"][0]["items"]:
+        assert (item["kind"], item["text"]) in seen
+
+
+def test_words_that_are_no_report_are_not_shown_as_one():
+    for text in ("", "Let me look at the data", "[1, 2", "{", '{"tit', '{"title": ""', "3"):
+        assert draft_of(text) is None
 
 
 def _status_error(cls, status, body=None):

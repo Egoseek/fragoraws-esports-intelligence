@@ -34,7 +34,8 @@ def get_assistant_status():
     responses={200: {"model": schemas.AssistantRunResult,
                      "content": {"text/event-stream": {}},
                      "description": "Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, "
-                                    "status: running|ok|error, ms?, error?}, `report` (AssistantRunResult), "
+                                    "status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, "
+                                    "step, kind, text} while the AI writes, `report` (AssistantRunResult), "
                                     "`error` {message, retryable}, then `done`."}},
 )
 def post_assistant_run(req: service.RunRequest):

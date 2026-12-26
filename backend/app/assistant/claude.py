@@ -20,7 +20,7 @@ from typing import Any
 import anthropic
 from pydantic import ValidationError
 
-from app.assistant.report import REPORT_SCHEMA, ScoutingReport
+from app.assistant.report import REPORT_SCHEMA, ScoutingReport, draft_of
 from app.assistant.tools import DATA_LIMITS, TOOLS, ToolContext, api_tool_definitions
 
 log = logging.getLogger("c9intel.assistant")
@@ -28,6 +28,7 @@ log = logging.getLogger("c9intel.assistant")
 MAX_TURNS = 10
 MAX_TOKENS = 32000
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+DRAFT_EVERY_S = 0.2  # so often the reader sees how far the text is
 
 SYSTEM_PROMPT = """You are the scouting analyst inside Cloud9 Esports Intelligence, a VALORANT analytics tool for professional coaches. You write scouting reports from GRID match data, which you can see only through the tools.
 
@@ -135,6 +136,22 @@ def _content_to_return(blocks: list[Any]) -> list[Any]:
     return [b for i, b in enumerate(blocks) if i > cut or b.type not in ("thinking", "redacted_thinking", "tool_use")]
 
 
+def _draft_teller(emit: Callable[[str, dict], None]) -> Callable[[Any], None]:
+    """Listens to the stream of a turn and passes on what is already written of the report."""
+    last = float("-inf")
+
+    def hear(event: Any) -> None:
+        nonlocal last
+        if getattr(event, "type", None) != "text" or time.monotonic() - last < DRAFT_EVERY_S:
+            return
+        draft = draft_of(event.snapshot)
+        if draft:
+            last = time.monotonic()
+            emit("draft", draft)
+
+    return hear
+
+
 def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_key: str | None,
                emit: Callable[[str, dict], None], cancel: threading.Event, ledger: list[Any]) -> tuple[ScoutingReport, dict]:
     client = make_client(api_key)
@@ -143,6 +160,7 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
     usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
     meta: dict[str, Any] = {"model": model, "served_by": None, "turns": 0, "tool_calls": 0, "usage": usage}
     bad_stream_retries = 0
+    tell_draft = _draft_teller(emit)
 
     for turn in range(1, MAX_TURNS + 1):
         if cancel.is_set():
@@ -162,9 +180,10 @@ def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_ke
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
             ) as stream:
-                for _ in stream:
+                for event in stream:
                     if cancel.is_set():  # leaving the block closes the connection, so the turn ends here
                         raise AssistantError("Run cancelled.")
+                    tell_draft(event)
                 msg = stream.get_final_message()
         except anthropic.AnthropicError as e:
             raise _api_error(e) from e

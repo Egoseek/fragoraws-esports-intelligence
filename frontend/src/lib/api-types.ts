@@ -4797,7 +4797,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `report` (AssistantRunResult), `error` {message, retryable}, then `done`. */
+            /** @description Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, step, kind, text} while the AI writes, `report` (AssistantRunResult), `error` {message, retryable}, then `done`. */
             200: {
                 headers: {
                     [name: string]: unknown;
