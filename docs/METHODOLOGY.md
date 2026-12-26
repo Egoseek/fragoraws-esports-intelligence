@@ -37,6 +37,8 @@ definition lives, so a reviewer can check that the document and the implementati
   that GRID marks `valid=false` are loaded but excluded unless the user enables *include invalid*.
 - **Filters** (`backend/app/scope.py`): circuit (`all`, `vct`, `gc`), date range, event, map, and
   whether invalid games count. They apply to every query, including the averages.
+- **Dates are in UTC**, as in the data. A match on a late evening in America can carry the date of the next
+  day.
 - **Two circuits, two averages.** The corpus holds the 2025 VCT season (VCT Americas and Masters
   Toronto, 16 January to 31 August 2025) and VCT Game Changers (9 February 2025 to 2 September 2026).
   No team plays in both. A team or player is always compared with the average of **its own circuit**
@@ -189,6 +191,13 @@ Two flags, or one flag and an average value, are not a test of the difference, s
 and Match Prep use this interval wherever they say that one team is better than the other. At 90%, two
 equal teams would still show a clear difference in about one of ten metrics by chance.
 
+### Which side a map favors
+
+`backend/app/services/maps.py`, `favored_side`: a map favors attack or defense only when the whole 90% interval
+of the attack's round win rate, widened by the design effect, lies on one side of 50%. With all matches, that
+is so for 8 of the 13 maps: seven favor attack, and Ascent favors defense. With the VCT matches alone it is so
+for three. The start page and the map pages use the same rule.
+
 ### Player tendencies
 
 `backend/app/services/tendencies.py`:
@@ -208,6 +217,15 @@ equal teams would still show a clear difference in about one of ten metrics by c
 
 Tendencies describe *how a player differs from peers*, not whether that is good. Many first deaths on
 an entry Duelist can be part of the job.
+
+### How the pages show it
+
+Where a page judges a difference, between two teams or to an average, the color of a bar repeats the verdict of
+the rules above. It is bright when the difference is clear, and dim or hollow when it is not. A dashed outline
+means that there are too few rounds for a verdict. The white line is the average (black on paper), and the thin
+line over the end of a bar is the 90% interval. Where a page only counts, such as rounds won and lost, a bar has
+the color of its team or side and says nothing more. Sites, compositions, utility and Operator use are counted
+but not tested, so they carry no verdict.
 
 ### Do the flags hold up?
 
@@ -252,9 +270,17 @@ position more than 5,000 units from every callout gets no zone: the feed logs ab
 far outside the map, for example fights inside Iso's ultimate. Zone tables list zones with at least
 30 deaths, and a zone's share is its part of all deaths on the map, listed or not.
 
-**Floor shape:** the map plots draw the walkable area from the data itself. The map is cut into a grid
-of 96 cells along its longer side, and a cell is drawn when at least two kills or deaths were logged in
-it. No game art is used. Maps with fewer than 3,000 logged positions show no floor.
+**Map outlines** (`backend/app/services/outline.py`): every drawing of a map in the app comes from the data
+itself, not from game art. The map is cut into a grid of 96 cells along its longer side. A cell belongs to
+the floor when at least three positions were logged in it (killers, victims and ability uses) and at
+least 5% of what an average cell of that map has. Groups of fewer than 14 cells are left out, gaps of fewer than 6
+cells are closed, and the edge is smoothed and traced as one line. Maps with fewer than 3,000 logged
+positions have no outline.
+
+**Playback of a round:** the match page plays the kills and the plant of a round in the order and at the second
+that GRID logged, 4, 8 or 16 times as fast. It starts shortly before the first of them. A number stands where the
+killer stood, a cross where the victim died. Nobody moves in between: the playback shows events, not the paths of
+the players.
 
 ## 6. Utility analytics
 
@@ -335,6 +361,10 @@ our habits meet theirs?
 - **Sites.** Plants per site and round results after them, next to the other team's retakes on the same
   site. These samples are small and carry no verdict.
 - **Recent form** is the team's last 10 maps in the order in which they were played.
+- **Earlier meetings** are all series between the two teams in the current filters. For each one, the page counts
+  how many of each team's latest five played in it, and names the others. When line-ups have changed, it also
+  gives the record of the series that both latest line-ups played: Cloud9 lead NRG 2-1, but it is 0-1 with the
+  players of today.
 - **Players.** The five from the team's latest map, whatever the map and event filters say, with their
   numbers for that team in the current filters. Labels mark the
   highest of the five in first kills, first deaths, damage and Operator rounds.
@@ -370,8 +400,10 @@ rules above, so the model applies the same thresholds as the UI.
 
 The system prompt requires that every figure come from a tool result. Small samples must be
 called small. A gap that the significance rule calls inconclusive may not be presented as a
-strength. The data limits in sections 5 to 7 are listed as unavailable rather than guessed. Players
-are referred to by name or as "they", because the data does not say which pronouns they use.
+strength. "Highest" and "lowest" may be written only after every row of a list is compared, and a rate for one
+map, side or site may not be called good or poor unless a tool gives an average or a clear edge for it. The
+data limits in sections 5 to 7 are listed as unavailable rather than guessed. Players are referred to by
+name or as "they", because the data does not say which pronouns they use.
 
 The Claude response is constrained to the report's JSON schema (structured outputs), and tool
 inputs are validated before they run. Server-side refusal fallbacks are enabled
@@ -389,7 +421,8 @@ answers. The app shows only "AI", and the database keeps the name of the model w
    "2 maps") because they appear everywhere and prove nothing.
 2. **Evidence lines** (`check_evidence`). The value of an evidence line that has a sample size must stand
    next to it **in the same row** of a tool output. This is the stricter test: it finds a real figure that was
-   copied from the wrong row.
+   copied from the wrong row. The score of one map has no sample in the data, so there the map named in the
+   line must fit.
 
 The UI shows both results and lists what did not match. An unmatched figure is not necessarily wrong. A
 model may compute a difference itself. But it is not traceable, and the coach can see that. Offline

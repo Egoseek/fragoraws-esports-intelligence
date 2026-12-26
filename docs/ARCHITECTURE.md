@@ -68,7 +68,8 @@ Design principles:
 │   │   ├── errors.py                  NotFound, JSON-safe validation errors
 │   │   ├── routes/                    analytics.py (read-only), assistant.py (AI + reports)
 │   │   ├── services/                  overview, prep, teams, players, tendencies, clutch, rounds,
-│   │   │                              reliability, matches, maps, utility, operator, meta, common
+│   │   │                              reliability, matches, maps, outline, utility, operator,
+│   │   │                              meta, common
 │   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py
 │   ├── pipeline/
 │   │   ├── feed.py                    zstd streaming, session split, rollback filtering
@@ -81,13 +82,14 @@ Design principles:
 │   │   ├── sample.py                  fictional data set for a first look and for CI
 │   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|status
 │   └── tests/                         extractor on a synthetic feed, reference/k-means, clutch,
-│                                      statistics, prep and tendency rules, assistant loop and
-│                                      checks, template (DB), API contract (DB), sample data (DB)
+│                                      statistics, prep and tendency rules, map outlines, assistant
+│                                      loop and checks, template (DB), API contract (DB), sample data (DB)
 ├── frontend/
-│   ├── src/app/                       one folder per route (see §7)
-│   ├── src/components/                ui/ (shadcn), kit/, shell/, charts/, domain/, views/
+│   ├── src/app/                       one folder per route, and the style files (see §7)
+│   ├── src/components/                ui/ (shadcn), kit/ (board and comparison charts), shell/ (menu,
+│   │                                  filters, search), charts/, domain/, views/ (one per page)
 │   ├── src/lib/                       api client + generated api-types.ts, queries, scope,
-│   │                                  metrics copy, assistant SSE client
+│   │                                  metrics copy, map outlines, playback, assistant SSE client
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
 ├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
 │                                      AI workflow, submission text
@@ -152,8 +154,8 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 |---|---|
 | `GET /health` (no prefix), `GET /status` | liveness; data coverage, ingest runs, assistant status |
 | `GET /filters` | values for filter controls and pickers (events, maps, patches, teams, agents, players) |
-| `GET /overview` | KPI tiles, map frequency, recent matches, top players, insights |
-| `GET /prep?us=&them=` | Match Prep: ten situations, maps, sites, line-ups, compositions, Operator use, earlier meetings |
+| `GET /overview` | totals, map frequency with the side that each map favors, recent matches, top players, insights |
+| `GET /prep?us=&them=` | Match Prep: ten situations, maps, sites, line-ups, compositions, Operator use, earlier meetings with the line-ups of that day |
 | `GET /teams`, `GET /teams/{id}` | team list; profile with record, maps, sides, round metrics vs the circuit average, economy, comps, roster, form |
 | `GET /teams/{id}/rounds?metric=&outcome=` | the rounds behind a team percentage, newest first, paged; the same rate split by side |
 | `GET /teams/compare?a=&b=` | side-by-side metrics with the interval of each gap, map matrix, head-to-head |
@@ -161,7 +163,8 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /players`, `GET /players/{id}` | leaderboard; profile with stats, agents, maps, sides, trend, role tendencies |
 | `GET /matches`, `GET /matches/{series_id}` | filtered, paged history; series detail |
 | `GET /games/{game_id}` | box score, round timeline, kill feed with positions |
-| `GET /maps`, `GET /maps/{map}`, `GET /maps/{map}/geometry` | map pool; side balance, sites, win types, teams, agents, zones; floor shape, sites, callouts and plot bounds |
+| `GET /maps`, `GET /maps/{map}`, `GET /maps/{map}/geometry` | map pool with the side that each map favors; side balance, sites, win types, teams, agents, zones; outline, sites, callouts and plot bounds |
+| `GET /maps/outlines` | the outline of every map as an SVG path, drawn from logged positions |
 | `GET /utility`, `GET /utility/positions` | ability usage, timing, won/lost rates, opening sequences; cast points |
 | `GET /operator`, `GET /operator/players/{id}`, `GET /operator/kills` | Operator leaderboard, player profile, kill positions |
 | `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice |
@@ -198,7 +201,16 @@ Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
 
 ## 7. Frontend
 
-- Next.js App Router, TypeScript strict, Tailwind 4, shadcn/ui primitives, Recharts.
+- Next.js App Router, TypeScript strict, Tailwind 4, shadcn/ui primitives. Recharts draws the trends and
+  histograms. The comparison charts and the maps are our own HTML and SVG.
+- **One idea on every page.** A page opens with a board of two flat halves that meet at a seam
+  (`kit/board.tsx`): the subject on the left, what it is measured against on the right. While you scroll, the
+  board closes to a thin bar. Charts that compare two sides hang on the same seam (`kit/points.tsx`,
+  `kit/duel.tsx`, `kit/spread.tsx`, `kit/tally.tsx`).
+- **Color follows the statistics.** Where a page judges a difference, a bar is bright only when the API calls the
+  difference clear. The interface runs no tests of its own. The rules for color and type are at the top of
+  `src/app/globals.css`.
+- Two layouts: one from 1000 px, one for phones. Below 1280 px the filters fold into one button.
 - Routes: `/` Overview · `/prep` Match Prep · `/teams` (+ `/teams/[teamId]`,
   `/teams/[teamId]/rounds`, `/teams/compare`) · `/players`
   (+ `/players/[playerId]`) · `/matches` (+ `/matches/[seriesId]`, `/games/[gameId]`) · `/maps`
@@ -209,7 +221,7 @@ Full detail in [METHODOLOGY.md §9](METHODOLOGY.md#9-ai-scouting-assistant).
 - Data fetching uses a typed client (`npm run gen:api` regenerates `api-types.ts` from FastAPI's
   OpenAPI) with TanStack Query caching. Every view has loading skeletons, empty states and error
   states.
-- Map plots are SVG in GRID world coordinates with public callout labels. The floor is drawn from the
+- Map plots are SVG in GRID world coordinates with public callout labels. The map outlines are drawn from the
   positions in the data themselves, so no game art is bundled.
 - Match Prep and the reports have a print style (`src/app/print.css`): dark on white, without navigation.
 

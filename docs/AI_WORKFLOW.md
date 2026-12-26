@@ -11,7 +11,7 @@ separate check confirms it.**
 | The developer | Set the goals and the rules, worked in PyCharm and WebStorm, ran Junie, and decided what goes in |
 | **Junie** in WebStorm | Wrote the clutch-rate feature from a written prompt |
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
-| Claude Code in Visual Studio Code | Pipeline, API, website, documents, and the review described below |
+| Claude Code in Visual Studio Code | Pipeline, API, website, documents, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |
 
 The evidence for the JetBrains part is in [JETBRAINS.md](JETBRAINS.md).
@@ -72,6 +72,27 @@ the data shows. The most useful one was a wrong selection: inside a series, our 
 random id instead of the order of play. So "the last 10 maps" were sometimes not the last 10, and Cloud9's
 recent defense looked better than it was. A new test now compares that window with the match list.
 
+## 4. Let drafts compete, then test the look like code
+
+The first interface was correct, and it looked like every other dark dashboard. So three AI designers got the same
+brief and the same real data, and each drew a start page, a Match Prep page and a team page. Three AI judges
+compared the drafts: one as a coach, one as a designer, one as a hackathon judge. They did not agree. Two preferred
+a draft that opened with the answer in one sentence, and one preferred the scoreboard with two halves. We kept the
+scoreboard as the frame, because it works on every page, and took the best ideas of the others into it. On Match
+Prep the board now says who has an edge, and on what. The first kills of the latest match are drawn on the map.
+
+The rule of this project became part of the look: a bar is bright only when the test calls a difference clear.
+Later it caught one of our own pages, which showed two almost equal rates, 52.4% and 52.6%, with one of them
+bright.
+
+A page that looks right with "NRG" can break with "Shopify Rebellion Gold (2026)". So a script opened about 300
+different pages at three window widths, those with the longest names first, and reported every text that touched
+another one and everything wider than its box. It found faults on pages that had looked finished.
+
+A picture also cannot show that a click works. Shortly before the end, a walk through the demo with real
+clicks stopped at a link that did nothing: an invisible box lay over it. So a second script now asks the browser what
+lies on top of every link and button of a page. It found the same fault on the boards of several pages.
+
 ## The same rule inside the product
 
 The AI Scouting Assistant is checked the same way, and the checks were checked too. A random wrong figure
@@ -86,3 +107,5 @@ line with its decimal, not the sentence, is the part to rely on, and the app say
 2. Give the AI a definition, a boundary and test cases.
 3. For numbers, a second calculation is worth more than a second opinion.
 4. Ask a reviewer to prove the work wrong. "Please review" gets approval, "please disprove" gets findings.
+5. Test a page with the longest name in the data, not with the one in the demo.
+6. Click through the whole demo before you call a page finished. A picture of a button is not a button.

@@ -8,7 +8,7 @@ the database with SQL. WebStorm was used to run the frontend, the TypeScript che
 Junie, inside WebStorm, wrote the clutch-rate feature. The other tools used, including for
 implementation, are listed [at the end](#other-tools-used).
 
-> Status: current as of 25 December 2026. New rows are added only after the work is done.
+> Status: current as of 26 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -26,8 +26,10 @@ implementation, are listed [at the end](#other-tools-used).
 Junie's code came in with commit `bd08dcd`. It was reviewed, compared with a second calculation and
 committed with Claude Code, which is why that commit names both. Later, Claude Code changed three rules
 in it: deaths after the round was already decided no longer start a clutch, players are compared with
-the average of their own circuit, and 1v4s and 1v5s get no verdict, because almost nobody wins them. The
-picture of the finished panel shows the feature with these changes.
+the average of their own circuit, and 1v4s and 1v5s get no verdict, because almost nobody wins them. On 26
+December 2026, when the whole interface got a new look, Claude Code also drew the Clutches panel in that look.
+The calculation and the API field stayed as they were. The picture of the finished panel shows the feature with
+these changes.
 
 ## Where JetBrains tools fit this project
 

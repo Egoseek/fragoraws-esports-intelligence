@@ -19,12 +19,13 @@ number in it must come from the ingested GRID data.
 | 10 | Reports | Save, list and export (Markdown) scouting reports; settings show data and AI status |
 
 **Delivered beyond the MVP:** Match Prep, the rounds behind the 13 round metrics of a team, a backtest of the
-app's own flags, callout-named bomb sites and zones (public valorant-api.com callouts), free-form AI
-questions, matchup reports, structured reports with two figure checks, clutch rate by situation, a
-fictional data set for trying the app without the licensed data.
+app's own flags, callout-named bomb sites and zones (public valorant-api.com callouts), map outlines drawn from
+the logged positions, a playback of each round's kills on the map, free-form AI questions, matchup reports,
+structured reports with two figure checks, clutch rate by situation, a fictional data set for trying the app
+without the licensed data.
 
-**Out of scope (stretch):** minimap art overlays, ability landing estimation, round-replay
-viewer, patch-aware meta trends, auth.
+**Out of scope (stretch):** minimap art overlays, ability landing estimation, a replay that shows how the
+players move, patch-aware meta trends, auth.
 
 ## Roadmap
 
@@ -36,9 +37,10 @@ viewer, patch-aware meta trends, auth.
 | 4 ✅ | Frontend shell + Overview/Teams/Players/Matches | All nav items route; filters change results; loading/empty/error states |
 | 5 ✅ | Maps, Operator, Utility analytics + charts | Metrics documented in `METHODOLOGY.md`; unit tests for KAST, trades, buy types, site clustering |
 | 6 ✅ | AI assistant | Figures only from tool results; figure and evidence checks; offline rules without credentials |
-| 7 ✅ | End-to-end testing | 189 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
+| 7 ✅ | End-to-end testing | 198 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
 | 8 ✅ | Review | Two rounds of AI reviewers and separate checkers went through numbers, texts, pages and code; every confirmed finding fixed or listed as a limit (`docs/AI_WORKFLOW.md`) |
-| 9 🟡 | Submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), submission text (`docs/SUBMISSION.md`). Open: public repository; demo video; submission |
+| 9 ✅ | New interface | One idea on every page (a board of two halves); full color only for clear differences; about 300 pages opened by a script at three window widths, long names first, without overlapping or cut-off text; Match Prep and the reports checked as PDF |
+| 10 🟡 | Submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), submission text (`docs/SUBMISSION.md`). Open: public repository; demo video; submission |
 
 ## Technical risks
 

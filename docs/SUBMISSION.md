@@ -53,14 +53,32 @@ says where to look, not what will happen.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared
   with players in the same role. Clutch rates are split from 1v1 to 1v5, because VCT players win about
   21% of 1v2s but only 5% of 1v3s, so one combined rate would mislead.
-- **Match and map analysis:** round timeline, kill feed with positions, plant sites, how often the
-  attack wins after a plant, and the zones where fights happen, drawn on the shape of the map.
+- **Match and map analysis:** every map round by round (the lead, both loadouts, the winner, the first kill and
+  the plant), and a playback of each round's kills on the map. Then plant sites, how often the attack wins
+  after a plant, and the zones where fights happen, drawn on the shape of the map.
 - **Utility analytics:** what is used, when and from where, in won and lost rounds, plus a team's
   recurring opening sequences.
 - **Operator profiler:** who uses one, how those rounds go, when the kills come, and from which zones.
 - **AI Scouting Assistant:** opponent, player and matchup reports, and free-form questions. Each
   finding is labeled as an *observation*, with its evidence and sample size, or as a *hypothesis*
   to check on video.
+
+## Design: two halves of a scoreboard
+
+A coach has a few minutes before a meeting, so every page answers in the same way. It opens like the score
+graphic of a broadcast: two flat halves that meet at a seam. On the left is the team or player you look at, on
+the right what they are measured against: the opponent, the average, or the open question "Who do you play
+next?". The charts below hang on the same seam. When you scroll, the board closes to a thin bar, and the names
+stay in view.
+
+- **Full color is earned.** Where the app judges a difference, between two teams or to an average, a bar is
+  bright only when the test calls the difference clear. Otherwise it is dim or hollow, and dashed means too few
+  rounds. So a page shows how sure it is before you read a number.
+- **The answer comes first.** In the picture of Match Prep above, the board says "No clear edge" for Cloud9 and "Edge on
+  Corrode and on defense" for NRG. The reasons, the counts and the rounds to watch stand below it.
+- **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
+- **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
+  dark on white.
 
 ## How sure is it?
 
@@ -80,7 +98,7 @@ Every definition, rule and limit is in [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Visual tactical example: NRG on Ascent
 
-With VCT and NRG selected, the Operator Profiler shows an Operator in 18 of NRG's 57 rounds on Ascent
+With NRG selected, the Operator Profiler shows an Operator in 18 of NRG's 57 rounds on Ascent
 (32%), against 13% over all its maps. Part of that is the map: VCT teams hold one in 22% of their Ascent
 rounds.
 
@@ -140,10 +158,11 @@ and what it caught, is a short story of its own: [AI_WORKFLOW.md](AI_WORKFLOW.md
 
 ![Clutch rates of Cloud9's mitch, from 1v1 to 1v5](screenshots/player-clutches.png)
 
-This is the clutch table of Cloud9's mitch: above average in 1v2s, no clear difference in 1v1s and 1v3s,
-and no verdict on 1v4s and 1v5s, because almost nobody wins those.
+These are the clutches of Cloud9's mitch (left) next to the VCT average (right): above average in 1v2s, no
+clear difference in 1v1s and 1v3s, and no verdict on 1v4s and 1v5s, because almost nobody wins those. The panel
+got the app's new look later. The calculation is Junie's, with the changes listed in the record below.
 
-The evidence, and the other tools used, including for implementation, are in
+The record with the evidence, and the other tools used, including for implementation, are in
 [JETBRAINS.md](JETBRAINS.md).
 
 ## Known limits
@@ -169,7 +188,8 @@ No API key is needed for the offline assistant.
 
 ## What is next
 
-Trends by game patch and a round replay view.
+Trends by game patch. And a fuller replay: the playback shows the kills and the plant of a round today, and could
+also show how the players move in between.
 
 ## Built with
 

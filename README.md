@@ -21,7 +21,7 @@ This is what the Match Prep page says about the two teams' 2025 VCT season:
 | Read | Behind it |
 |---|---|
 | NRG defends better than the average VCT team. *Hypothesis:* that defense may hold against Cloud9, so prepare more than one way onto each site. | NRG won 54.3% of 497 defense rounds. VCT average: 49.1%. |
-| With a full buy, Cloud9 loses to low buys more often than other teams do, and NRG's own low buys are weak as well. *Hypothesis:* neither team should count on these rounds. | Cloud9 won 70.0% of its 50 full buys against a low buy (average 80.1%). NRG won 8.5% of its 82 low-buy rounds (average 16.7%). |
+| With a full buy, Cloud9 loses to low buys more often than other teams do, and NRG's own low buys are weak as well. The two flags work against each other. *Hypothesis:* the rounds that Cloud9 lost may show the most. | Cloud9 won 70.0% of its 50 full buys against a low buy (average 80.1%). NRG won 8.5% of its 82 low-buy rounds (average 16.7%). |
 | Corrode is the only map where the page names a stronger team. | NRG won 64.2% of 81 rounds there, Cloud9 41.0% of 61. On Bind, Cloud9 won 26 of 31 rounds, but on only 2 maps, so there is no verdict. |
 | The other eight situations: no clear edge. | The page says so instead of inventing one. |
 
@@ -35,12 +35,12 @@ of 14, too few rounds to judge.
 
 | Area | What a coach gets |
 |---|---|
-| **Start page** | A card for each Cloud9 team with its latest results, its flags and an opponent picker that opens Match Prep. |
+| **Start page** | "Who do you play next?" Pick an opponent for either Cloud9 team, and Match Prep opens. Below it: Cloud9's clear strengths and weaknesses, the first kills of its latest match drawn on the map, and all teams at a glance. |
 | **Match Prep** | Two teams on one page that can be printed: ten situations where their habits meet, the maps, the sites, both line-ups with the players to plan for, compositions, Operator use, earlier meetings, and the rounds to watch. |
 | **Team scouting** | Record, map pool, attack and defense, pistols, economy, post-plant rounds and retakes, compositions, roster and form. Strengths and weaknesses are flagged only when a statistical test supports them. Any two teams can be compared, and each gap is called clear only when it passes such a test. |
 | **Rounds behind a number** | Thirteen team percentages open the list of rounds they were counted from, to check them or to build a video list. Rates that cover both sides are also split into attack and defense. |
 | **Player intelligence** | K/D, ADR, KAST, opening duels, trades, two headshot rates, clutch rates from 1v1 to 1v5, agents, maps, sides, form, and tendencies compared with players in the same role. |
-| **Match analysis** | Match history with filters, series pages, and for each map the box score, round timeline and kill feed with positions. |
+| **Match analysis** | Match history with filters, series pages, and every map round by round: the lead, both loadouts, who won and how, the first kill and the plant. Any round can be played back on the map, kill by kill. |
 | **Map analytics** | Side balance, how rounds end, plant sites and how often the attack wins after a plant, team rankings, agents, and fight zones drawn on the shape of the map. |
 | **Utility analytics** | Ability use per round, before and after the plant, in won and lost rounds, recurring opening sequences, and where players stand when they use it. |
 | **Operator profiler** | Who uses an Operator, on which maps and sides, how those rounds go, when the kills come and from which zones. |
@@ -73,16 +73,32 @@ address, so any view can be bookmarked or sent to a colleague.
 
 Definitions, rules and limits of every number: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
+## Design: two halves of a scoreboard
+
+Every page opens like the score graphic of a broadcast: two flat halves that meet at a seam. On the left is the
+team or player you look at. On the right is what they are measured against: the opponent, the average, or an
+open question. The charts below hang on the same seam, so there is one way of reading for the whole app. When
+you scroll, the board closes to a thin bar, and the names stay in view.
+
+- **Full color is earned.** Where the app judges a difference, between two teams or to an average, a bar is
+  bright only when the test calls the difference clear. Otherwise it is dim or hollow. Dashed means too few
+  rounds, or a hypothesis.
+- **Color never stands alone.** Blue is our team, orange is the opponent, gray is an average. Green, red and
+  amber are kept for results, verdicts and warnings, always with a sign or a word.
+- **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
+- **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
+  dark on white.
+
 ## Screenshots
 
 | | |
 |---|---|
-| ![Start page with a card for each Cloud9 team](docs/screenshots/overview.png) Start page | ![Team profile](docs/screenshots/team-profile.png) Team profile: NRG |
+| ![Start page: Cloud9 on the left, the question who to play next on the right](docs/screenshots/overview.png) Start page: "Who do you play next?" | ![Team profile](docs/screenshots/team-profile.png) Team profile: NRG |
 | ![Team comparison](docs/screenshots/team-compare.png) Team comparison | ![Rounds behind a number](docs/screenshots/rounds.png) Rounds behind a number |
-| ![Player profile](docs/screenshots/player-profile.png) Player profile | ![Clutch rates from 1v1 to 1v5](docs/screenshots/player-clutches.png) Clutch rates by situation, a feature written by Junie |
-| ![Match analysis](docs/screenshots/game.png) Map breakdown: round timeline and kill feed | ![Map analytics](docs/screenshots/map-detail.png) Map analytics |
+| ![Player profile](docs/screenshots/player-profile.png) Player profile: mada next to the other Duelists | ![Clutch rates from 1v1 to 1v5](docs/screenshots/player-clutches.png) Clutch rates by situation, a feature written by Junie, here in the app's new look |
+| ![Match analysis](docs/screenshots/game.png) One map, round by round | ![Map analytics](docs/screenshots/map-detail.png) Map analytics: where fights happen on Haven |
 | ![Utility analytics](docs/screenshots/utility.png) Utility analytics | ![Operator profiler](docs/screenshots/operator.png) Operator profiler |
-| ![AI Scouting Assistant](docs/screenshots/assistant.png) Scouting report from the offline rules | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
+| ![AI Scouting Assistant](docs/screenshots/assistant.png) Matchup report written by the AI, with its figure check | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
 
 ## Quick start
 
@@ -170,7 +186,7 @@ training or retention, you enable it. Check your account settings before the fir
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 189 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 198 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
 python scripts/check_no_data.py           # run before every commit (see below)
