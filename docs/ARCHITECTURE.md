@@ -174,7 +174,7 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /utility`, `GET /utility/positions` | ability usage, timing, won/lost rates, opening sequences; cast points |
 | `GET /operator`, `GET /operator/players/{id}`, `GET /operator/kills` | Operator leaderboard, player profile, kill positions |
 | `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice |
-| `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`status`, `tool`, `report`, `error`, `done`) |
+| `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`status`, `tool`, `draft`, `report`, `error`, `done`) |
 | `GET /reports`, `POST /reports` | saved reports list; save a generated report |
 | `GET /reports/{id}`, `GET /reports/{id}/markdown`, `DELETE /reports/{id}` | detail, Markdown download, delete |
 
@@ -203,7 +203,8 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
 - **Offline rules (no AI)** (`template.py`): without credentials, fixed rules over the same tools
   produce the same report structure, so the feature works offline.
 - **Streaming** (`service.py`): the run executes in a worker thread. Progress events stream over
-  SSE. Stop, or a closed page, cancels the run, and no further request is sent to the model.
+  SSE: every lookup (`tool`), and while the model writes, the title and the sentence it is working on
+  (`draft`). The checks run on the finished report only. Stop, or a closed page, cancels the run, and no further request is sent to the model.
 
 ## 7. Frontend
 
@@ -230,17 +231,30 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
 - Map plots are SVG in GRID world coordinates with public callout labels. The map outlines are drawn from the
   positions in the data themselves, so no game art is bundled.
 - Match Prep and the reports have a print style (`src/app/print.css`): dark on white, without navigation.
-- **AI match analysis** (`/analysis`). `lib/analysis/run.ts` is the clock of the eight steps, `layouts.ts` says where
-  each of the 10,000 points stands in a step, and `field.ts` moves them there with WebGL, or on a flat canvas without
-  a graphics card. The charts above them are HTML and SVG, and a slow computer gets fewer pixels. The page calls no
-  language model: a written report is a link to the assistant.
+- **Analysis screens** (`components/analysis/`). The match analysis (`/analysis`) and the screen that opens over the
+  assistant while a report is made are one screen with different plans (`plans/`): two teams, one team, a player, or
+  all matches. A plan lists the steps, each with its chart and the places of its points. `lib/analysis/run.ts` is the
+  clock, `layouts.ts` says where each point stands in a step, and `field.ts` moves up to 10,000 of them there with
+  WebGL, or on a flat canvas without a graphics card. The charts above them are HTML and SVG, and a slow computer
+  gets fewer pixels. Nothing is chosen for the reader: the match analysis and the assistant start empty.
+- **Two looks for one screen** (`lib/analysis/look.ts`). When the AI writes, and in the match analysis, the data
+  streams into a core (`look-core.ts`). When the offline rules write, a few thin lines run through a ring, and the
+  points only fade (`look-ribbon.ts`). A look brings its light, its paths and its speed; the steps and charts are the
+  same.
+- **What is AI on these screens.** The match analysis calls no language model: a written report is a link to the
+  assistant. During a report, the charts come from the API, like on every page. Only the last step waits for the AI
+  and shows its `draft` events. The reader can hide the screen, and the run goes on.
 - **Saving an analysis** (`lib/sheet/`). The picture (PNG) and the A4 page (PDF) are drawn in the browser from the
   same content. `pdf.ts` writes the PDF itself, with real text and embedded typefaces. Nothing is uploaded.
-- **Movement** (`src/app/motion.css`, `lib/flight.ts`). Pages open with the browser's view transitions. Animations that
-  run all the time change only position and opacity. With "less motion" in the system, pages change at once and
-  the analysis opens with its result.
-- **Season style** (`lib/season/`, `components/season/`). Loaded only when a reader turns it on, kept in the browser,
-  never printed, and hidden on the match analysis.
+- **Movement** (`src/app/motion.css`, `lib/flight.ts`, `lib/opening.ts`). Pages open with the browser's view
+  transitions. Sections open when the reader scrolls to them, row by row. What a jump or a fast scroll flies past is
+  simply there, and so is everything on paper. Animations that run all the time change only position and opacity. With
+  "less motion" in the system, pages and sections are there at once, the match analysis opens with its result, and a
+  report shows its log instead of the screen.
+- **Season style** (`lib/season/`, `components/season/`). One look for winter, Christmas and New Year. Loaded only when
+  a reader turns it on, kept in the browser, never printed, and at rest on the analysis screens.
+- **The mark** of the app (`lib/brand.ts`) is one pair of outlines, for the menu bar and the saved files.
+  `src/app/icon.svg` is the same mark for the browser tab.
 - **Hidden pages.** Next.js keeps the last pages in the document, so a style must not look for "the page". The page that
   is shown writes a word about itself into `<html>` (`lib/on-root.ts`).
 

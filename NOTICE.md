@@ -39,7 +39,8 @@ letters only. The license texts stand next to them.
 
 VALORANT is a trademark of Riot Games, Inc. The names of Cloud9, JetBrains, GRID, and the teams,
 players and events shown in the app belong to their owners. The app uses no official logos and no portraits:
-the emblems in the match analysis are its own shapes with the short name of a team.
+the emblems in the analyses are its own shapes with the short name of a team, and the mark of the app (two wings)
+is not the logo of any of them.
 
 This is an independent hackathon entry. It is not affiliated with or endorsed by Riot Games, Cloud9,
 JetBrains or GRID.

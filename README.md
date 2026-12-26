@@ -37,7 +37,7 @@ of 14, too few rounds to judge.
 |---|---|
 | **Start page** | "Who do you play next?" Pick an opponent for either Cloud9 team, and Match Prep opens. Below it: Cloud9's clear strengths and weaknesses, the first kills of its latest match drawn on the map, and all teams at a glance. |
 | **Match Prep** | Two teams on one page that can be printed: ten situations where their habits meet, the maps, the sites, both line-ups with the players to plan for, compositions, Operator use, earlier meetings, and the rounds to watch. |
-| **AI match analysis** | Two teams face each other, and their data streams into a core that works through eight steps, from every round they played to 10,000 simulated matches between them. The answer is a chance to win, the likely scores and the best maps. It can be saved as a picture or as a PDF. |
+| **AI match analysis** | Pick any two teams. They face each other, and their data streams into a core that works through eight steps, from every round they played to 10,000 simulated matches between them. The answer is a chance to win, the likely scores and the best maps. It can be saved as a picture or as a PDF. |
 | **Team scouting** | Record, map pool, attack and defense, pistols, economy, post-plant rounds and retakes, compositions, roster and form. Strengths and weaknesses are flagged only when a statistical test supports them. Any two teams can be compared, and each gap is called clear only when it passes such a test. |
 | **Rounds behind a number** | Thirteen team percentages open the list of rounds they were counted from, to check them or to build a video list. Rates that cover both sides are also split into attack and defense. |
 | **Player intelligence** | K/D, ADR, KAST, opening duels, trades, two headshot rates, clutch rates from 1v1 to 1v5, agents, maps, sides, form, and tendencies compared with players in the same role. |
@@ -45,7 +45,7 @@ of 14, too few rounds to judge.
 | **Map analytics** | Side balance, how rounds end, plant sites and how often the attack wins after a plant, team rankings, agents, and fight zones drawn on the shape of the map. |
 | **Utility analytics** | Ability use per round, before and after the plant, in won and lost rounds, recurring opening sequences, and where players stand when they use it. |
 | **Operator profiler** | Who uses an Operator, on which maps and sides, how those rounds go, when the kills come and from which zones. |
-| **AI Scouting Assistant** | Opponent, player and matchup reports, and free-form questions. Each finding is an *observation* with evidence and sample size, or a *hypothesis* to check on video. |
+| **AI Scouting Assistant** | Opponent, player and matchup reports, and free-form questions. Each finding is an *observation* with evidence and sample size, or a *hypothesis* to check on video. While a report is made, the screen works through its data like the match analysis does, and then shows the sentences as they are written. The offline rules have a calmer screen than the AI, so you always see who writes. |
 | **Reports & Settings** | Saved reports to print or export as Markdown, data coverage per event, and the test of our own flags (see below). |
 
 The filters for circuit, event, map and dates apply to every analysis page and are kept in the
@@ -93,10 +93,11 @@ you scroll, the board closes to a thin bar, and the names stay in view.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
 - **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
   dark on white.
-- **Movement explains.** A clicked name flies to the board of the next page. In the match analysis, each point of
-  light is a real round or a simulated match. Readers who ask their system for less motion get none.
-- **A season style, if you like.** Winter, Christmas or New Year: turn it on with the snowflake next to the search,
-  and off again in the same place. It changes no number and is never printed.
+- **Movement explains.** A clicked name flies to the board of the next page, and each section opens when you scroll
+  to it. In the analyses, the points of light are real rounds, kills and deaths, or simulated matches. Readers who ask
+  their system for less motion get none.
+- **A season style, if you like.** Winter, Christmas and New Year in one look, with snow, lights, a village and the
+  countdown. The snowflake next to the search turns it on and off. It changes no number and is never printed.
 
 ## Screenshots
 
@@ -112,6 +113,7 @@ AI match analysis: each square on the board is one of 10,000 simulated matches b
 | ![Match analysis](docs/screenshots/game.png) One map, round by round | ![Map analytics](docs/screenshots/map-detail.png) Map analytics: where fights happen on Haven |
 | ![Utility analytics](docs/screenshots/utility.png) Utility analytics | ![Operator profiler](docs/screenshots/operator.png) Operator profiler |
 | ![AI Scouting Assistant](docs/screenshots/assistant.png) Matchup report written by the AI, with its figure check | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
+| ![Player report in progress: a line of light passes over the maps of mada](docs/screenshots/report-analysis.png) While a report is made, the screen works through its data. Here: the maps of mada, with the numbers still counting up | ![The page of the assistant with snow, lights and a village](docs/screenshots/season.png) The season style, off until you turn it on |
 
 ## Quick start
 
@@ -199,7 +201,7 @@ training or retention, you enable it. Check your account settings before the fir
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 214 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 216 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
 python scripts/check_no_data.py           # run before every commit (see below)

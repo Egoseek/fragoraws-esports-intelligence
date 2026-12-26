@@ -48,9 +48,10 @@ says where to look, not what will happen.
 
 - **Match Prep:** ten situations where two teams' habits meet, maps, sites, line-ups, compositions,
   Operator use, earlier meetings, and the rounds to watch.
-- **AI match analysis:** two teams face each other, and their data streams into a core that works through eight
-  steps: rounds, situations, profiles, players, maps, form, 10,000 simulated matches, result. Each point of light
-  is a real round or a simulated match. The result can be saved as a picture for the team chat or as a PDF.
+- **AI match analysis:** pick any two teams. They face each other, and their data streams into a core that works
+  through eight steps: rounds, situations, profiles, players, maps, form, 10,000 simulated matches, result. Each
+  point of light is a real round or a simulated match. The result can be saved as a picture for the team chat or as a
+  PDF.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
   comparison of any two teams. Thirteen team percentages open the list of rounds behind them.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared
@@ -64,7 +65,10 @@ says where to look, not what will happen.
 - **Operator profiler:** who uses one, how those rounds go, when the kills come, and from which zones.
 - **AI Scouting Assistant:** opponent, player and matchup reports, and free-form questions. Each
   finding is labeled as an *observation*, with its evidence and sample size, or as a *hypothesis*
-  to check on video.
+  to check on video. While a report is made, the screen works through its data like the match analysis does:
+  rounds, players, maps, form. Then the sentences appear as they are written.
+
+![Player report in progress: a line of light passes over the maps of NRG's mada, the numbers are still counting up](screenshots/report-analysis.png)
 
 ## Design: two halves of a scoreboard
 
@@ -82,8 +86,9 @@ stay in view.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
 - **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
   dark on white.
-- **Movement explains.** A clicked name flies to the board of the next page. In the match analysis, the points that
-  were rounds become the simulated matches, and then the board whose seam is the chance to win.
+- **Movement explains.** A clicked name flies to the board of the next page, and each section opens when you scroll to
+  it. In the match analysis, the points that were rounds become the simulated matches, and then the board whose seam is
+  the chance to win.
 
 ![AI match analysis: Cloud9 against NRG after 10,000 simulated matches](screenshots/match-analysis.png)
 

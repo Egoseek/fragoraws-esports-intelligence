@@ -37,10 +37,10 @@ players move, patch-aware meta trends, auth.
 | 4 ✅ | Frontend shell + Overview/Teams/Players/Matches | All nav items route; filters change results; loading/empty/error states |
 | 5 ✅ | Maps, Operator, Utility analytics + charts | Metrics documented in `METHODOLOGY.md`; unit tests for KAST, trades, buy types, site clustering |
 | 6 ✅ | AI assistant | Figures only from tool results; figure and evidence checks; offline rules without credentials |
-| 7 ✅ | End-to-end testing | 214 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
+| 7 ✅ | End-to-end testing | 216 backend tests green (incl. API contract tests); every page loaded in a headless browser without console errors; `npm run build` passes |
 | 8 ✅ | Review | Two rounds of AI reviewers and separate checkers went through numbers, texts, pages and code; every confirmed finding fixed or listed as a limit (`docs/AI_WORKFLOW.md`) |
 | 9 ✅ | New interface | One idea on every page (a board of two halves); full color only for clear differences; about 300 pages opened by a script at three window widths, long names first, without overlapping or cut-off text; Match Prep and the reports checked as PDF |
-| 10 ✅ | AI match analysis with 10,000 simulated matches; saving as picture and PDF; season style | On 629 past matches, the average chance of the favorite (73%) fits how often it won (74%); all eight steps fit into windows from 1280 × 585 pixels without scrolling, and work on a phone; the saved files checked with long names, very unequal teams and little data |
+| 10 ✅ | AI match analysis with 10,000 simulated matches; the same screen while a report is made; saving as picture and PDF; sections that open while you scroll; season style | On 629 past matches, the average chance of the favorite (73%) fits how often it won (74%); all eight steps fit into windows from 1280 × 585 pixels without scrolling, and work on a phone; the saved files checked with long names, very unequal teams and little data; all four kinds of reports tried with recorded runs: quick, slow, stopped and failed |
 | 11 🟡 | Submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), submission text (`docs/SUBMISSION.md`). Open: public repository; demo video; submission |
 
 ## Technical risks

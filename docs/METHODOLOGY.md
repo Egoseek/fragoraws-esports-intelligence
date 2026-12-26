@@ -480,6 +480,12 @@ inputs are validated before they run. Server-side refusal fallbacks are enabled
 (`server-side-fallback-2026-07-01`, `fallbacks: "default"`). If the model declines, another model
 answers. The app shows only "AI", and the database keeps the name of the model with each saved report.
 
+### While a report is made
+
+The screen goes through the data of the report meanwhile. These charts come from the same API as the pages, not from
+the AI. In the last step, the sentences of the AI appear as it writes them. They are a draft until the report is
+finished, and the checks below run on the finished report only.
+
 ### Two checks after every report
 
 `report.py` compares a finished report with the tool outputs in two ways:
