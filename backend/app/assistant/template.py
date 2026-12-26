@@ -649,9 +649,14 @@ def compare_report(ctx: ToolContext, a_id: str, b_id: str, emit: Emit, ledger: l
 
     total, h2h = d["head_to_head_total"], d["head_to_head"]
     if total["series"]:
+        same = d["head_to_head_with_both_latest_lineups"]
+        changed = "" if same["series"] == total["series"] else (
+            f"With the players of both teams' latest maps: {same['series']} series, {an} won {same['team_a_won']}, "
+            f"{bn} won {same['team_b_won']}. " if same["series"] else
+            "The line-ups have changed since: the players of both teams' latest maps have not met yet. ")
         sections.append(Section(heading="Head to head", items=[obs(
-            f"{total['series']} series under the current filters: {an} won {total['team_a_won']}, {bn} won {total['team_b_won']}. Latest: "
-            + "; ".join(f"{h['score']} ({h['date']})" for h in h2h[:3]) + ".",
+            f"{total['series']} series under the current filters: {an} won {total['team_a_won']}, {bn} won {total['team_b_won']}. "
+            f"{changed}Latest: " + "; ".join(f"{h['score']} ({h['date']})" for h in h2h[:3]) + ".",
             ev(f"Series won ({an}-{bn})", f"{total['team_a_won']}-{total['team_b_won']}", f"{total['series']} series"))]))
         review.append(ReviewArea(focus="Rewatch their latest meeting", why=f"{h2h[0]['score']} on {h2h[0]['date']}."))
     else:

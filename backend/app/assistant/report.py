@@ -145,21 +145,46 @@ def _rows(obj: Any, out: list[set[float]] | None = None) -> list[set[float]]:
     return out
 
 
+# A map with its score inside a head-to-head row, for example "Haven 13-10".
+_MAP_SCORE = re.compile(r"(\w+) (\d+)-(\d+)")
+
+
+def _map_scores(obj: Any, out: set[tuple[str, frozenset[float]]] | None = None) -> set[tuple[str, frozenset[float]]]:
+    """Every score of one map in the tool output, with the name of the map."""
+    out = set() if out is None else out
+    if isinstance(obj, dict):
+        if isinstance(obj.get("map"), str) and isinstance(obj.get("score"), str):
+            _map_scores(f"{obj['map']} {obj['score']}", out)
+        for v in obj.values():
+            _map_scores(v, out)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            _map_scores(v, out)
+    elif isinstance(obj, str) and (m := _MAP_SCORE.fullmatch(obj)):
+        out.add((m[1].lower(), frozenset((float(m[2]), float(m[3])))))
+    return out
+
+
 def check_evidence(evidence: list[Evidence], tool_outputs: list[Any]) -> tuple[int, list[str]]:
     """Look for each evidence value next to its sample in one row of tool output.
 
     Returns (how many entries could be checked, those that were not found). This catches a real
     figure copied from the wrong row, which a search over all numbers cannot see. Entries without
-    a number in both the value and the sample have nothing to pair and are skipped.
+    a number in both the value and the sample have nothing to pair and are skipped. The score of one
+    map ("11-13", "1 map") has no sample in its row, so there the map named in the label must fit.
     """
-    rows = _rows(tool_outputs)
+    rows, scores = _rows(tool_outputs), _map_scores(tool_outputs)
     checked, missing = 0, []
     for e in evidence:
         value, sample = _numbers_in(e.value), _numbers_in(e.sample)
         if not value or not sample:
             continue
         checked += 1
-        if not any(all(_matches(v, r) for v in value) and any(_matches(n, r) for n in sample) for r in rows):
+        if len(value) == 2 and e.sample.strip().lower() == "1 map":
+            found = any(name in e.label.lower() and score == {float(v) for v in value} for name, score in scores)
+        else:
+            found = any(all(_matches(v, r) for v in value) and any(_matches(n, r) for n in sample) for r in rows)
+        if not found:
             missing.append(f"{e.label}: {e.value} ({e.sample})")
     return checked, missing
 

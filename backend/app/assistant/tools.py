@@ -55,6 +55,9 @@ TENDENCY_RULE = ("both figures count only maps on the player's main role. direct
 CLUTCH_RULE = ("1vX = opponents alive when the player became the last one alive on their team. flag needs 20+ situations "
                "and is not given for 1v4 and 1v5, where wins are too rare to judge. league_pct = all players of the same "
                "circuit, in every role")
+BUY_RULE = ("by the team's loadout: eco below 5,000 credits, semi-eco below 10,000, semi-buy below 20,000, full buy from "
+            "20,000. A low buy is an eco or a semi-eco, never a semi-buy. Anti-eco = the team's own full buy against an "
+            "eco or a semi-eco")
 CIRCUIT_NOTE = ("Figures of 'all circuits' mix VCT and Game Changers rounds. Pass circuit to see only the circuit of the "
                 "team you write about.")
 RECENT_COMP_DAYS = 90
@@ -65,6 +68,7 @@ DATA_LIMITS = [
     "positions and zones there are less exact.",
     "No voice comms, crosshair placement or economy calls: buy types come from end-of-buy-phase loadout values.",
     "Sites and zones are inferred: sites from plant clusters named by public callouts, zones as the nearest callout.",
+    "Dates are in UTC: an evening match in the Americas carries the date of the next day.",
 ]
 
 
@@ -264,7 +268,7 @@ def team_report(ctx: ToolContext, a: TeamArgs) -> dict:
         "round_metrics_vs_league": metrics,
         "round_metrics_compared": len(metrics),
         "round_metrics_with_flag": sum(m["flag"] is not None for m in metrics),
-        "league": f"average of all {CIRCUITS[p['baseline_circuit']]} teams in scope",
+        "league": f"average of all {CIRCUITS[p['baseline_circuit']]} teams in scope" + (f" on {readable(a.map)}" if a.map else ""),
         "significance_rule": SIG_RULE,
         "maps": [{**pick(m, "map", "maps", "maps_won", "map_win_rate", "rounds_played", "round_win_rate", "atk_rounds",
                          "atk_round_win_rate", "def_rounds", "def_round_win_rate", "pistols_played", "pistol_win_rate",
@@ -274,6 +278,7 @@ def team_report(ctx: ToolContext, a: TeamArgs) -> dict:
         "map_rule": "in_current_rotation = the circuit still played the map in the last 45 days of the data",
         "economy": [{"buy": e.get("buy"), "rounds": e["n"], "won": e["won"], "win_pct": pct(e["rate"])}
                     for e in p["economy"]],
+        "economy_rule": BUY_RULE,
         "round_outcomes": {k: [{"how": WIN_TYPES.get(e.get("win_type"), e.get("win_type")), "rounds": e["n"],
                                 f"rounds_{k}": sum(x["n"] for x in p["win_types"][k])}
                                for e in p["win_types"][k]] for k in ("won", "lost")},
@@ -283,6 +288,7 @@ def team_report(ctx: ToolContext, a: TeamArgs) -> dict:
         "defending_opponent_plants_by_site": [
             {"map": readable(x["map"]), "site": x["site"], "opponent_plants": x["n"], "rounds_won": x["won"],
              "win_pct": pct(x["rate"])} for x in sorted(p["sites"]["defense"], key=lambda x: -x["n"])[:12]],
+        "site_rule": "get_map_overview has the average of the circuit for each site",
         "compositions": sorted(comps, key=lambda c: (not c["recent"], -c["played"]))[:8],
         "composition_rule": f"recent = played in the {RECENT_COMP_DAYS} days before the team's latest map",
         "agents": [{"agent": x["name"], "role": x["role"], "picks": x["picks"], "wins": x["wins"]}
@@ -386,7 +392,12 @@ def compare_teams(ctx: ToolContext, a: CompareArgs) -> dict:
             "def_rounds", "def_round_win_rate", "pistols_played", "pistol_win_rate", "plant_rate")
     map_edge = {m["map"]: m for m in prep["maps"]}
     names = {ta["team_id"]: ta["name"], tb["team_id"]: tb["name"]}
-    met = c["head_to_head"]
+    met = prep["head_to_head"]
+    same_teams = [h for h in met if all(x["same"] == 5 for x in h["lineups"])]
+
+    def lineup(x: dict) -> str:
+        then = "the five of their latest map" if x["same"] == 5 else f"{x['same']} of the five of their latest map"
+        return then + (f", also {', '.join(x['others'])}" if x["others"] else "")
 
     def team(t: dict, p: dict) -> dict:
         op = p["operator"]
@@ -417,9 +428,13 @@ def compare_teams(ctx: ToolContext, a: CompareArgs) -> dict:
         "map_note": "The feed has no map picks or bans. clear_edge compares round win rates (3+ maps each).",
         "head_to_head_total": {"series": len(met), "team_a_won": sum(h["winner_team_id"] == ta["team_id"] for h in met),
                                "team_b_won": sum(h["winner_team_id"] == tb["team_id"] for h in met)},
+        "head_to_head_with_both_latest_lineups": {
+            "series": len(same_teams), "team_a_won": sum(h["winner_team_id"] == ta["team_id"] for h in same_teams),
+            "team_b_won": sum(h["winner_team_id"] == tb["team_id"] for h in same_teams)},
         "head_to_head": [{"date": day(h["scheduled_start"]), "event": h["event"],
                           "score": f"{h['team1_name']} {h['team1_score']}-{h['team2_score']} {h['team2_name']}",
                           "winner": names.get(h["winner_team_id"], h["winner_team_id"]),
+                          "lineups": {names[x["team_id"]]: lineup(x) for x in h["lineups"]},
                           "maps": [f"{readable(x['map'])} {x['team1_score']}-{x['team2_score']}" for x in h.get("maps", [])
                                    if x.get("team1_score") is not None]}
                          for h in met[:10]],
@@ -438,6 +453,7 @@ def map_overview(ctx: ToolContext, a: MapArgs) -> dict:
                     "round_end_types": {WIN_TYPES.get(k, k): v for k, v in (s.get("win_types") or {}).items()}},
         "sites": [{"site": x["site"], "plants": x["plants"], "attack_won": x["atk_won"],
                    "post_plant_atk_win_pct": pct(x["post_plant_atk_win_rate"]),
+                   "post_plant_def_win_pct": pct(1 - x["post_plant_atk_win_rate"]) if x["post_plant_atk_win_rate"] is not None else None,
                    "avg_plant_time_s": round(x["avg_plant_ms"] / 1000) if x.get("avg_plant_ms") else None}
                   for x in d["sites"]],
         "site_names": "public callouts" if d.get("site_label_source") == "callout" else "positional (A/B/C by location)",

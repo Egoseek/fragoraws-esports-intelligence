@@ -243,6 +243,18 @@ def test_evidence_check_catches_a_figure_from_the_wrong_row():
     assert check_evidence([right, swapped], tools) == (2, ["Lotus map win rate: 42.9% (11 maps)"])
 
 
+def test_the_score_of_one_map_is_checked_with_the_name_of_the_map():
+    """The row of a map holds its score but not the words "1 map"."""
+    tools = [{"recent_form": [{"date": "2025-08-31", "map": "Bind", "score": "11-13", "won": False},
+                              {"date": "2025-08-31", "map": "Lotus", "score": "8-13", "won": False}]},
+             {"head_to_head": [{"date": "2025-01-18", "score": "NRG 0-2 Cloud9", "maps": ["Fracture 12-14"]}]}]
+    right = Evidence(label="NRG vs G2 Bind", value="11-13", sample="1 map")
+    other_side = Evidence(label="Cloud9 vs NRG, Fracture", value="14-12", sample="1 map")
+    other_map = Evidence(label="NRG vs G2 Bind", value="8-13", sample="1 map")
+    assert check_evidence([right, other_side], tools) == (2, [])
+    assert check_evidence([right, other_map], tools) == (2, ["NRG vs G2 Bind: 8-13 (1 map)"])
+
+
 def test_a_misspelled_filter_is_rejected():
     with pytest.raises(ValueError):
         RunRequest(kind="team", team_id="79", scope={"mapp": "haven"})
