@@ -26,6 +26,7 @@ def _prewarm() -> None:
     from app.services.maps import map_outlines
     from app.services.reliability import design_effects
     from app.services.rounds import baseline_metrics
+    from app.services.simulation import past_check
 
     db = SessionLocal()
     try:
@@ -41,6 +42,7 @@ def _prewarm() -> None:
         analytics.get_maps(db=db, scope=scope)
         for circuit in ("vct", "gc"):  # one click away from the start page, and slow without the cache
             analytics.get_utility(db=db, scope=Scope(circuit=circuit), team=None, player=None, agent=None, side=None)
+        past_check(db)
         log.info("response cache pre-warmed")
     except Exception as exc:  # database down or empty: the API still serves errors normally
         log.warning("cache pre-warm skipped: %s", exc)

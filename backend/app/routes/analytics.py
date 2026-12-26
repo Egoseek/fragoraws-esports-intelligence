@@ -10,7 +10,20 @@ from app import schemas
 from app.cache import cached
 from app.db import get_db
 from app.scope import Scope, scope_params
-from app.services import maps, matches, meta, operator, overview, players, prep, reliability, rounds, teams, utility
+from app.services import (
+    maps,
+    matches,
+    meta,
+    operator,
+    overview,
+    players,
+    prep,
+    reliability,
+    rounds,
+    simulation,
+    teams,
+    utility,
+)
 
 router = APIRouter()
 DB = Annotated[Session, Depends(get_db)]
@@ -64,11 +77,29 @@ def get_team_rounds(db: DB, scope: ScopeDep, team_id: str, metric: Annotated[Rou
     return rounds.rounds_behind(db, scope, team_id, metric, reliability.design_effects(db), outcome, limit, offset)
 
 
+@router.get("/teams/{team_id}/log", response_model=schemas.RoundLog, tags=["teams"])
+@cached
+def get_team_log(db: DB, scope: ScopeDep, team_id: str):
+    return rounds.round_log(db, scope, team_id)
+
+
 # ── match preparation ──
 @router.get("/prep", response_model=schemas.PrepOut, tags=["preparation"])
 @cached
 def get_prep(db: DB, scope: ScopeDep, us: Id, them: Id):
     return prep.match_prep(db, scope, us, them)
+
+
+@router.get("/simulation", response_model=schemas.SimulationOut, tags=["preparation"])
+@cached
+def get_simulation(db: DB, scope: ScopeDep, us: Id, them: Id):
+    return simulation.match_simulation(db, scope, us, them)
+
+
+@router.get("/simulation/check", response_model=schemas.SimulationCheck, tags=["preparation"])
+def get_simulation_check(db: DB):
+    """How often the simulation was right on past matches. Does not depend on the filters."""
+    return simulation.past_check(db)
 
 
 @router.get("/reliability", response_model=schemas.ReliabilityOut, tags=["preparation"])

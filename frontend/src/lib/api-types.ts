@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{team_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Team Log */
+        get: operations["get_team_log_api_v1_teams__team_id__log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prep": {
         parameters: {
             query?: never;
@@ -132,6 +149,43 @@ export interface paths {
         };
         /** Get Prep */
         get: operations["get_prep_api_v1_prep_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Simulation */
+        get: operations["get_simulation_api_v1_simulation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulation/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Simulation Check
+         * @description How often the simulation was right on past matches. Does not depend on the filters.
+         */
+        get: operations["get_simulation_check_api_v1_simulation_check_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1414,6 +1468,35 @@ export interface components {
              * @default []
              */
             top_agents: string[];
+        };
+        /** LoggedMap */
+        LoggedMap: {
+            /** Game Id */
+            game_id: string;
+            /** Series Id */
+            series_id: string;
+            /** Map */
+            map: string;
+            /**
+             * Scheduled Start
+             * Format: date-time
+             */
+            scheduled_start: string;
+            /** Opponent Id */
+            opponent_id: string;
+            /** Opponent Name */
+            opponent_name: string;
+            /** Won */
+            won: boolean;
+            /** Own */
+            own: number;
+            /** Other */
+            other: number;
+            /**
+             * Rounds
+             * @description One letter per round: A/a attack won/lost, D/d defense won/lost
+             */
+            rounds: string;
         };
         /** MapAgent */
         MapAgent: {
@@ -2752,6 +2835,18 @@ export interface components {
             /** Win Type */
             win_type: string | null;
         };
+        /** RoundLog */
+        RoundLog: {
+            /** Team Id */
+            team_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Maps
+             * @description In playing order, the oldest first
+             */
+            maps: components["schemas"]["LoggedMap"][];
+        };
         /** RoundOut */
         RoundOut: {
             /** Round Number */
@@ -3033,6 +3128,128 @@ export interface components {
             /** Operator Round Share */
             operator_round_share: number | null;
         };
+        /** SimulatedMap */
+        SimulatedMap: {
+            /** Map */
+            map: string;
+            /** Played */
+            played: number;
+            /**
+             * Won
+             * @description Times we won it
+             */
+            won: number;
+            /** Rounds Us */
+            rounds_us: number;
+            /** Rounds Them */
+            rounds_them: number;
+        };
+        /** SimulatedResult */
+        SimulatedResult: {
+            /** Us */
+            us: number;
+            /** Them */
+            them: number;
+            /** Matches */
+            matches: number;
+        };
+        /** SimulatedScore */
+        SimulatedScore: {
+            /** Map */
+            map: string;
+            /** Us */
+            us: number;
+            /** Them */
+            them: number;
+        };
+        /** SimulatedTeam */
+        SimulatedTeam: {
+            /** Team Id */
+            team_id: string;
+            /** Name */
+            name: string;
+            rating: components["schemas"]["TeamRating"] | null;
+        };
+        /** SimulationBin */
+        SimulationBin: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /** Matches */
+            matches: number;
+            /** Said */
+            said: number;
+            /** Right */
+            right: number;
+        };
+        /**
+         * SimulationCheck
+         * @description Past matches, each simulated only from the matches before it: the chance of the favorite, and how often it won.
+         */
+        SimulationCheck: {
+            /** Matches */
+            matches: number;
+            /** Said */
+            said: number | null;
+            /** Right */
+            right: number | null;
+            /** Bins */
+            bins: components["schemas"]["SimulationBin"][];
+        };
+        /** SimulationOut */
+        SimulationOut: {
+            us: components["schemas"]["SimulatedTeam"];
+            them: components["schemas"]["SimulatedTeam"];
+            /** Available */
+            available: boolean;
+            /**
+             * Reason
+             * @description Why there is no simulation, for example two circuits that never meet
+             */
+            reason: string | null;
+            /**
+             * Circuit
+             * @enum {string}
+             */
+            circuit: "all" | "vct" | "gc";
+            /** Best Of */
+            best_of: number | null;
+            /** Matches */
+            matches: number;
+            /**
+             * Results
+             * @description From our clearest win to theirs
+             */
+            results: components["schemas"]["SimulatedResult"][];
+            /** Maps */
+            maps: components["schemas"]["SimulatedMap"][];
+            /**
+             * Outcomes
+             * @description One digit per match in the order of the simulation: the index in `results`
+             */
+            outcomes: string;
+            /**
+             * Margins
+             * @description Our rounds minus theirs, one number per match
+             */
+            margins: number[];
+            /**
+             * Samples
+             * @description The scores of the first matches
+             */
+            samples: components["schemas"]["SimulatedScore"][][];
+            trained_on: components["schemas"]["SimulationTraining"] | null;
+        };
+        /** SimulationTraining */
+        SimulationTraining: {
+            /** Maps */
+            maps: number;
+            /** Rounds */
+            rounds: number;
+            /** Teams */
+            teams: number;
+        };
         /** SiteBreakdown */
         SiteBreakdown: {
             /** Map */
@@ -3217,6 +3434,22 @@ export interface components {
             form: components["schemas"]["FormEntry"][];
             /** Recent Matches */
             recent_matches: components["schemas"]["MatchItem"][];
+        };
+        /**
+         * TeamRating
+         * @description Share of rounds the team would win against an average team of its circuit, with a 90% interval.
+         */
+        TeamRating: {
+            /** Rate */
+            rate: number;
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /** Rank */
+            rank: number;
+            /** Teams */
+            teams: number;
         };
         /** TeamRow */
         TeamRow: {
@@ -3826,6 +4059,46 @@ export interface operations {
             };
         };
     };
+    get_team_log_api_v1_teams__team_id__log_get: {
+        parameters: {
+            query?: {
+                /** @description all | vct (VCT Americas + Masters) | gc (Game Changers) */
+                circuit?: "all" | "vct" | "gc";
+                date_from?: string | null;
+                date_to?: string | null;
+                event?: string | null;
+                map?: string | null;
+                /** @description include games GRID marked invalid */
+                include_invalid?: boolean;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundLog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_prep_api_v1_prep_get: {
         parameters: {
             query: {
@@ -3862,6 +4135,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_simulation_api_v1_simulation_get: {
+        parameters: {
+            query: {
+                us: string;
+                them: string;
+                /** @description all | vct (VCT Americas + Masters) | gc (Game Changers) */
+                circuit?: "all" | "vct" | "gc";
+                date_from?: string | null;
+                date_to?: string | null;
+                event?: string | null;
+                map?: string | null;
+                /** @description include games GRID marked invalid */
+                include_invalid?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_simulation_check_api_v1_simulation_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationCheck"];
                 };
             };
         };

@@ -534,3 +534,65 @@ def test_assistant_rejects_bad_requests(client, teams):
                  {"kind": "team", "mode": "template"},                              # missing team_id
                  {"kind": "team", "team_id": t, "mode": "template", "extra": 1}):   # unknown field
         assert client.post(API + "/assistant/run", json=body).status_code == 422, body
+
+
+# ───────────────────────── every round, and simulated matches ─────────────────────────
+@pytest.fixture(scope="module")
+def rivals(client, teams):
+    """The two teams of one circuit with the most maps."""
+    first = teams[0]
+    second = next((t for t in teams[1:] if t["circuit"] == first["circuit"]), None)
+    if not second:
+        pytest.skip("only one team per circuit")
+    return first["team_id"], second["team_id"]
+
+
+def test_the_log_of_a_team_has_every_round_once(client, teams):
+    team = teams[0]
+    log = get(client, f"/teams/{team['team_id']}/log")
+    letters = "".join(m["rounds"] for m in log["maps"])
+    assert len(log["maps"]) == team["maps"] and len(letters) == team["rounds_played"]
+    assert set(letters) <= set("AaDd")
+    assert sum(letters.count(x) for x in "Aa") == team["atk_rounds"]
+    assert [m["scheduled_start"] for m in log["maps"]] == sorted(m["scheduled_start"] for m in log["maps"])
+    for m in log["maps"]:
+        assert sum(x.isupper() for x in m["rounds"]) == m["own"] and len(m["rounds"]) == m["own"] + m["other"], m["game_id"]
+    assert client.get(f"{API}/teams/nobody/log").status_code == 404
+
+
+def test_simulated_matches_add_up_and_agree_from_both_sides(client, rivals):
+    us, them = rivals
+    s = get(client, "/simulation", us=us, them=them)
+    assert s["available"] and s["matches"] == len(s["outcomes"]) == len(s["margins"]) == sum(r["matches"] for r in s["results"])
+    for k, r in enumerate(s["results"]):
+        assert s["outcomes"].count(str(k)) == r["matches"]
+        assert max(r["us"], r["them"]) == s["best_of"] // 2 + 1
+    assert sum(m["played"] for m in s["maps"]) == sum((r["us"] + r["them"]) * r["matches"] for r in s["results"])
+    assert sum(m["won"] for m in s["maps"]) == sum(r["us"] * r["matches"] for r in s["results"])
+    assert sum(s["margins"]) == sum(m["rounds_us"] - m["rounds_them"] for m in s["maps"])
+    for match, code in zip(s["samples"], s["outcomes"], strict=False):
+        assert sum(m["us"] > m["them"] for m in match) == s["results"][int(code)]["us"]
+    for team in (s["us"], s["them"]):
+        assert 0 < team["rating"]["low"] < team["rating"]["rate"] < team["rating"]["high"] < 1
+    other = get(client, "/simulation", us=them, them=us)
+    assert [r["matches"] for r in other["results"]] == [r["matches"] for r in s["results"]][::-1]
+    assert other["margins"] == [-m for m in s["margins"]]
+
+
+def test_a_simulation_follows_the_map_filter_and_says_why_it_is_missing(client, teams, rivals):
+    us, them = rivals
+    name = get(client, f"/teams/{us}/log")["maps"][-1]["map"]
+    one = get(client, "/simulation", us=us, them=them, map=name)
+    assert one["best_of"] == 1 and [m["map"] for m in one["maps"]] == [name]
+    assert client.get(f"{API}/simulation", params={"us": us, "them": us}).status_code == 422
+    other = next((t for t in teams if t["circuit"] != teams[0]["circuit"]), None)
+    if other:
+        apart = get(client, "/simulation", us=us, them=other["team_id"])
+        assert not apart["available"] and "never play each other" in apart["reason"] and apart["matches"] == 0
+
+
+def test_the_check_of_the_simulation_adds_up(client):
+    c = get(client, "/simulation/check")
+    assert sum(b["matches"] for b in c["bins"]) == c["matches"]
+    for b in c["bins"]:
+        assert b["low"] <= b["said"] <= b["high"] and 0 <= b["right"] <= 1

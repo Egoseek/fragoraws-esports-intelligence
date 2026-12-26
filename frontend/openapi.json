@@ -833,6 +833,145 @@
     }
    }
   },
+  "/api/v1/teams/{team_id}/log": {
+   "get": {
+    "tags": [
+     "teams"
+    ],
+    "summary": "Get Team Log",
+    "operationId": "get_team_log_api_v1_teams__team_id__log_get",
+    "parameters": [
+     {
+      "name": "team_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Team Id"
+      }
+     },
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoundLog"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/prep": {
    "get": {
     "tags": [
@@ -978,6 +1117,180 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/simulation": {
+   "get": {
+    "tags": [
+     "preparation"
+    ],
+    "summary": "Get Simulation",
+    "operationId": "get_simulation_api_v1_simulation_get",
+    "parameters": [
+     {
+      "name": "us",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Us"
+      }
+     },
+     {
+      "name": "them",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Them"
+      }
+     },
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SimulationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/simulation/check": {
+   "get": {
+    "tags": [
+     "preparation"
+    ],
+    "summary": "Get Simulation Check",
+    "description": "How often the simulation was right on past matches. Does not depend on the filters.",
+    "operationId": "get_simulation_check_api_v1_simulation_check_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SimulationCheck"
         }
        }
       }
@@ -6351,6 +6664,66 @@
     ],
     "title": "LeaderboardPlayer"
    },
+   "LoggedMap": {
+    "properties": {
+     "game_id": {
+      "type": "string",
+      "title": "Game Id"
+     },
+     "series_id": {
+      "type": "string",
+      "title": "Series Id"
+     },
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "scheduled_start": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled Start"
+     },
+     "opponent_id": {
+      "type": "string",
+      "title": "Opponent Id"
+     },
+     "opponent_name": {
+      "type": "string",
+      "title": "Opponent Name"
+     },
+     "won": {
+      "type": "boolean",
+      "title": "Won"
+     },
+     "own": {
+      "type": "integer",
+      "title": "Own"
+     },
+     "other": {
+      "type": "integer",
+      "title": "Other"
+     },
+     "rounds": {
+      "type": "string",
+      "title": "Rounds",
+      "description": "One letter per round: A/a attack won/lost, D/d defense won/lost"
+     }
+    },
+    "type": "object",
+    "required": [
+     "game_id",
+     "series_id",
+     "map",
+     "scheduled_start",
+     "opponent_id",
+     "opponent_name",
+     "won",
+     "own",
+     "other",
+     "rounds"
+    ],
+    "title": "LoggedMap"
+   },
    "MapAgent": {
     "properties": {
      "agent_id": {
@@ -10966,6 +11339,33 @@
     "title": "RoundBehind",
     "description": "One round in the sample of a team's round metric."
    },
+   "RoundLog": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "maps": {
+      "items": {
+       "$ref": "#/components/schemas/LoggedMap"
+      },
+      "type": "array",
+      "title": "Maps",
+      "description": "In playing order, the oldest first"
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "name",
+     "maps"
+    ],
+    "title": "RoundLog"
+   },
    "RoundOut": {
     "properties": {
      "round_number": {
@@ -11992,6 +12392,333 @@
     ],
     "title": "SideSplit"
    },
+   "SimulatedMap": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "played": {
+      "type": "integer",
+      "title": "Played"
+     },
+     "won": {
+      "type": "integer",
+      "title": "Won",
+      "description": "Times we won it"
+     },
+     "rounds_us": {
+      "type": "integer",
+      "title": "Rounds Us"
+     },
+     "rounds_them": {
+      "type": "integer",
+      "title": "Rounds Them"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "played",
+     "won",
+     "rounds_us",
+     "rounds_them"
+    ],
+    "title": "SimulatedMap"
+   },
+   "SimulatedResult": {
+    "properties": {
+     "us": {
+      "type": "integer",
+      "title": "Us"
+     },
+     "them": {
+      "type": "integer",
+      "title": "Them"
+     },
+     "matches": {
+      "type": "integer",
+      "title": "Matches"
+     }
+    },
+    "type": "object",
+    "required": [
+     "us",
+     "them",
+     "matches"
+    ],
+    "title": "SimulatedResult"
+   },
+   "SimulatedScore": {
+    "properties": {
+     "map": {
+      "type": "string",
+      "title": "Map"
+     },
+     "us": {
+      "type": "integer",
+      "title": "Us"
+     },
+     "them": {
+      "type": "integer",
+      "title": "Them"
+     }
+    },
+    "type": "object",
+    "required": [
+     "map",
+     "us",
+     "them"
+    ],
+    "title": "SimulatedScore"
+   },
+   "SimulatedTeam": {
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "title": "Team Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TeamRating"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "team_id",
+     "name",
+     "rating"
+    ],
+    "title": "SimulatedTeam"
+   },
+   "SimulationBin": {
+    "properties": {
+     "low": {
+      "type": "number",
+      "title": "Low"
+     },
+     "high": {
+      "type": "number",
+      "title": "High"
+     },
+     "matches": {
+      "type": "integer",
+      "title": "Matches"
+     },
+     "said": {
+      "type": "number",
+      "title": "Said"
+     },
+     "right": {
+      "type": "number",
+      "title": "Right"
+     }
+    },
+    "type": "object",
+    "required": [
+     "low",
+     "high",
+     "matches",
+     "said",
+     "right"
+    ],
+    "title": "SimulationBin"
+   },
+   "SimulationCheck": {
+    "properties": {
+     "matches": {
+      "type": "integer",
+      "title": "Matches"
+     },
+     "said": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Said"
+     },
+     "right": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Right"
+     },
+     "bins": {
+      "items": {
+       "$ref": "#/components/schemas/SimulationBin"
+      },
+      "type": "array",
+      "title": "Bins"
+     }
+    },
+    "type": "object",
+    "required": [
+     "matches",
+     "said",
+     "right",
+     "bins"
+    ],
+    "title": "SimulationCheck",
+    "description": "Past matches, each simulated only from the matches before it: the chance of the favorite, and how often it won."
+   },
+   "SimulationOut": {
+    "properties": {
+     "us": {
+      "$ref": "#/components/schemas/SimulatedTeam"
+     },
+     "them": {
+      "$ref": "#/components/schemas/SimulatedTeam"
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "description": "Why there is no simulation, for example two circuits that never meet"
+     },
+     "circuit": {
+      "type": "string",
+      "enum": [
+       "all",
+       "vct",
+       "gc"
+      ],
+      "title": "Circuit"
+     },
+     "best_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Best Of"
+     },
+     "matches": {
+      "type": "integer",
+      "title": "Matches"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SimulatedResult"
+      },
+      "type": "array",
+      "title": "Results",
+      "description": "From our clearest win to theirs"
+     },
+     "maps": {
+      "items": {
+       "$ref": "#/components/schemas/SimulatedMap"
+      },
+      "type": "array",
+      "title": "Maps"
+     },
+     "outcomes": {
+      "type": "string",
+      "title": "Outcomes",
+      "description": "One digit per match in the order of the simulation: the index in `results`"
+     },
+     "margins": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Margins",
+      "description": "Our rounds minus theirs, one number per match"
+     },
+     "samples": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/SimulatedScore"
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "title": "Samples",
+      "description": "The scores of the first matches"
+     },
+     "trained_on": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SimulationTraining"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "us",
+     "them",
+     "available",
+     "reason",
+     "circuit",
+     "best_of",
+     "matches",
+     "results",
+     "maps",
+     "outcomes",
+     "margins",
+     "samples",
+     "trained_on"
+    ],
+    "title": "SimulationOut"
+   },
+   "SimulationTraining": {
+    "properties": {
+     "maps": {
+      "type": "integer",
+      "title": "Maps"
+     },
+     "rounds": {
+      "type": "integer",
+      "title": "Rounds"
+     },
+     "teams": {
+      "type": "integer",
+      "title": "Teams"
+     }
+    },
+    "type": "object",
+    "required": [
+     "maps",
+     "rounds",
+     "teams"
+    ],
+    "title": "SimulationTraining"
+   },
    "SiteBreakdown": {
     "properties": {
      "map": {
@@ -12552,6 +13279,40 @@
      "recent_matches"
     ],
     "title": "TeamProfile"
+   },
+   "TeamRating": {
+    "properties": {
+     "rate": {
+      "type": "number",
+      "title": "Rate"
+     },
+     "low": {
+      "type": "number",
+      "title": "Low"
+     },
+     "high": {
+      "type": "number",
+      "title": "High"
+     },
+     "rank": {
+      "type": "integer",
+      "title": "Rank"
+     },
+     "teams": {
+      "type": "integer",
+      "title": "Teams"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rate",
+     "low",
+     "high",
+     "rank",
+     "teams"
+    ],
+    "title": "TeamRating",
+    "description": "Share of rounds the team would win against an average team of its circuit, with a 90% interval."
    },
    "TeamRow": {
     "properties": {

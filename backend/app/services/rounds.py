@@ -162,6 +162,26 @@ def _by_side(db: Session, peers: Scope, df: pd.DataFrame, metric: str, effects: 
     return out
 
 
+def round_log(db: Session, scope: Scope, team_id: str) -> dict:
+    """Every round of a team, map by map in playing order. One letter per round: A or a is an attack round won or
+    lost, D or d a defense round won or lost."""
+    team = one(db, "SELECT id, name FROM team WHERE id = :id", {"id": team_id})
+    if not team:
+        raise NotFound("Team", team_id)
+    where, p = scope.where()
+    maps = rows(db, f"""
+        SELECT g.id AS game_id, g.series_id, g.map, s.scheduled_start, gt.opponent_id, t.name AS opponent_name,
+               gt.won, gt.score AS own, opp.score AS other
+        FROM game_team gt JOIN game g ON g.id = gt.game_id JOIN series s ON s.id = g.series_id
+        JOIN game_team opp ON opp.game_id = gt.game_id AND opp.team_id = gt.opponent_id JOIN team t ON t.id = gt.opponent_id
+        WHERE {where} AND gt.team_id = :team
+        ORDER BY s.scheduled_start, g.series_id, g.session, g.game_number""", {**p, "team": team_id})
+    df = team_rounds_df(db, scope, team_id).sort_values(["game_id", "round_number"])
+    letters = df["side"].map({"attacker": "a", "defender": "d"}) if len(df) else df["side"]
+    log = letters.where(~df["won"].astype(bool), letters.str.upper()).groupby(df["game_id"]).agg("".join).to_dict() if len(df) else {}
+    return {"team_id": team["id"], "name": team["name"], "maps": [{**m, "rounds": log.get(m["game_id"], "")} for m in maps]}
+
+
 def rounds_behind(db: Session, scope: Scope, team_id: str, metric: str, effects: dict[str, float], outcome: str = "all",
                   limit: int = 50, offset: int = 0) -> dict:
     """The rounds a metric was computed from, newest first, so a coach can open each one."""

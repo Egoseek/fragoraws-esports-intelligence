@@ -599,6 +599,100 @@ class ReliabilityOut(Model):
     players: ReliabilityCheck
 
 
+# ───────────────────────── every round of a team ─────────────────────────
+class LoggedMap(Model):
+    game_id: str
+    series_id: str
+    map: str
+    scheduled_start: datetime
+    opponent_id: str
+    opponent_name: str
+    won: bool
+    own: int
+    other: int
+    rounds: str = Field(description="One letter per round: A/a attack won/lost, D/d defense won/lost")
+
+
+class RoundLog(Model):
+    team_id: str
+    name: str
+    maps: list[LoggedMap] = Field(description="In playing order, the oldest first")
+
+
+# ───────────────────────── simulated matches ─────────────────────────
+class TeamRating(Model):
+    """Share of rounds the team would win against an average team of its circuit, with a 90% interval."""
+    rate: float
+    low: float
+    high: float
+    rank: int
+    teams: int
+
+
+class SimulatedTeam(Model):
+    team_id: str
+    name: str
+    rating: TeamRating | None
+
+
+class SimulatedResult(Model):
+    us: int
+    them: int
+    matches: int
+
+
+class SimulatedMap(Model):
+    map: str
+    played: int
+    won: int = Field(description="Times we won it")
+    rounds_us: int
+    rounds_them: int
+
+
+class SimulatedScore(Model):
+    map: str
+    us: int
+    them: int
+
+
+class SimulationTraining(Model):
+    maps: int
+    rounds: int
+    teams: int
+
+
+class SimulationOut(Model):
+    us: SimulatedTeam
+    them: SimulatedTeam
+    available: bool
+    reason: str | None = Field(description="Why there is no simulation, for example two circuits that never meet")
+    circuit: Circuit
+    best_of: int | None
+    matches: int
+    results: list[SimulatedResult] = Field(description="From our clearest win to theirs")
+    maps: list[SimulatedMap]
+    outcomes: str = Field(description="One digit per match in the order of the simulation: the index in `results`")
+    margins: list[int] = Field(description="Our rounds minus theirs, one number per match")
+    samples: list[list[SimulatedScore]] = Field(description="The scores of the first matches")
+    trained_on: SimulationTraining | None
+
+
+class SimulationBin(Model):
+    low: float
+    high: float
+    matches: int
+    said: float
+    right: float
+
+
+class SimulationCheck(Model):
+    """Past matches, each simulated only from the matches before it: the chance of the favorite, and how often it won."""
+    matches: int
+    said: float | None
+    right: float | None
+    bins: list[SimulationBin]
+
+
 # ───────────────────────── players ─────────────────────────
 class PlayerInfo(Model):
     id: str
