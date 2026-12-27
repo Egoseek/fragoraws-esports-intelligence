@@ -326,9 +326,9 @@ Backend variables live in the git-ignored `.env` (template: `.env.example`).
 
 ## 9. Public demo
 
-Everybody can open the demo, and the GRID data may not be published. So it is the same app with the matches of
-`pipeline/sample.py`, which are invented. One project on Vercel holds the website and the API (`vercel.json`), and a
-PostgreSQL database belongs to it (`DATABASE_URL`).
+Everybody can open the demo (https://fragora-ws.vercel.app), and the GRID data may not be published. So it is the same
+app with the matches of `pipeline/sample.py`, which are invented. One project on Vercel holds the website and the API
+(`vercel.json`), and a PostgreSQL database belongs to it (`DATABASE_URL`).
 
 | Part | Made by | What is different |
 |---|---|---|

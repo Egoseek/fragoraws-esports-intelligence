@@ -7,6 +7,9 @@ JetBrains hackathon *Sky's The Limit 2026*. Pick the next opponent. The app show
 and worse than other teams, on which maps, how many rounds each claim rests on, and which rounds to
 watch before the match.
 
+**Try it in your browser: https://fragora-ws.vercel.app** (a public demo with invented teams and without the AI,
+[here is why](#public-demo)).
+
 It holds all 857 VALORANT series of the hackathon data (160 teams, 2,081 maps, 42,547 rounds), among
 them both Cloud9 teams: **Cloud9** (VCT Americas, January to August 2025) and **Cloud9 GC** (Game
 Changers, July to September 2026). The 98 maps that GRID marks invalid are left out unless you switch
@@ -132,6 +135,11 @@ You need Python 3.14+, Node.js 22.13+ and PostgreSQL 16+ (developed on Python 3.
 PostgreSQL 18). Commands are for Windows PowerShell. On macOS or Linux, use
 `source .venv/bin/activate` and your own PostgreSQL.
 
+```powershell
+git clone https://github.com/Egoseek/fragoraws-esports-intelligence
+cd fragoraws-esports-intelligence
+```
+
 ### 1. Database
 
 ```powershell
@@ -171,7 +179,7 @@ which needs no git.
 
 ```
 projects/
-├── fragora-ws/                       ← this repository
+├── fragoraws-esports-intelligence/   ← this repository
 └── stl-hackathon-2026-grid-starter/  ← GRID data (default STL_DATA_DIR)
 ```
 
@@ -212,9 +220,9 @@ training or retention, you enable it. Check your account settings before the fir
 
 ## Public demo
 
-The real match data may not be put on an open website. So the public demo is the same app with invented teams, players
-and matches, the ones that `python -m pipeline sample` writes, and a banner on every page says so. It is not connected
-to the AI: the offline rules write its reports. Nobody can save or delete anything there.
+The real match data may not be put on an open website. So the [public demo](https://fragora-ws.vercel.app) is the same app
+with invented teams, players and matches, the ones that `python -m pipeline sample` writes, and a banner on every page
+says so. It is not connected to the AI: the offline rules write its reports. Nobody can save or delete anything there.
 
 [vercel.json](vercel.json) describes it for Vercel: the website and the API in one project, next to an empty PostgreSQL
 database (`DATABASE_URL`). Every build runs `python -m pipeline demo`. This creates the tables, the matches and three

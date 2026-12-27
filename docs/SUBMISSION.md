@@ -1,8 +1,8 @@
 # Fragora WS: submission text
 
 - **Category:** VALORANT
-- **Live demo:** [add the address of the demo] (invented teams and matches, see [Running it](#running-it))
-- **Repository:** [add the public repository URL]
+- **Live demo:** https://fragora-ws.vercel.app (invented teams and matches, see [Running it](#running-it))
+- **Repository:** https://github.com/Egoseek/fragoraws-esports-intelligence
 - **Demo video:** [add the public YouTube URL]
 
 ## Tagline
@@ -230,9 +230,10 @@ The project settings and run configurations of both IDEs are in the repository (
 
 ## Running it
 
-**Live demo:** [add the address of the demo]. The GRID data may not be published, so the demo is the same app with
-invented teams, players and matches, and a banner on every page says so. It is not connected to the AI, because every AI
-report costs money: the offline rules write its reports. The video shows the app with the real data and with the AI.
+**Live demo:** https://fragora-ws.vercel.app (free, no account needed). The GRID data may not be published, so the demo is
+the same app with invented teams, players and matches, and a banner on every page says so. It is not connected to the
+AI, because every AI report costs money: the offline rules write its reports. The video shows the app with the real data
+and with the AI.
 
 Two ways to run the app locally, both in the [quick start](../README.md#quick-start):
 
