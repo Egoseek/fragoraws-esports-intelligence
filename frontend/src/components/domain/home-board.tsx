@@ -251,7 +251,7 @@ export function SecondTeam({ team, d, onSwap }: { team: Team; d: Profile | undef
           <>
             <span className="mr-2 whitespace-nowrap text-muted-foreground phone:w-full">Prepare for</span>
             {results.slice(0, SHOWN).map((r, i) => (
-              <QuickPick key={r.id} us={team.id} r={r} mark className={cn("phone:-ml-2.5 phone:mr-2.5", i > 1 && "min-[1000px]:max-[1199px]:hidden", i > 2 && "min-[1000px]:max-[1359px]:hidden", i > 3 && "min-[1000px]:max-[1599px]:hidden")} />
+              <QuickPick key={r.id} us={team.id} r={r} mark className={cn("phone:-ml-2.5 phone:mr-2.5", i > 1 && "min-[1000px]:max-[1199px]:hidden", i > 2 && "min-[1000px]:max-[1359px]:hidden", i > 3 && "min-[1000px]:max-[1839px]:hidden")} />
             ))}
           </>
         ) : (
