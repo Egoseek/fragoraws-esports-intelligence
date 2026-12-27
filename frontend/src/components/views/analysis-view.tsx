@@ -34,16 +34,28 @@ export function AnalysisView() {
   const match = useChosenTeams();
   const calm = useCalm();
   const { us, them, teams, ready } = match;
+  // The numbers may come early, but nothing starts because a team or a filter was chosen: every choice needs its own click.
   const { a, failed } = useMatchNumbers(us, them, ready);
+  const choice = ready ? `${bfcacheId} ${us} ${them} ${searchParams} ${calm}` : null;
+  const [asked, setAsked] = useState<string | null>(null);
+  const begun = choice !== null && choice === asked;
+  const page = useRef<HTMLElement>(null);
   // The next analysis takes over the same robot, also when the teams change quickly.
   const [robot] = useState(createRobot);
   const [ours, theirs] = [us, them].map((id) => teams.find((t) => t.id === id));
   usePageTitle(ours && theirs ? `AI match analysis: ${ours.name} vs ${theirs.name}` : null);
   const empty = a ? [a.prep.us, a.prep.them].filter((t) => !t.maps) : [];
+  const numbers = empty.length ? undefined : a;
   const broken = ready ? failed : match.failed;
 
+  function generate() {
+    setAsked(choice);
+    // The button goes away, and the focus stays on this page.
+    page.current?.focus({ preventScroll: true });
+  }
+
   return (
-    <section className="analysis">
+    <section ref={page} tabIndex={-1} className="analysis outline-none">
       <RobotFilm robot={robot} />
       <header className="analysis-top">
         <h1 className="flex min-w-0 items-center gap-2.5 text-sm font-bold [font-stretch:118%]">
@@ -62,24 +74,26 @@ export function AnalysisView() {
         </Button>
       </header>
       <MatchScreen
-        key={ready ? `${bfcacheId} ${us} ${them} ${searchParams} ${calm}` : "choose"}
+        key={begun ? choice : "choose"}
         calm={calm}
         robot={robot}
         match={match}
-        a={empty.length ? undefined : a}
+        begun={begun}
+        a={begun ? numbers : undefined}
         names={[ours?.name, theirs?.name]}
         circuits={[ours?.circuit, theirs?.circuit]}
+        maps={numbers?.logs.map((log) => log.maps.length)}
         stuck={
           broken
             ? { title: NOTHING, body: <ErrorState error={broken.error!} onRetry={() => void broken.refetch()} />, why: "failed" }
-            : !ready
-              ? { title: us && us === them ? "Choose two different teams" : "Choose two teams", body: <ChooseTeams match={match} />, why: "ready" }
-              : empty.length
-                ? {
-                    title: NOTHING,
-                    body: <EmptyState title={`No maps for ${empty.map((t) => t.name).join(" and ")}`}>The current filters leave nothing to analyze. Close this page and widen the filters, or pick another team.</EmptyState>,
-                    why: "empty",
-                  }
+            : empty.length
+              ? {
+                  title: NOTHING,
+                  body: <EmptyState title={`No maps for ${empty.map((t) => t.name).join(" and ")}`}>The current filters leave nothing to analyze. Close this page and widen the filters, or pick another team.</EmptyState>,
+                  why: "empty",
+                }
+              : !begun
+                ? { title: ready ? "Ready when you are" : "Choose two teams", body: <ChooseTeams match={match} onGenerate={generate} />, why: "ready" }
                 : undefined
         }
       />
@@ -90,9 +104,22 @@ export function AnalysisView() {
 const NOTHING = "Nothing to analyze yet";
 
 type Pair = (string | null | undefined)[];
+type MatchProps = {
+  calm: boolean;
+  robot: Robot;
+  match: ReturnType<typeof useChosenTeams>;
+  /** The reader has started it. */
+  begun: boolean;
+  a: Analysis | undefined;
+  names: Pair;
+  circuits: Pair;
+  /** How many maps there are of each team. */
+  maps: number[] | undefined;
+  stuck: ComponentProps<typeof Screen>["stuck"];
+};
 
 /** One analysis of two teams, from the first round to the result. */
-function MatchScreen({ calm, robot, match, a, names, circuits, stuck }: { calm: boolean; robot: Robot; match: ReturnType<typeof useChosenTeams>; a: Analysis | undefined; names: Pair; circuits: Pair; stuck: ComponentProps<typeof Screen>["stuck"] }) {
+function MatchScreen({ calm, robot, match, begun, a, names, circuits, maps, stuck }: MatchProps) {
   const [run] = useState(() => createRun({ calm, lengths: MATCH.stages.map((s) => s.ms) }));
   const view = useRunView(run);
   const band = useRef<HTMLDivElement>(null);
@@ -112,7 +139,7 @@ function MatchScreen({ calm, robot, match, a, names, circuits, stuck }: { calm: 
         tone={match[side] ? side : "open"}
         mark={<Monogram name={names[i] ?? undefined} waiting={waiting} />}
         name={<TeamName side={side} id={match[side]} name={names[i] ?? undefined} waiting={waiting} exclude={match[WHO[1 - i]]} onPick={i ? match.pickThem : match.pickUs} />}
-        note={[circuits[i] && circuitName(circuits[i]), a && plural(a.logs[i].maps.length, "map")].filter(Boolean).join(", ")}
+        note={[circuits[i] && circuitName(circuits[i]), maps && plural(maps[i], "map")].filter(Boolean).join(", ")}
       />
     );
   };
@@ -124,7 +151,7 @@ function MatchScreen({ calm, robot, match, a, names, circuits, stuck }: { calm: 
         run={run}
         robot={robot}
         ends={MATCH_ENDS}
-        begun={match.ready}
+        begun={begun}
         stuck={stuck}
         band={
           <div className="analysis-band" ref={band}>
@@ -133,7 +160,7 @@ function MatchScreen({ calm, robot, match, a, names, circuits, stuck }: { calm: 
           </div>
         }
       />
-      <Progress run={run} view={view} begun={match.ready} started={!!a && !stuck}>
+      <Progress run={run} view={view} begun={begun} started={!!a && !stuck}>
         {a && !stuck && (
           <div className="flex gap-2 phone:hidden">
             <Next a={a} size="sm" />

@@ -53,7 +53,7 @@ export const CUES = {
 
 /** What the robot shows when no stage runs. */
 const STATES = {
-  /** Nothing is chosen yet. */
+  /** Nobody has started it yet. */
   ready: { act: "rest", chest: "READY" },
   /** The numbers are on their way. */
   loading: { act: "gather", eyes: ["LOAD", "DATA"], chest: "LOADING" },

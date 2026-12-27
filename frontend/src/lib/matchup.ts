@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { S } from "./api";
 import { useApi, useFilters } from "./queries";
 import { useScope } from "./scope";
-import { homeTeams, opponentsOf } from "./teams";
+import { homeTeams, opponentsOf, whoIsMissing } from "./teams";
 
 /** The two teams that the reader chose for an analysis ("us" and "them" in the address). Nobody is filled in. */
 export function useChosenTeams() {
@@ -13,12 +13,15 @@ export function useChosenTeams() {
   const { data, isPending } = filters;
   const us = searchParams.get("us") ?? undefined;
   const them = searchParams.get("them") ?? undefined;
+  const missing = whoIsMissing(us, them);
   return {
     us,
     them,
     teams: data?.teams ?? [],
+    /** What is still to choose, in words. */
+    missing,
     /** Two different teams are chosen. */
-    ready: !!us && !!them && us !== them,
+    ready: !missing,
     /** The names are not known yet. */
     waiting: isPending,
     /** The request that failed, so that no team can be chosen. */

@@ -247,7 +247,9 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
   all matches. A plan lists the steps, each with its chart, the places of its points and the numbers that it reads.
   `layouts.ts` says where each point stands in a step, and `field.ts` moves up to 10,000 of them there with WebGL, or on
   a flat canvas without a graphics card. The charts below the robot are HTML and SVG, and a slow computer gets fewer
-  pixels. Nothing is chosen for the reader: the match analysis and the assistant start empty.
+  pixels. Nothing is chosen for the reader, and nothing starts by itself: the match analysis and the assistant are empty
+  at first, and the robot waits for its button. Another team or another filter is another choice, and waits again. The
+  second click of a double click on a list does not count (`components/kit/start-button.tsx`).
 - **One run for everything on that screen** (`lib/analysis/run.ts`). It takes the numbers of a step out of the API's
   answers piece by piece, at a speed that people can follow, and waits for numbers that are not there yet. The list of
   steps, the bar, the charts and the robot count these pieces and nothing else.

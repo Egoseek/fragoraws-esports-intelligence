@@ -3,6 +3,7 @@
 import { ArrowRight, FileText, MessageSquareText, Square, UserRound, X, type LucideIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StartButton } from "@/components/kit/start-button";
 import { Button } from "@/components/ui/button";
 import { WHO, type Analysis, type Who } from "@/lib/analysis/data";
 import type { Ends } from "@/lib/analysis/look";
@@ -323,9 +324,9 @@ function FieldOf<D>({ failed, onRetry, ...props }: Omit<Parameters<typeof Screen
               body: (
                 <div role="alert" className="flex max-w-xl flex-col items-start gap-4 pt-2">
                   <p className="text-lg text-pretty text-muted-foreground">{failed}</p>
-                  <Button variant="outline" onClick={onRetry}>
+                  <StartButton variant="outline" onStart={onRetry}>
                     Try again
-                  </Button>
+                  </StartButton>
                 </div>
               ),
             }

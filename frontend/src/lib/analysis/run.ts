@@ -66,7 +66,7 @@ export function createRun({ calm = false, lengths: planned, open }: Options) {
   const works: (Work | undefined)[] = planned.map(() => undefined);
   /** The pieces of this stage whose reading has begun, those that are read, and what the last one says. */
   let [begun, read, said] = [0, 0, ""];
-  /** Nothing is worked on: nothing is chosen yet, or it went wrong. */
+  /** Nothing is worked on: nobody has started it yet, or it went wrong. */
   let idle = false;
   const readers = new Set<() => void>();
   const drawers = new Set<(f: Frame) => void>();
@@ -121,7 +121,7 @@ export function createRun({ calm = false, lengths: planned, open }: Options) {
       [begun, read] = [Math.ceil(passed), Math.floor(passed + 1e-6)];
       said = work && begun ? work.read(begun - 1) : "";
     },
-    /** One step of the clock: so many milliseconds on a watch. `ready`: the numbers of the stage are there, or of all stages for a reader who wants no motion. `stuck`: nothing is worked on, because nothing is chosen yet or it went wrong. */
+    /** One step of the clock: so many milliseconds on a watch. `ready`: the numbers of the stage are there, or of all stages for a reader who wants no motion. `stuck`: nothing is worked on, because nobody has started it yet or it went wrong. */
     tick(passed: number, ready: boolean, stuck = false) {
       idle = stuck;
       if (calm && ready && view.state === "run") set({ stage: LAST, finished: planned.length, state: "hold", visit: view.visit + 1 });
@@ -186,7 +186,7 @@ export function createRun({ calm = false, lengths: planned, open }: Options) {
 
 export type Run = ReturnType<typeof createRun>;
 
-/** Something else than the run decides what the screen shows: nothing is chosen yet, the numbers are not there, it went wrong, or these filters leave nothing. */
+/** Something else than the run decides what the screen shows: nobody has started it yet, the numbers are not there, it went wrong, or these filters leave nothing. */
 export type Instead = "ready" | "loading" | "failed" | "empty";
 
 /** The state of the run for the robot. It says that it is done only when every stage is. `cue`: the work of the running stage. */

@@ -69,7 +69,7 @@ export function Elapsed({ seconds }: { seconds: () => number }) {
 }
 
 /** The bar below an analysis that ends with a result. */
-export function Progress({ run, view, begun, started, children }: { run: Run; view: RunView; /** The teams are chosen. */ begun: boolean; /** Their numbers are there. */ started: boolean; /** What can be done with the result. */ children: ReactNode }) {
+export function Progress({ run, view, begun, started, children }: { run: Run; view: RunView; /** The reader has started it. */ begun: boolean; /** The numbers are there. */ started: boolean; /** What can be done with the result. */ children: ReactNode }) {
   const done = view.finished >= run.stages;
   return (
     <footer className="analysis-foot">

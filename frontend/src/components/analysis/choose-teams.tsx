@@ -1,7 +1,9 @@
 "use client";
 
 import { ChevronsUpDown, X } from "lucide-react";
+import { useId } from "react";
 import { TeamPicker } from "@/components/domain/team-picker";
+import { StartButton } from "@/components/kit/start-button";
 import { WHO, type Who } from "@/lib/analysis/data";
 import type { useChosenTeams } from "@/lib/matchup";
 import { cn } from "@/lib/utils";
@@ -10,9 +12,10 @@ const LABEL: Record<Who, string> = { us: "Our team", them: "Opponent" };
 
 /**
  * The start of a match analysis: two empty halves that meet at a seam. The reader decides who meets, so nobody is filled
- * in. A half gets its color with its team.
+ * in. A half gets its color with its team. A choice alone starts nothing: the robot waits for the button.
  */
-export function ChooseTeams({ match }: { match: ReturnType<typeof useChosenTeams> }) {
+export function ChooseTeams({ match, onGenerate }: { match: ReturnType<typeof useChosenTeams>; onGenerate: () => void }) {
+  const hintId = useId();
   return (
     <div className="choose-teams">
       {WHO.map((who) => {
@@ -31,7 +34,7 @@ export function ChooseTeams({ match }: { match: ReturnType<typeof useChosenTeams
                 <button type="button" className="choose-open" aria-label={name ? `${LABEL[who]}: ${name}. Change` : `${LABEL[who]}: choose a team`}>
                   <span className="text-sm font-semibold">{LABEL[who]}</span>
                   <span className="choose-name type-wide">
-                    <span className="min-w-0">{name ?? "Choose a team"}</span>
+                    <span className="min-w-0">{name ?? (id && match.waiting ? "\u00a0" : "Choose a team")}</span>
                     <ChevronsUpDown strokeWidth={2.4} aria-hidden />
                   </span>
                 </button>
@@ -45,7 +48,16 @@ export function ChooseTeams({ match }: { match: ReturnType<typeof useChosenTeams
           </div>
         );
       })}
-      <p>The analysis starts as soon as both teams are chosen.</p>
+      <div className="choose-go">
+        <StartButton size="lg" onStart={onGenerate} disabled={!match.ready} aria-describedby={match.missing ? hintId : undefined}>
+          Generate analysis
+        </StartButton>
+        {match.missing && (
+          <span id={hintId} className="text-sm text-muted-foreground">
+            {match.missing}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { TitleBoard } from "@/components/kit/board";
 import { Panel } from "@/components/kit/panel";
 import { Section, Sections } from "@/components/kit/sections";
 import { Segmented } from "@/components/kit/segmented";
+import { StartButton } from "@/components/kit/start-button";
 import { ErrorState } from "@/components/kit/states";
 import { CheckMark, WorkButton } from "@/components/kit/work-button";
 import { Desk, PageBody } from "@/components/shell/desk";
@@ -30,7 +31,7 @@ import { usePageTitle } from "@/lib/page-title";
 import { useFilters, useOurs } from "@/lib/queries";
 import { writerOf } from "@/lib/report";
 import { useScope, type Scope } from "@/lib/scope";
-import { circuitName } from "@/lib/teams";
+import { circuitName, whoIsMissing } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 /** The full-screen analysis while a report is made. */
@@ -58,7 +59,7 @@ function describeFilters(scope: Scope): string {
 function whatIsMissing(kind: ReportKind, c: { team?: string; opponent?: string; player?: string; question: string }): string | null {
   if (kind === "team") return c.team ? null : "Choose a team.";
   if (kind === "player") return c.player ? null : "Choose a player.";
-  if (kind === "compare") return !c.team && !c.opponent ? "Choose two teams." : !c.team ? "Choose our team." : !c.opponent ? "Choose the opponent." : c.team === c.opponent ? "Choose two different teams." : null;
+  if (kind === "compare") return whoIsMissing(c.team, c.opponent);
   return c.question.trim().length < MIN_QUESTION ? `Write at least ${MIN_QUESTION} characters.` : null;
 }
 
@@ -224,10 +225,10 @@ export function AssistantView() {
             <Play /> Go on
           </Button>
         ) : (
-          <Button size="lg" onClick={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
+          <StartButton size="lg" onStart={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
             {running && <Loader2 className="animate-spin" />}
             {running ? "Generating…" : "Generate report"}
-          </Button>
+          </StartButton>
         )}
         {running && (
           <Button size="lg" variant="outline" onClick={stop}>
@@ -609,9 +610,9 @@ function RunText({ run, onPause, onStop, onRetry, onShow }: { run: AssistantRun 
           {run.error}
         </Flag>
       )}
-      <Button size="sm" variant="outline" onClick={onRetry} className="text-foreground">
+      <StartButton size="sm" variant="outline" onStart={onRetry} className="text-foreground">
         {stopped ? "Run again" : "Try again"}
-      </Button>
+      </StartButton>
     </div>
   );
 }

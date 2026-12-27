@@ -37,7 +37,7 @@ of 14, too few rounds to judge.
 |---|---|
 | **Start page** | "Who do you play next?" Pick an opponent for either Cloud9 team, and Match Prep opens. Below it: Cloud9's clear strengths and weaknesses, the first kills of its latest match drawn on the map, and all teams at a glance. |
 | **Match Prep** | Two teams on one page: ten situations where their habits meet, the maps, the sites, both line-ups with the players to plan for, compositions, Operator use, earlier meetings, and the rounds to watch. The short version can be saved as a picture, and everything as a PDF or on paper. |
-| **AI match analysis** | Pick any two teams. They face each other, and between them a robot analyst takes their data in its hands, compares it and lets the result go. It works through eight steps, from every round they played to 10,000 simulated matches between them. The answer is a chance to win, the likely scores and the best maps. It can be saved or copied as a picture, saved as a PDF, or printed. |
+| **AI match analysis** | Pick any two teams and click **Generate analysis**. They face each other, and between them a robot analyst takes their data in its hands, compares it and lets the result go. It works through eight steps, from every round they played to 10,000 simulated matches between them. The answer is a chance to win, the likely scores and the best maps. It can be saved or copied as a picture, saved as a PDF, or printed. |
 | **Team scouting** | Record, map pool, attack and defense, pistols, economy, post-plant rounds and retakes, compositions, roster and form. Strengths and weaknesses are flagged only when a statistical test supports them. Any two teams can be compared, and each gap is called clear only when it passes such a test. |
 | **Rounds behind a number** | Thirteen team percentages open the list of rounds they were counted from, to check them or to build a video list. Rates that cover both sides are also split into attack and defense. |
 | **Player intelligence** | K/D, ADR, KAST, opening duels, trades, two headshot rates, clutch rates from 1v1 to 1v5, agents, maps, sides, form, and tendencies compared with players in the same role. |
@@ -215,7 +215,7 @@ training or retention, you enable it. Check your account settings before the fir
 cd backend;  pytest                       # 225 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
-cd frontend; npm test                     # 70 tests: analyses, robot, sound, lost connection (Node.js 22.18+)
+cd frontend; npm test                     # 72 tests: the start, analyses, robot, sound, lost connection (Node.js 22.18+)
 python scripts/check_no_data.py           # run before every commit (see below)
 ```
 

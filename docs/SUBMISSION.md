@@ -48,10 +48,10 @@ says where to look, not what will happen.
 
 - **Match Prep:** ten situations where two teams' habits meet, maps, sites, line-ups, compositions,
   Operator use, earlier meetings, and the rounds to watch.
-- **AI match analysis:** pick any two teams. They face each other, and between them a robot analyst takes their data in
-  its hands, compares it and lets the result go. It works through eight steps: rounds, situations, profiles, players,
-  maps, form, 10,000 simulated matches, result. Each point of light is a real round or a simulated match. The result
-  can be saved as a picture for the team chat or as a PDF.
+- **AI match analysis:** pick any two teams and start it with one click. They face each other, and between them a robot
+  analyst takes their data in its hands, compares it and lets the result go. It works through eight steps: rounds,
+  situations, profiles, players, maps, form, 10,000 simulated matches, result. Each point of light is a real round or a
+  simulated match. The result can be saved as a picture for the team chat or as a PDF.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
   comparison of any two teams. Thirteen team percentages open the list of rounds behind them.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared

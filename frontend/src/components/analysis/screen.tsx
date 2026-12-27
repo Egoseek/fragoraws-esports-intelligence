@@ -43,9 +43,9 @@ export function Screen<D>({
   /** The two emblems, with a free place for the robot between them. */
   band: ReactNode;
   look?: LookName;
-  /** Whose numbers it is about is chosen. */
+  /** The reader has started it. */
   begun?: boolean;
-  /** There is nothing to analyze, or it went wrong: a headline, and what takes the place of the chart. "ready": it waits for the choice. */
+  /** There is nothing to analyze, or it went wrong: a headline, and what takes the place of the chart. "ready": it waits for the reader. */
   stuck?: { title: string; body: ReactNode; why: Exclude<Instead, "loading"> };
   writer?: Writer;
 }) {

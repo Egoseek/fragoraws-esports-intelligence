@@ -489,9 +489,12 @@
   gap: 2px;
   padding-top: 1.25rem;
 }
-.choose-teams > p {
-  padding-top: 0.875rem;
-  color: var(--muted-foreground);
+.choose-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-top: 1.125rem;
 }
 .choose-half {
   --side: var(--us);
@@ -518,7 +521,8 @@
   justify-content: space-between;
   gap: 1rem;
   min-width: 0;
-  min-height: 7.5rem;
+  /* The button below it must be on the screen without scrolling. */
+  min-height: clamp(5.5rem, 15dvh, 7.5rem);
   padding: 1rem 1.125rem 0.875rem;
   text-align: left;
 }
@@ -550,14 +554,20 @@
   .choose-teams {
     grid-template-columns: 1fr 1fr;
   }
-  .choose-teams > p {
+  .choose-go {
     grid-column: 1 / -1;
   }
   .choose-open {
-    min-height: clamp(8rem, 26dvh, 15rem);
+    min-height: clamp(8rem, 23dvh, 14rem);
   }
   .choose-name {
     font-size: clamp(1.25rem, 4.3cqi, 2.75rem);
+  }
+}
+/* A phone has no room for a bar on which nothing runs yet. */
+@media (max-width: 639px) {
+  .analysis-field:has(.choose-teams) ~ .analysis-foot {
+    display: none;
   }
 }
 /* Without a chart, the stage is only as high as what it says. */
