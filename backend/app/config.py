@@ -1,9 +1,10 @@
 """Application settings, read from environment variables and the project-root .env file."""
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -33,10 +34,18 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     # Compute the heaviest default-scope views in the background at startup.
     prewarm_cache: bool = True
+    # A copy that everybody can open, see app/demo.py: no AI, and nothing can be saved or deleted.
+    public_demo: bool = False
 
     # Analytics defaults (documented in docs/METHODOLOGY.md)
     trade_window_ms: int = 5000
     min_rounds_leaderboard: int = 200
+
+    @field_validator("database_url")
+    @classmethod
+    def _name_the_driver(cls, url: str) -> str:
+        """Hosting services write postgres:// or postgresql://, and SQLAlchemy also needs the name of the driver."""
+        return re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", url)
 
     @property
     def psycopg_dsn(self) -> str:

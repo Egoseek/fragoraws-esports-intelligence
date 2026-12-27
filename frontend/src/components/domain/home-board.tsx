@@ -8,7 +8,7 @@ import { Board, BoardFigures } from "@/components/kit/board";
 import { Rate } from "@/components/kit/figure";
 import { FormBars } from "@/components/kit/form-bars";
 import type { S } from "@/lib/api";
-import { date, num, plural, shortDate } from "@/lib/format";
+import { date, monthYear, num, plural, shortDate } from "@/lib/format";
 import { monogram } from "@/lib/monogram";
 import { useFilters } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
@@ -108,6 +108,9 @@ function NextOpponent({ us, results, loaded }: { us: Team | undefined; results: 
   const rivals = teams.filter((t) => t.circuit === us?.circuit).length;
   const found = typed.trim() ? matches(teams, typed, (t) => t.name, (t) => monogram(t.name)).map((m) => m.item) : null;
   const met = new Map(results.map((r) => [r.id, r]));
+  // Without its year, a result of last season would look like a mistake in the order.
+  const year = (day: string) => date(day).slice(-4);
+  const when = (r: Result) => (year(r.date) === year(results[0].date) ? shortDate(r.date) : monthYear(r.date));
   const rows = (found ?? results).slice(0, SHOWN);
 
   const open = (e: FormEvent) => {
@@ -160,22 +163,25 @@ function NextOpponent({ us, results, loaded }: { us: Team | undefined; results: 
       </p>
       <ul ref={list} className="flex flex-1 flex-col phone:flex-none">
         {us &&
-          rows.map((t) => (
-            <li key={t.id} className="min-h-8 flex-[0_1_20%] border-t border-border phone:min-h-12">
-              <OpponentLink us={us} team={t} result={met.get(t.id)} circuit={"circuit" in t ? t.circuit : us.circuit} />
-            </li>
-          ))}
+          rows.map((t) => {
+            const result = met.get(t.id);
+            return (
+              <li key={t.id} className="min-h-8 flex-[0_1_20%] border-t border-border phone:min-h-12">
+                <OpponentLink us={us} team={t} result={result} when={result && when(result)} circuit={"circuit" in t ? t.circuit : us.circuit} />
+              </li>
+            );
+          })}
       </ul>
     </div>
   );
 }
 
-function OpponentLink({ us, team, result: r, circuit }: { us: Team; team: { id: string; name: string }; result?: Result; circuit: string | null }) {
+function OpponentLink({ us, team, result: r, when, circuit }: { us: Team; team: { id: string; name: string }; result?: Result; when?: string; circuit: string | null }) {
   return (
     <ScopedLink
       href={prepHref(us.id, team.id)}
       aria-label={`Prepare for ${team.name}${r ? `. Latest result ${r.own}–${r.other}, ${date(r.date)}` : ""}`}
-      className="group/opp grid h-full grid-cols-[minmax(0,1fr)_4.875rem_3.625rem_5.5rem] items-center gap-2.5 text-sm transition-[padding] duration-100 hover:bg-them hover:px-3 hover:text-ink focus-visible:bg-them focus-visible:px-3 focus-visible:text-ink focus-visible:-outline-offset-3 phone:min-h-12 phone:grid-cols-[minmax(0,1fr)_4.875rem_1rem]"
+      className="group/opp grid h-full grid-cols-[minmax(0,1fr)_4.875rem_4.25rem_5.5rem] items-center gap-2.5 text-sm transition-[padding] duration-100 hover:bg-them hover:px-3 hover:text-ink focus-visible:bg-them focus-visible:px-3 focus-visible:text-ink focus-visible:-outline-offset-3 phone:min-h-12 phone:grid-cols-[minmax(0,1fr)_4.875rem_1rem]"
     >
       <span className="type-wide truncate text-[clamp(1rem,1.25vw,1.4375rem)]">
         <span data-fly className="inline-block max-w-full truncate align-bottom">
@@ -190,7 +196,7 @@ function OpponentLink({ us, team, result: r, circuit }: { us: Team; team: { id: 
               {r.own}–{r.other}
             </b>
           </span>
-          <span className="text-right text-muted-foreground group-hover/opp:text-ink group-focus-visible/opp:text-ink phone:hidden">{shortDate(r.date)}</span>
+          <span className="text-right text-muted-foreground group-hover/opp:text-ink group-focus-visible/opp:text-ink phone:hidden">{when}</span>
         </>
       ) : (
         <span className="text-muted-foreground group-hover/opp:text-ink group-focus-visible/opp:text-ink wide:col-span-2">{circuit === us.circuit ? "not met" : circuit === "vct" ? "VCT" : "GC"}</span>

@@ -67,7 +67,13 @@ export function StrengthFlag({ good, children, className }: { good: boolean; chi
 
 /** W or L in a square: filled when it was won, an outline when it was lost. */
 export function ResultMark({ won, className }: { won: boolean | null | undefined; className?: string }) {
-  if (won === null || won === undefined) return <span className={cn("inline-block w-5 text-center text-faint", className)}>–</span>;
+  if (won === null || won === undefined)
+    return (
+      <span className={cn("inline-block w-5 text-center text-faint", className)} {...tip("No confirmed winner")}>
+        <span aria-hidden>–</span>
+        <span className="sr-only">No confirmed winner</span>
+      </span>
+    );
   return (
     <span className={cn("inline-grid size-5 shrink-0 place-items-center text-xs leading-none font-bold", won ? "bg-good text-ink" : "ring-2 ring-bad ring-inset", className)}>
       <span aria-hidden>{won ? "W" : "L"}</span>

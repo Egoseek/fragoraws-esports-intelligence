@@ -1,11 +1,16 @@
 import type { components } from "./api-types";
+import { PUBLIC_DEMO } from "./demo";
 
 /** Response models generated from the FastAPI OpenAPI schema (npm run gen:api). */
 export type S = components["schemas"];
 
 // 127.0.0.1 rather than localhost: on Windows "localhost" tries IPv6 ::1 first and
 // uvicorn listens on IPv4 only, which costs ~2 s per new connection.
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
+// The public demo has the website and the API at one address, see vercel.json.
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? (PUBLIC_DEMO ? "/api/v1" : "http://127.0.0.1:8000/api/v1")).replace(/\/$/, "");
+
+/** Nothing came back. On a PC, the API is usually just not started. */
+export const NO_ANSWER = PUBLIC_DEMO ? "The demo does not answer. Check your internet connection, or try again in a moment." : `Cannot reach the API at ${API_BASE}. Is the backend running?`;
 
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -43,7 +48,7 @@ async function request<T>(method: "GET" | "POST" | "DELETE", path: string, param
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiError(0, "network", `Cannot reach the API at ${API_BASE}. Is the backend running?`);
+    throw new ApiError(0, "network", NO_ANSWER);
   }
   if (!res.ok) {
     let code = "http_error";

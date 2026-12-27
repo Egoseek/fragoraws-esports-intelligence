@@ -5,6 +5,7 @@
     python -m pipeline derive                 # bomb-site clustering + callout zones
     python -m pipeline callouts               # fetch public callouts, then derive
     python -m pipeline sample                 # fictional matches for an empty database, no GRID data needed
+    python -m pipeline demo                   # everything the database of the public demo needs
     python -m pipeline status
 """
 from __future__ import annotations
@@ -189,6 +190,13 @@ def cmd_sample(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_demo(_args: argparse.Namespace) -> int:
+    import app.demo  # noqa: F401  first, because it chooses the settings of the demo
+    from pipeline.demo import prepare
+
+    return prepare()
+
+
 def cmd_status(_args: argparse.Namespace) -> int:
     with psycopg.connect(get_settings().psycopg_dsn) as conn, conn.cursor() as cur:
         for table in ("team", "player", "agent", "series", "game", "game_team", "game_player", "round",
@@ -219,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("sample", help="fill an empty database with fictional matches (no GRID data needed)")
     p.add_argument("--seed", type=int, default=7, help="another number gives other matches (default: 7)")
     p.set_defaults(func=cmd_sample)
+    sub.add_parser("demo", help="prepare the database of the public demo (tables, fictional matches, example reports)"
+                   ).set_defaults(func=cmd_demo)
     sub.add_parser("status", help="row counts and recent runs").set_defaults(func=cmd_status)
     args = ap.parse_args(argv)
     return args.func(args)

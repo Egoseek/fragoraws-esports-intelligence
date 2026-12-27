@@ -1,6 +1,6 @@
 "use client";
 
-import { api, API_BASE, ApiError, type S } from "./api";
+import { api, API_BASE, ApiError, NO_ANSWER, type S } from "./api";
 import { useApi } from "./queries";
 
 export type RunBody = S["RunRequest"];
@@ -53,7 +53,7 @@ export async function runAssistant(body: RunBody, onEvent: (e: RunEvent) => void
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiError(0, "network", `Cannot reach the API at ${API_BASE}. Is the backend running?`);
+    throw new ApiError(0, "network", NO_ANSWER);
   }
   if (!res.ok || !res.body) {
     let message = `${res.status} ${res.statusText}`;

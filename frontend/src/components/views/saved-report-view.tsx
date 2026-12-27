@@ -13,6 +13,7 @@ import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api, type S } from "@/lib/api";
+import { PUBLIC_DEMO } from "@/lib/demo";
 import { usePageTitle } from "@/lib/page-title";
 import { useApi } from "@/lib/queries";
 
@@ -62,9 +63,11 @@ export function SavedReportView({ id, onDeleted }: { id: string; onDeleted: () =
                 <pre className="max-w-[92ch] text-sm whitespace-pre-wrap">{r.content_md}</pre>
               </Section>
             )}
-            <div className="no-print mt-8 border-t border-border pt-4">
-              <DeleteReport id={r.id} title={r.title} onDeleted={onDeleted} />
-            </div>
+            {!PUBLIC_DEMO && (
+              <div className="no-print mt-8 border-t border-border pt-4">
+                <DeleteReport id={r.id} title={r.title} onDeleted={onDeleted} />
+              </div>
+            )}
           </div>
         ) : (
           <LoadingBlock rows={14} className="mt-10" />

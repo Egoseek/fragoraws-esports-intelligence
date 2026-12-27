@@ -1,0 +1,12 @@
+# The public demo gets the app itself and nothing else: no match data, no database, no keys, no notes.
+/*
+!backend
+!frontend
+!vercel.json
+.env*
+.local
+.venv
+.idea
+tests
+*.egg-info
+__pycache__

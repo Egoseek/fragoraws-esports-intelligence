@@ -39,6 +39,12 @@ export function shortDate(v: string | null | undefined): string {
   return new Date(v).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+/** "Apr 2025": as short as a day, for a result of an earlier year. */
+export function monthYear(v: string | null | undefined): string {
+  if (!v) return DASH;
+  return new Date(v).toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+}
+
 export function seconds(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return DASH;
   return `${(ms / 1000).toFixed(1)}s`;

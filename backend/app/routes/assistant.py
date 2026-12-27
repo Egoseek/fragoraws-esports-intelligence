@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app import schemas
 from app.assistant import service
 from app.assistant.claude import Control
 from app.assistant.report import to_markdown
+from app.config import get_settings
 from app.db import get_db
 from app.errors import NotFound
 from app.models import Report
@@ -21,6 +22,12 @@ from app.models import Report
 router = APIRouter()
 DB = Annotated[Session, Depends(get_db)]
 ReportId = Annotated[int, Path(ge=1)]
+
+
+def not_in_the_demo() -> None:
+    """Everybody can open the public demo, so nobody can leave something there or take something away."""
+    if get_settings().public_demo:
+        raise HTTPException(403, "Reports cannot be saved or deleted in the public demo.")
 
 
 @router.get("/assistant/status", response_model=schemas.AssistantStatus, tags=["assistant"])
@@ -81,7 +88,8 @@ def list_reports(db: DB):
     return [_summary(r) for r in db.scalars(select(Report).order_by(Report.created_at.desc(), Report.id.desc()))]
 
 
-@router.post("/reports", response_model=schemas.ReportOut, status_code=201, tags=["reports"])
+@router.post("/reports", response_model=schemas.ReportOut, status_code=201, tags=["reports"],
+             dependencies=[Depends(not_in_the_demo)])
 def create_report(db: DB, body: schemas.ReportIn):
     grounding = body.grounding.model_dump() if body.grounding else None
     params = {**body.params, **({"scope_text": body.scope_text} if body.scope_text else {})}
@@ -111,7 +119,7 @@ def get_report_markdown(db: DB, report_id: ReportId):
                              headers={"Content-Disposition": f'attachment; filename="{slug}-{r.id}.md"'})
 
 
-@router.delete("/reports/{report_id}", status_code=204, tags=["reports"])
+@router.delete("/reports/{report_id}", status_code=204, tags=["reports"], dependencies=[Depends(not_in_the_demo)])
 def delete_report(db: DB, report_id: ReportId):
     db.delete(_get(db, report_id))
     db.commit()

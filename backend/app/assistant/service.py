@@ -61,6 +61,8 @@ class RunRequest(BaseModel):
 
 def credential_source() -> str | None:
     """Where Anthropic credentials would come from, without contacting the API."""
+    if get_settings().public_demo:  # strangers must never spend the owner's credit
+        return None
     if get_settings().anthropic_api_key:
         return "api_key"
     try:

@@ -57,6 +57,13 @@ jobs:
         run: python -m pipeline.validate
       - name: Test
         run: pytest -ra
+      - name: Prepare the database of the public demo (twice, the second time nothing is left to do)
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/demo
+        run: |
+          python -c "import psycopg; psycopg.connect('postgresql://postgres@127.0.0.1:5432/postgres', autocommit=True).execute('CREATE DATABASE demo')"
+          python -m pipeline demo
+          python -m pipeline demo
 
   frontend:
     name: Website

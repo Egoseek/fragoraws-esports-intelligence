@@ -17,6 +17,7 @@ import { Desk, PageBody } from "@/components/shell/desk";
 import { Button } from "@/components/ui/button";
 import type { S } from "@/lib/api";
 import { useAssistantStatus } from "@/lib/assistant";
+import { PUBLIC_DEMO } from "@/lib/demo";
 import { DASH, date, localDate, num, pct, plural, points, shortDate } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { INK } from "@/lib/palette";
@@ -38,7 +39,7 @@ function Workspace() {
   return (
     <Sections>
       <TitleBoard title="Reports & Settings">
-        <p>Your saved scouting reports, which matches the numbers come from, how the app&apos;s own rules were tested, and how the assistant is set up.</p>
+        <p>{PUBLIC_DEMO ? "Example reports" : "Your saved scouting reports"}, which matches the numbers come from, how the app&apos;s own rules were tested, and how the assistant is set up.</p>
         <div>
           <Button asChild>
             <ScopedLink href="/assistant">New report</ScopedLink>
@@ -64,7 +65,11 @@ function Workspace() {
 function SavedReports() {
   const reports = useReports();
   return (
-    <Section id="reports" title="Saved reports" aside={<p>Reports you saved in the AI Scouting Assistant. They stay on this computer.</p>}>
+    <Section
+      id="reports"
+      title="Saved reports"
+      aside={<p>{PUBLIC_DEMO ? "Examples, written by the fixed rules from the invented matches. In this public demo, reports cannot be saved or deleted." : "Reports you saved in the AI Scouting Assistant. They stay on this computer."}</p>}
+    >
       <QueryView
         query={reports}
         isEmpty={(d) => d.length === 0}
@@ -420,9 +425,8 @@ function AssistantSettings() {
           const rows: [string, ReactNode][] = [
             ["Reports written by", writerOf(ai ? "ai" : "template")],
             ["Connection", a.credential_source === "api_key" ? "API key" : a.credential_source === "profile" ? "Signed in on this computer" : "No AI is connected"],
-            ["AI effort", a.effort],
-            ["If the AI declines", a.refusal_fallbacks ? "Another model of the same service may answer." : "The run ends with a message."],
           ];
+          if (!PUBLIC_DEMO) rows.push(["AI effort", a.effort], ["If the AI declines", a.refusal_fallbacks ? "Another model of the same service may answer." : "The run ends with a message."]);
           return (
             <>
               <dl className="border-b border-border text-sm">
@@ -434,8 +438,14 @@ function AssistantSettings() {
                 ))}
               </dl>
               <p className="mt-3 text-sm leading-relaxed text-pretty text-muted-foreground">
-                {!ai && "The README explains how to connect an AI. "}
-                Model and effort are set with <code className={code}>ASSISTANT_MODEL</code> and <code className={code}>ASSISTANT_EFFORT</code> in <code className={code}>.env</code>. Restart the API after a change.
+                {PUBLIC_DEMO ? (
+                  "This public demo is not connected to the AI service, because every AI report costs money. The README explains how to run the app with it."
+                ) : (
+                  <>
+                    {!ai && "The README explains how to connect an AI. "}
+                    Model and effort are set with <code className={code}>ASSISTANT_MODEL</code> and <code className={code}>ASSISTANT_EFFORT</code> in <code className={code}>.env</code>. Restart the API after a change.
+                  </>
+                )}
               </p>
             </>
           );
@@ -448,7 +458,7 @@ function AssistantSettings() {
 const RULES: { title: string; body: string }[] = [
   {
     title: "The match data stays here",
-    body: "The GRID data is licensed for this hackathon only. It stays in its own folder outside the project. The database and the saved reports stay on this computer.",
+    body: "The GRID data is licensed for this hackathon only. It stays in its own folder outside the project. The database and the saved reports stay on the computer that runs the app.",
   },
   {
     title: "Reports are for the team",

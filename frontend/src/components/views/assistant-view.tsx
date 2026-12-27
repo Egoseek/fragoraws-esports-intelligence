@@ -26,6 +26,7 @@ import { api, ApiError, type Params, type S } from "@/lib/api";
 import { pauseRun, runAssistant, useAssistantStatus, type ReportKind, type RunBody } from "@/lib/assistant";
 import { doingNow, elapsed, finish, pause, reduce, type AssistantRun, type Engine, type Saving, type Step } from "@/lib/assistant-run";
 import { useCalm } from "@/lib/calm";
+import { PUBLIC_DEMO } from "@/lib/demo";
 import { date, mapName, num } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useFilters, useOurs } from "@/lib/queries";
@@ -347,7 +348,11 @@ export function AssistantView() {
                 </>
               )}
               {kind === "question" && status.data && engine !== "claude" && (
-                <p className="border-[1.5px] border-dashed border-line px-5 py-4 text-pretty text-muted-foreground">Only an AI can answer your own questions, and none is connected. The README explains how to connect one. Team, player and matchup reports also work without it.</p>
+                <p className="border-[1.5px] border-dashed border-line px-5 py-4 text-pretty text-muted-foreground">
+                  {PUBLIC_DEMO
+                    ? "Only the AI can answer your own questions, and this public demo is not connected to it, because every answer costs money. The project video shows the AI at work. Team, player and matchup reports also work without it."
+                    : "Only an AI can answer your own questions, and none is connected. The README explains how to connect one. Team, player and matchup reports also work without it."}
+                </p>
               )}
               {kind !== "question" && engine === "claude" && (
                 <TextField label="Focus (optional)" value={focus} onChange={setFocus} rows={3} placeholder="For example: We expect Haven and Lotus. Focus on their defensive setups and Operator use." />
@@ -449,11 +454,13 @@ function Engines({ query, engine, onChange }: { query: UseQueryResult<S["Assista
         </Flag>
       )}
       <p className="max-w-xl text-sm text-pretty text-muted-foreground">
-        {!connected
-          ? "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."
-          : engine === "claude"
-            ? status.data_notice
-            : "The rules put the report together from the same statistics. Nothing leaves this computer."}
+        {PUBLIC_DEMO
+          ? "This public demo is not connected to the AI service, because every AI report costs money. Fixed rules put the reports together from the same statistics. The project video shows the AI at work."
+          : !connected
+            ? "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."
+            : engine === "claude"
+              ? status.data_notice
+              : "The rules put the report together from the same statistics. Nothing leaves this computer."}
       </p>
     </div>
   );
@@ -529,7 +536,7 @@ function RunView({ run, top, onSave, ...controls }: { run: AssistantRun; top: Re
             actions={
               <>
                 <ReportActions title={r.report.title} markdown={r.markdown} sheets={{ report: r.report, meta: meta!, grounding: r.grounding, kind: r.kind, subjectId: r.subject_id }}>
-                  <SaveButton saving={run.saving} onSave={onSave} />
+                  {!PUBLIC_DEMO && <SaveButton saving={run.saving} onSave={onSave} />}
                 </ReportActions>
                 {run.saving?.state === "failed" && (
                   <div role="alert">

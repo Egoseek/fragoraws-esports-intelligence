@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "website": {
+      "root": "frontend/",
+      "framework": "nextjs",
+      "buildCommand": "NEXT_PUBLIC_DEMO=1 npm run build"
+    },
+    "api": {
+      "root": "backend/",
+      "framework": "fastapi",
+      "entrypoint": "app.demo:app",
+      "buildCommand": "python -m pipeline demo"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "website" } }
+  ]
+}

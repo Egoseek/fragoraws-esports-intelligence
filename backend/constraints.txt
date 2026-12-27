@@ -4,6 +4,9 @@
 #     pip install -e ".[dev]" -c constraints.txt
 #
 # To update: install without this file, run the tests, then write the output of `pip freeze` here.
+# The public demo installs uv.lock, which must name the same versions (a test compares the two files):
+#
+#     uv lock --upgrade-package <name>==<version>
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0

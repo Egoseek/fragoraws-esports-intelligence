@@ -9,6 +9,7 @@ import { Footer, SampleBanner } from "@/components/shell/data-source";
 import { Header } from "@/components/shell/header";
 import { MenuPane } from "@/components/shell/menu";
 import { SearchPane } from "@/components/shell/search";
+import { PUBLIC_DEMO } from "@/lib/demo";
 import { SEASON_EARLY } from "@/lib/season/names";
 import "./globals.css";
 import "./board.css";
@@ -32,7 +33,9 @@ const specialGothic = Special_Gothic({
 
 export const metadata: Metadata = {
   title: { default: "Cloud9 Esports Intelligence", template: "%s · Cloud9 Esports Intelligence" },
-  description: "VALORANT scouting and tactical analysis for professional coaching staff, built on GRID match data.",
+  description: `VALORANT scouting and tactical analysis for professional coaching staff, built on GRID match data.${PUBLIC_DEMO ? " Public demo with invented matches." : ""}`,
+  // Search engines must not list invented results.
+  robots: PUBLIC_DEMO ? { index: false, follow: false } : undefined,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

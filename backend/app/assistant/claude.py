@@ -21,13 +21,15 @@ import threading
 import time
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import anthropic
 from pydantic import ValidationError
 
 from app.assistant.report import REPORT_SCHEMA, ScoutingReport, draft_of
 from app.assistant.tools import DATA_LIMITS, TOOLS, ToolContext, api_tool_definitions
+
+if TYPE_CHECKING:
+    import anthropic  # loading it takes as long as the rest of the API, so only a run of the AI does it
 
 log = logging.getLogger("c9intel.assistant")
 
@@ -109,11 +111,15 @@ class Steps:
 
 
 def make_client(api_key: str | None) -> anthropic.AsyncAnthropic:
+    import anthropic
+
     # Without an explicit key the SDK resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
     return anthropic.AsyncAnthropic(api_key=api_key, max_retries=2) if api_key else anthropic.AsyncAnthropic(max_retries=2)
 
 
 def _api_error(e: anthropic.AnthropicError) -> AssistantError:
+    import anthropic
+
     if not isinstance(e, anthropic.APIError):  # credentials could not be loaded or refreshed
         return AssistantError("Your sign-in to the AI service has expired or cannot be read. Sign in again as the README explains.")
     if isinstance(e, anthropic.AuthenticationError):
@@ -225,6 +231,8 @@ def run_claude(ctx: ToolContext, steps: Steps, *, model: str, effort: str, api_k
 
 async def _run(ctx: ToolContext, steps: Steps, model: str, effort: str, api_key: str | None,
                emit: Callable[[str, dict], None], control: Control) -> tuple[ScoutingReport, dict]:
+    import anthropic
+
     request = {
         "model": model,
         "max_tokens": MAX_TOKENS,

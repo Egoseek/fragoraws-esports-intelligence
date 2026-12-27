@@ -5,6 +5,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
+from app.config import get_settings
+
 
 class NotFound(HTTPException):
     def __init__(self, what: str, ident: str):
@@ -20,11 +22,9 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(OperationalError)
     async def _db_down(_: Request, __: OperationalError):
-        return JSONResponse(
-            status_code=503,
-            content={"error": "database_unavailable",
-                     "detail": "PostgreSQL is not reachable. Start it with scripts/db.ps1 start."},
-        )
+        detail = ("The database of this demo does not answer. Please try again in a minute."
+                  if get_settings().public_demo else "PostgreSQL is not reachable. Start it with scripts/db.ps1 start.")
+        return JSONResponse(status_code=503, content={"error": "database_unavailable", "detail": detail})
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException):
