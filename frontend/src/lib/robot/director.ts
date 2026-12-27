@@ -1,4 +1,4 @@
-import { COMPARED, GATHERED, RELAXED, type FilmName } from "./film";
+import { COMPARED, GATHERED, RELAXED, type FilmName, type LoopName } from "./film";
 import type { Act } from "./scene";
 
 /**
@@ -6,6 +6,8 @@ import type { Act } from "./scene";
  * on the screen: the long film runs up to a hold, the hold runs as long as the work takes, and then the long film goes
  * on where it stopped. It never waits for the end of a film, and it never tells the analysis anything. When the work
  * is quicker than the hands, only the newest word counts.
+ *
+ * Without work, the robot waits: it moves calmly in a film of its own, until somebody gives it something to do.
  */
 
 /** What a film shows at the moment. */
@@ -17,9 +19,9 @@ export type Order = { play: boolean; rate: number; seek?: number };
 export type Layer = { of: FilmName | "rest"; alpha: number };
 type Shot = { layers: readonly Layer[]; orders: Readonly<Record<FilmName, Order>>; /** Needed now or next. */ wanted: readonly FilmName[] };
 
-type Hold = Exclude<FilmName, "performance">;
-/** The moment of the long film that has the pose of a hold. */
-export const MARK: Record<Hold, number> = { observe: GATHERED, compare: COMPARED };
+type Hold = Exclude<LoopName, "idle">;
+/** The moment of the long film that has the pose of a hold. The robot also waits in a pose of the long film: the first one. */
+export const MARK: Record<LoopName, number> = { idle: 0, observe: GATHERED, compare: COMPARED };
 
 /** Half a picture of a film, in seconds. */
 const HALF = 1 / 120;
@@ -35,6 +37,10 @@ const QUICK = 1.6;
  * slow to play it in time. Then the hands go from any pose to the place where the work is.
  */
 const PATIENCE = 2400;
+/** When there is work for the robot that waits, it ends its movement so much faster… */
+const HASTE = 3;
+/** …but the work does not wait longer than this for it. Milliseconds. */
+const CALLED = 650;
 
 const REST: Layer = { of: "rest", alpha: 1 };
 
@@ -49,8 +55,8 @@ function blend(layers: readonly Layer[], of: Layer["of"], by: number): Layer[] {
   return first ? [{ ...first, alpha: 1 }, ...others, { of, alpha: Math.min(1, by) }] : [{ of, alpha: 1 }];
 }
 
-/** `near`: a hold is at the pose from which the long film goes on, or nearly. */
-export function createDirector(near: (hold: Hold, seconds: number) => boolean) {
+/** `near`: this film is at the pose from which the long film goes on, or nearly. */
+export function createDirector(near: (film: LoopName, seconds: number) => boolean) {
   let run = -1;
   let layers: Layer[] = [REST];
   /** What belongs on top, and how long it takes to get there. */
@@ -77,24 +83,29 @@ export function createDirector(near: (hold: Hold, seconds: number) => boolean) {
     },
     /** One picture later. `dt`: milliseconds since the last one. `frozen`: a pause, everything stays as it is. */
     step(dt: number, { run: id, act, frozen }: { run: number; act: Act; frozen: boolean }, reels: Reels): Shot {
-      const orders: Record<FilmName, Order> = { performance: { play: false, rate: 1 }, observe: { play: false, rate: 1 }, compare: { play: false, rate: 1 } };
-      const wanted: FilmName[] = act === "gather" ? ["performance", "observe"] : act === "compare" ? ["performance", "compare"] : ["performance"];
+      const still = (): Order => ({ play: false, rate: 1 });
+      const orders: Record<FilmName, Order> = { performance: still(), observe: still(), compare: still(), idle: still() };
+      const wanted: FilmName[] = act === "gather" ? ["performance", "observe"] : act === "compare" ? ["performance", "compare"] : ["performance", "idle"];
       const shown = (of: Layer["of"]) => layers.some((l) => l.of === of);
       if (id !== run) {
         run = id;
         begun = joins = false;
-        go("rest", SOFT);
+        // A robot that waits has its own way to the work.
+        if (on !== "idle") go("rest", SOFT);
+        waited = 0;
       }
       if (frozen) return { layers, orders, wanted };
 
       const [long, film] = [reels.performance, orders.performance];
       const late = waited > PATIENCE;
+      // The film in which it waits begins with the relaxed robot, so the picture of it stands there until the film has come.
+      const free = on === "idle" || (reels.idle.ready && (shown("idle") || reels.idle.time <= HALF)) ? "idle" : "rest";
       if (act === "rest") {
         begun = joins = false;
-        if (on !== "rest") go("rest", SOFT);
+        if (on !== free) go(free, SOFT);
       } else if (!begun) {
-        // Where the hands are when this work goes on. When the result is out, they are at rest.
-        const place = act === "gather" ? "observe" : act === "compare" ? "compare" : "rest";
+        // Where the hands are when this work goes on. When the result is out, they have nothing to do.
+        const place = act === "gather" ? "observe" : act === "compare" ? "compare" : free;
         waited += dt;
         if (joins || (late && (place === "rest" || reels[place].ready))) {
           begun = true;
@@ -103,20 +114,26 @@ export function createDirector(near: (hold: Hold, seconds: number) => boolean) {
           // The relaxed robot is the first picture of the long film.
           if (long.time > HALF) film.seek = 0;
           else if (long.ready) {
-            begun = true;
-            go("performance");
+            const close = on !== "idle" || near(on, reels.idle.time);
+            if (close || waited > CALLED) {
+              begun = true;
+              go("performance", close ? BLEND : SOFT);
+            } else orders.idle.rate = HASTE;
           }
         }
         joins = false;
       } else if (on === "performance") {
         const hold: Hold = act === "gather" && long.time < GATHERED + 0.25 ? "observe" : "compare";
-        const next = act === "release" ? "rest" : hold;
+        const next = act === "release" ? free : hold;
         film.play = long.time < (act === "release" ? RELAXED : MARK[hold]) - HALF;
         if (act === "release" && long.time < COMPARED - HALF) film.rate = HURRY;
         // Only the time in which the film did not get on counts.
         if (film.play) waited = Math.max(0, waited + dt - (Math.max(0, long.time - last) * 1000) / film.rate);
         if ((!film.play || late) && (next === "rest" || reels[next].ready)) go(next, film.play ? SOFT : BLEND);
-      } else if (on !== "rest") {
+      } else if (on === "rest" || on === "idle") {
+        // The hands have let the result go.
+        if (on !== free) go(free, SOFT);
+      } else {
         const hold = on;
         orders[hold].play = true;
         // The long film stands below it, where it will go on.
@@ -126,14 +143,15 @@ export function createDirector(near: (hold: Hold, seconds: number) => boolean) {
           waited += dt;
           orders[hold].rate = QUICK;
           const close = near(hold, reels[hold].time);
-          const next = act === "release" ? "rest" : "compare";
+          const next = act === "release" ? free : "compare";
           if (there && long.ready && (close || late)) go("performance", close ? BLEND : SOFT);
           else if (late && (next === "rest" || reels[next].ready)) go(next, SOFT);
         }
       }
+      if (on === "idle") orders.idle.play = true;
       last = long.time;
-      // A hold always begins at its start.
-      for (const hold of ["observe", "compare"] as const) if (on !== hold && !shown(hold) && reels[hold].time > HALF) orders[hold].seek = 0;
+      // All of them always begin at their start.
+      for (const loop of ["observe", "compare", "idle"] as const) if (on !== loop && !shown(loop) && reels[loop].time > HALF) orders[loop].seek = 0;
 
       if (on === "rest" || shown(on) || reels[on].ready) layers = blend(layers, on, dt / pace);
       return { layers, orders, wanted };

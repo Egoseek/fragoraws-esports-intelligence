@@ -10,9 +10,12 @@ export const FILM = { w: 1920, h: 600 } as const;
 /**
  * performance: the whole movement. The hands open, catch the data of both teams, lift it, join it and compare it, and
  * at the end they let it go. observe: both hands hold the data, again and again. compare: the same for the comparison.
+ * idle: the robot has no work. It breathes, looks around, moves its fingers, and tilts its head at the reader.
  */
-export const FILMS = ["performance", "observe", "compare"] as const;
+export const FILMS = ["performance", "observe", "compare", "idle"] as const;
 export type FilmName = (typeof FILMS)[number];
+/** All films but the long one begin again after their end. */
+export type LoopName = Exclude<FilmName, "performance">;
 
 /** The two moments of the long film whose pose is also in one of the holds, and the moment when the robot is relaxed again. In seconds. */
 export const GATHERED = 168 / 60;
@@ -41,7 +44,7 @@ const softer = (from: number, to: number, at: number) => ((u) => u * u * u * (10
 
 /** The display on the chest cannot be seen while the hands and the comparison are in front of it. From 0 to 1. */
 export function chestSeen(film: FilmName, seconds: number): number {
-  if (film === "observe") return 1;
+  if (film === "observe" || film === "idle") return 1;
   if (film === "compare") return 0;
   return clamp(1 - part(5.7, 6.1, seconds) + part(10.3, 10.78, seconds));
 }
@@ -60,7 +63,8 @@ const COMPARING: Held = { hands: [[MIDDLE, JOINED], [MIDDLE, JOINED]], streams: 
 /** These are the formulas with which the films were made (see source/fx.h and source/model.cpp of the robot's files). */
 export function heldAt(film: FilmName, seconds: number): Held {
   if (film === "compare") return COMPARING;
-  const t = film === "observe" ? GATHERED : seconds;
+  // A robot that waits holds nothing, as at the start of the long film.
+  const t = film === "observe" ? GATHERED : film === "idle" ? 0 : seconds;
   const joined = softer(5.42, 6.85, t);
   const side = (i: 0 | 1): { at: Point; stream: number } => {
     const own = t - i * 0.48;

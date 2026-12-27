@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowRight, ShieldHalf } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useCalm } from "@/lib/calm";
 import { useOpening } from "@/lib/opening";
 import { ScopedLink } from "./links";
 import { REPORT_KINDS } from "./report-kinds";
@@ -21,6 +22,31 @@ const Side = ({ side }: { side: "us" | "them" }) => (
 );
 
 /**
+ * The robot of the analysis. It has no work here, so it waits: it weighs the data of both teams in its hands, and looks
+ * at the reader. The film plays only while somebody can see it, and its first picture stands there before that.
+ */
+function WaitingRobot() {
+  const film = useRef<HTMLVideoElement>(null);
+  const calm = useCalm();
+  useEffect(() => {
+    const video = film.current;
+    if (!video) return;
+    const view = new IntersectionObserver((told) => {
+      // A browser that plays nothing by itself shows the picture.
+      if (told[told.length - 1].isIntersecting) video.play().catch(() => undefined);
+      else video.pause();
+    });
+    view.observe(video);
+    return () => view.disconnect();
+  }, [calm]);
+  return (
+    <span className="teaser-robot">
+      {!calm && <video ref={film} src="/robot/teaser.mp4" width={840} height={400} muted loop playsInline preload="none" tabIndex={-1} disablePictureInPicture disableRemotePlayback />}
+    </span>
+  );
+}
+
+/**
  * The way to the analysis on the start page: a small picture of what happens there, and the reports that open the same
  * way. No team is filled in: the reader chooses.
  */
@@ -32,7 +58,7 @@ export function AnalysisTeaser() {
       <ScopedLink href="/analysis" className="teaser-main">
         <span className="teaser-picture" aria-hidden>
           <Side side="us" />
-          <span className="teaser-robot" />
+          <WaitingRobot />
           <Side side="them" />
         </span>
         <span className="min-w-0">

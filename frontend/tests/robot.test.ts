@@ -19,7 +19,7 @@ describe("the films", () => {
   it("have a place for both eyes and for the chest in every picture, inside the part with the canvas", () => {
     for (const film of FILMS) {
       const { width, height, fps, frames } = tracks[film];
-      assert.deepEqual([width, height, fps, frames.length], [FILM.w, FILM.h, 60, film === "performance" ? 720 : 180]);
+      assert.deepEqual([width, height, fps, frames.length], [FILM.w, FILM.h, 60, film === "performance" || film === "idle" ? 720 : 180]);
       for (const { open, chest, eyes } of frames) {
         assert.ok(open >= 0 && open <= 1);
         for (const [x, y] of [chest, ...eyes].flat()) assert.ok(x > PART.x && x < PART.x + PART.w && y > PART.y && y < PART.y + PART.h, `${film}: ${x}, ${y}`);
@@ -35,6 +35,21 @@ describe("the films", () => {
     assert.ok(same({ film: "observe", at: 0 }, { film: "performance", at: GATHERED }) < 6);
     assert.ok(same({ film: "compare", at: 0 }, { film: "performance", at: COMPARED }) < 6);
     assert.ok(same({ film: "performance", at: 0 }, { film: "performance", at: RELAXED }) < 6);
+    // The robot begins to wait where the long film ends, and it can wait again and again.
+    assert.ok(same({ film: "idle", at: 0 }, { film: "performance", at: 0 }) < 1);
+    assert.ok(same({ film: "idle", at: 0 }, { film: "idle", at: RELAXED }) < 1);
+  });
+
+  it("move calmly while the robot waits", () => {
+    const { frames } = tracks.idle;
+    let [most, turned] = [0, 0];
+    frames.forEach((picture, i) => {
+      most = Math.max(most, apart(picture, frames[(i + 1) % frames.length]));
+      turned = Math.max(turned, apart(picture, frames[0]));
+    });
+    // It looks to both sides, and it needs its time for that.
+    assert.ok(turned > 40 && most < 2, `${turned} pixels, ${most} from one picture to the next`);
+    assert.ok(frames.some(({ open }) => open < 0.05), "it blinks");
   });
 
   it("hold the data of the left team on the left, of the right team on the right, and join it in the middle", () => {
@@ -106,6 +121,99 @@ describe("the words", () => {
   });
 });
 
+describe("a robot without work", () => {
+  const ready: Scene = { run: 1, life: "ready" };
+
+  it("moves all the time, and says that it is ready", async () => {
+    const page = await createPage();
+    pass(page, ready, 1000);
+    const places: Point[] = [];
+    pass(page, ready, 30_000, () => {
+      assert.deepEqual(page.seen().map(({ name }) => name), ["idle"]);
+      assert.deepEqual(page.words(), ["READY"]);
+      places.push(page.places()[0]);
+    });
+    assert.equal(page.films.idle.playbackRate, 1);
+    // The word breathes with the chest.
+    const heights = places.map(([, y]) => y);
+    assert.ok(Math.max(...heights) - Math.min(...heights) > 4);
+    for (const film of ["performance", "observe", "compare"] as const) assert.equal(page.films[film].currentTime, 0, film);
+  });
+
+  it("begins at once when it gets work, from a relaxed pose, at whatever moment that is", async () => {
+    let longest = 0;
+    for (let at = 0; at < 12; at += 0.4) {
+      const page = await createPage();
+      pass(page, ready, 400 + at * 1000);
+      let ms = 0;
+      while (page.seen().every(({ name }) => name !== "performance")) {
+        pass(page, working(CUES.rounds, 0, 2), PICTURE);
+        ms += PICTURE;
+        assert.ok(ms < 750, `${ms} ms after ${at} seconds`);
+      }
+      const [from, to] = [pictureAt(tracks.idle, page.films.idle.currentTime), pictureAt(tracks.performance, 0)];
+      assert.ok(apart(from, to) < 20, `${apart(from, to)} pixels after ${at} seconds`);
+      longest = Math.max(longest, ms);
+      pass(page, working(CUES.rounds, 0.1, 2), 6000);
+      assert.equal(top(page), "observe");
+      for (const film of FILMS) for (const { seen } of page.films[film].jumps) assert.equal(seen, 0, film);
+    }
+    assert.ok(longest > 300, "it ends its movement first");
+  });
+
+  it("waits again when the work is done, when it failed, and while the reader looks back", async () => {
+    const page = await createPage();
+    pass(page, ready, 3000);
+    pass(page, working(CUES.rounds, 0.5, 2), 7000);
+    pass(page, { run: 2, life: "done" }, 12_000);
+    assert.equal(top(page), "idle");
+    assert.equal(page.words().at(-1), "COMPLETE");
+    const at = page.films.idle.currentTime;
+    pass(page, { run: 2, life: "review" }, 2000, () => assert.equal(top(page), "idle"));
+    assert.ok(Math.abs(page.films.idle.currentTime - at - 2) < 0.1);
+    pass(page, working(CUES.rounds, 0.5, 3), 2000);
+    assert.equal(top(page), "performance");
+    pass(page, { run: 3, life: "failed" }, 1500);
+    assert.equal(top(page), "idle");
+    assert.deepEqual(page.words(), ["ERR", "STOP", "FAILED"]);
+  });
+
+  it("stands still where nobody sees it, and never moves for a reader who wants no motion", async () => {
+    const page = await createPage();
+    pass(page, ready, 2000);
+    page.scroll(false);
+    pass(page, ready, PICTURE);
+    const at = page.films.idle.currentTime;
+    pass(page, ready, 5000);
+    assert.equal(page.films.idle.currentTime, at);
+    page.scroll(true);
+    pass(page, ready, 1000);
+    assert.ok(page.films.idle.currentTime > at + 0.9);
+    // Something lies over the page.
+    page.robot.halt();
+    assert.ok(page.films.idle.paused);
+
+    const calm = await createPage({ calm: true });
+    pass(calm, ready, 1000);
+    assert.deepEqual(calm.seen().map(({ name }) => name), ["rest"]);
+    assert.equal(calm.films.idle.src, "");
+  });
+
+  it("stands still in a pause, also when it was just called", async () => {
+    const page = await createPage();
+    pass(page, ready, 2200);
+    pass(page, working(CUES.rounds, 0, 2), 100);
+    assert.equal(top(page), "idle");
+    const paused: Scene = { run: 2, life: "paused", cue: CUES.rounds };
+    pass(page, paused, 400);
+    const at = page.films.idle.currentTime;
+    pass(page, paused, 5000);
+    assert.equal(page.films.idle.currentTime, at);
+    pass(page, working(CUES.rounds, 0, 2), 2000);
+    assert.equal(top(page), "performance");
+  });
+});
+
 describe("the hands", () => {
   it("gather, hold as long as the reading takes, compare, and let the result go", async () => {
     const page = await createPage();
@@ -120,7 +228,7 @@ describe("the hands", () => {
     pass(page, working(CUES.result), 1700);
     assert.equal(top(page), "performance");
     pass(page, { run: 1, life: "done" }, 5000);
-    assert.equal(top(page), "rest");
+    assert.equal(top(page), "idle");
     // It has played the long film once, from its start to its end, and never jumped where somebody could see it.
     for (const film of FILMS) for (const { seen } of page.films[film].jumps) assert.equal(seen, 0, film);
   });
@@ -142,14 +250,14 @@ describe("the hands", () => {
     pass(page, working(CUES.rounds), 5210, each);
     pass(page, working(CUES.maps), 11_130, each);
     pass(page, working(CUES.result), 5000, each);
-    assert.equal(top(page), "rest");
+    assert.equal(top(page), "idle");
   });
 
   it("take a short way when the result is there early", async () => {
     const page = await createPage();
     pass(page, working(CUES.rounds), 1000);
     let ms = 0;
-    while (top(page) !== "rest" && ms < 20_000) {
+    while (top(page) !== "idle" && ms < 20_000) {
       pass(page, { run: 1, life: "done" }, PICTURE);
       ms += PICTURE;
     }
@@ -164,7 +272,7 @@ describe("the hands", () => {
     pass(page, working(CUES.maps), 6500);
     assert.equal(top(page), "compare");
     pass(page, { run: 1, life: "done" }, 6500);
-    assert.equal(top(page), "rest");
+    assert.equal(top(page), "idle");
   });
 
   it("stay at rest without films, and the words are there all the same", async () => {
@@ -226,14 +334,14 @@ describe("the hands", () => {
     page.close();
     await page.open();
     pass(page, { run: 1, life: "done" }, 600);
-    assert.equal(top(page), "rest");
+    assert.equal(top(page), "idle");
   });
 
   it("do not do the work a second time when the reader looks at a finished stage", async () => {
     const page = await createPage();
     pass(page, working(CUES.rounds), 4000);
     pass(page, { run: 1, life: "done" }, 9000);
-    pass(page, { run: 1, life: "review", cue: CUES.rounds }, 5000, () => assert.equal(page.seen()[0].name, "rest"));
+    pass(page, { run: 1, life: "review", cue: CUES.rounds }, 5000, () => assert.deepEqual(page.seen().map(({ name }) => name), ["idle"]));
     assert.equal(page.words().at(-1), "REVIEW");
   });
 
@@ -296,10 +404,11 @@ describe("the displays", () => {
       before = now;
       if (page.seen().length > 1) films++;
     };
+    pass(page, { run: 0, life: "ready" }, 5100, each);
     pass(page, working(CUES.rounds), 7000, each);
     pass(page, working(CUES.maps), 13_000, each);
     pass(page, working(CUES.result), 5000, each);
-    assert.equal(top(page), "rest");
+    assert.equal(top(page), "idle");
     assert.ok(films > 30, `${films} pictures`);
   });
 

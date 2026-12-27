@@ -68,11 +68,12 @@ export function Screen<D>({
       (now) => {
         // Behind the sheets nobody sees it, and the browser can put the files together undisturbed.
         if (document.documentElement.dataset.room !== "sheets") tick(now - last);
+        else robot.halt();
         last = now;
       },
       () => (run.get().state === "hold" ? REST : 0),
     );
-  }, [run]);
+  }, [run, robot]);
   useEffect(() => {
     if (a !== undefined) stages.forEach((s, i) => s.lasts && run.setLength(i, s.lasts(a)));
   }, [run, stages, a]);

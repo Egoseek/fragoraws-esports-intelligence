@@ -11,8 +11,8 @@ import { CLOSES, MERGES, SENDS, type HitName } from "./score";
 
 /** What can be seen. */
 export type Sight = {
-  /** The film on top. "rest": the relaxed robot. Missing without films, when the reader wants no motion. */
-  film?: FilmName | "rest";
+  /** The film on top. "rest": the robot has no work. Missing without films, when the reader wants no motion. */
+  film?: Exclude<FilmName, "idle"> | "rest";
   /** Where this film is, in seconds. */
   at: number;
   /** The long film goes on at this speed. 0: it stands still. */
@@ -45,8 +45,8 @@ const APART = 90;
 const TURNED = 4;
 /** When the film is so many seconds late, its sound is no longer tied to it: this computer is too slow to play it in time. */
 const LATE = 0.35;
-/** At the start nothing is heard for so many milliseconds, because the film is still on its way. */
-const PATIENCE = 700;
+/** At the start nothing is heard for so many milliseconds: the robot ends the movement in which it waited, or the film is still on its way. */
+const PATIENCE = 900;
 /** In long work the sound steps back: from this moment on, in so much time, and by such a part. Milliseconds. */
 const LONG = { from: 15_000, ms: 60_000, by: 0.45 };
 

@@ -107,6 +107,20 @@ describe("the sound", () => {
     assert.equal(card.runs(), false);
   });
 
+  it("is silent while the robot waits, and begins with its hands, at whatever moment it gets work", async () => {
+    for (let at = 0; at < 12; at += 0.7) {
+      const { page, ear } = await start();
+      ear.pass({ run, life: "ready" }, 300 + at * 1000, (heard) => assert.ok(heard.every(({ level }) => level < 0.01), `after ${at} seconds`));
+      assert.equal(page.seen().at(-1)?.name, "idle");
+      assert.equal(card.started().length, 0);
+      ear.pass(working(CUES.rounds), 4000);
+      const all = card.started();
+      const first = all.find(({ kind }) => kind === "film");
+      assert.equal(first?.part, "activation");
+      assert.ok(all.every((one) => one.at >= first!.at), `something is heard before the hands move, after ${at} seconds`);
+    }
+  });
+
   it("has no end and no hole in long work, and is never twice the same", async () => {
     const { ear } = await start();
     const each = (heard: Heard[]) => assert.ok(heard.every(({ part }) => part !== "completion"));

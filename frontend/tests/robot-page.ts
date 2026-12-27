@@ -10,7 +10,7 @@ import type { Scene } from "@/lib/robot/scene";
 
 /** From one picture of the page to the next one, in milliseconds. */
 export const PICTURE = 1000 / 60;
-const LENGTH: Record<FilmName, number> = { performance: 12, observe: 3, compare: 3 };
+const LENGTH: Record<FilmName, number> = { performance: 12, observe: 3, compare: 3, idle: 12 };
 
 const look = () => ({ opacity: "", zIndex: "", visibility: "" });
 
@@ -70,6 +70,9 @@ function createFilm(name: FilmName, power: number, arrives: boolean) {
   };
 }
 
+/** Says to the robot whether it is in the window. */
+let tell: (inside: boolean) => void = () => {};
+
 /** What the robot uses of the browser itself. */
 const listens = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, {
@@ -79,6 +82,10 @@ Object.assign(globalThis, {
   getComputedStyle: () => ({ fontFamily: "sans-serif" }),
   ResizeObserver: function (told: () => void) {
     return { observe: told, disconnect() {} };
+  },
+  IntersectionObserver: function (told: (all: { isIntersecting: boolean }[]) => void) {
+    tell = (inside) => told([{ isIntersecting: inside }]);
+    return { observe() {}, disconnect() {} };
   },
   fetch: async (address: string) => new Response(readFileSync(new URL(`../public${address}`, import.meta.url))),
 });
@@ -120,6 +127,8 @@ export async function createPage({ wide = 960, calm = false, power = 1, arrives 
     films,
     open,
     close: () => leave(),
+    /** The reader scrolls to the results, or back to the robot. */
+    scroll: (inside: boolean) => tell(inside),
     /** One picture later. `dt`: 0 in a pause. The films get their time also then, so they have to stand still by themselves. */
     show(scene: Scene, dt = PICTURE) {
       for (const film of Object.values(films)) film.go(PICTURE);

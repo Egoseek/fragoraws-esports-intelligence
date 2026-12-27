@@ -224,7 +224,8 @@ describe("the run and the robot", () => {
     assert.ok(finished(run));
     // The comparison is in front of the chest during the simulation.
     assert.deepEqual(chests, ["READING ROUNDS", "PLAYERS", "SIMULATING", "COMPLETE"]);
-    assert.equal(page.seen().at(-1)!.name, "rest");
+    // It waits for the next work.
+    assert.equal(page.seen().at(-1)!.name, "idle");
   });
 
   it("say how much of the simulation is counted, and never more", async () => {
@@ -277,7 +278,7 @@ describe("the run and the robot", () => {
     pass(run, 4000, { page });
     pass(run, 6000, { page, instead: "failed", each: honest(run, page) });
     assert.deepEqual(page.words(), ["ERR", "STOP", "FAILED"]);
-    assert.equal(page.seen().at(-1)!.name, "rest");
+    assert.equal(page.seen().at(-1)!.name, "idle");
     const next = start();
     pass(next, 1000, { page, each: honest(next, page) });
     assert.equal(page.words().at(-1), "READING ROUNDS");

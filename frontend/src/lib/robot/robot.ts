@@ -79,6 +79,8 @@ type Page = {
   scale: number;
   /** What stands on the displays. */
   written: string;
+  /** It is in the window. */
+  seen: boolean;
 };
 
 type Shown = { film: FilmName; time: number };
@@ -124,7 +126,7 @@ export function createRobot() {
   let shown = RELAXED;
   const eyes = createEyes();
   const sound = createSound();
-  const director = createDirector((hold, seconds) => !tracks || apart(pictureAt(tracks[hold], seconds), pictureAt(tracks.performance, MARK[hold])) <= SAME);
+  const director = createDirector((film, seconds) => !tracks || apart(pictureAt(tracks[film], seconds), pictureAt(tracks.performance, MARK[film])) <= SAME);
 
   /** Writes on the displays. */
   function write(p: Page, stack: Stack, scene: Scene, words: Eyes | undefined) {
@@ -160,11 +162,13 @@ export function createRobot() {
     return corners.reduce((sum, [x]) => sum + x, 0) / corners.length - FILM.w / 2;
   }
 
-  function direct(films: Films, stills: Page["stills"], dt: number, scene: Scene): { stack: Stack; sight: Sight } {
+  function direct(films: Films, { stills, seen }: Page, dt: number, scene: Scene): { stack: Stack; sight: Sight } {
     const now = Object.fromEntries(FILMS.map((film) => [film, films[film].now()])) as Record<FilmName, Reel>;
     const blinks = !!tracks && pictureAt(tracks[shown.film], shown.time).open < OPEN;
     const { layers, orders, wanted } = director.step(dt, { run: scene.run, act: cueOf(scene).act, frozen: scene.life === "paused" && !blinks }, now);
     wanted.forEach((film) => films[film].load());
+    // The reader has scrolled to the results: the robot need not wait there for nobody.
+    if (!seen) orders.idle.play = false;
     const level = (of: Layer["of"]) => layers.findIndex((l) => l.of === of);
     for (const film of FILMS) {
       films[film].follow(orders[film]);
@@ -175,7 +179,9 @@ export function createRobot() {
     const ahead = Math.max(0, gap / 1000 - 1 / 60) / 2;
     const stack = layers.map(({ of, alpha }) => ({ ...(of === "rest" ? RELAXED : { film: of, time: now[of].time + (orders[of].play ? ahead * orders[of].rate : 0) }), alpha }));
     const { of } = layers[layers.length - 1];
-    const at = of === "rest" ? RELAXED : { film: of, time: now[of].time };
+    // As long as it waits, nothing is heard.
+    if (of === "rest" || of === "idle") return { stack, sight: { film: "rest", at: 0, rate: 0, look: 0 } };
+    const at = { film: of, time: now[of].time };
     return { stack, sight: { film: of, at: at.time, rate: orders.performance.play ? orders.performance.rate : 0, look: lookOf(at) } };
   }
 
@@ -185,7 +191,7 @@ export function createRobot() {
       const part = <T extends HTMLElement>(name: string) => box.querySelector<T>(`[data-robot="${name}"]`)!;
       const canvas = part<HTMLCanvasElement>("words");
       const films = calm ? undefined : (Object.fromEntries(FILMS.map((film) => [film, reelOf(part(film), film)])) as Films);
-      const p: Page = { films, stills: { rest: part("rest"), hold: part("hold") }, paint: canvas.getContext("2d")!, font: getComputedStyle(box).fontFamily, scale: 1, written: "" };
+      const p: Page = { films, stills: { rest: part("rest"), hold: part("hold") }, paint: canvas.getContext("2d")!, font: getComputedStyle(box).fontFamily, scale: 1, written: "", seen: true };
       page = p;
       director.join();
       const leave = sound.attach();
@@ -200,6 +206,8 @@ export function createRobot() {
       };
       const size = new ResizeObserver(fit);
       size.observe(box);
+      const view = new IntersectionObserver((told) => void (p.seen = told[told.length - 1].isIntersecting));
+      view.observe(box);
       const all = Object.values(films ?? {});
       // Nobody sees the films in the background, and the analysis stands still there.
       const hide = () => document.hidden && all.forEach(({ video }) => video.pause());
@@ -211,6 +219,7 @@ export function createRobot() {
         page = undefined;
         leave();
         size.disconnect();
+        view.disconnect();
         document.removeEventListener("visibilitychange", hide);
         window.removeEventListener("pointerdown", retry);
         window.removeEventListener("keydown", retry);
@@ -225,7 +234,7 @@ export function createRobot() {
       if (dt) gap += (dt - gap) * 0.2;
       const words = eyes.step(dt, scene);
       if (page.films) {
-        const { stack, sight } = direct(page.films, page.stills, dt, scene);
+        const { stack, sight } = direct(page.films, page, dt, scene);
         shown = stack[stack.length - 1];
         write(page, stack, scene, words);
         sound.step(dt, scene, { ...sight, eyes: words });
@@ -238,6 +247,9 @@ export function createRobot() {
       write(page, [{ ...shown, alpha: 1 }], scene, words);
       sound.step(dt, scene, { at: 0, rate: 0, look: 0, eyes: words });
     },
+
+    /** Something else lies over the page. The films stand still until the next picture. */
+    halt: () => Object.values(page?.films ?? {}).forEach(({ video }) => video.pause()),
 
     /** Where the data of both teams is in the picture, for the light of the app. `sent`: the comparison falls to the results, from 0 to 1. */
     held: (): Held & { sent?: number } => ({ ...heldAt(shown.film, shown.time), sent: sentAt(shown.film, shown.time) }),
