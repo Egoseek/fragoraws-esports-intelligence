@@ -19,6 +19,9 @@ you download it.
 The screenshots in `docs/screenshots/` show the app's results for the hackathon's judges and
 organizers. They are not a copy of the data.
 
+The sample data and the public demo contain no GRID data. A program of this project invents their teams,
+players and matches (`backend/pipeline/sample.py`).
+
 ## Map callouts
 
 Map callout names and positions are downloaded during setup from the public
@@ -42,9 +45,12 @@ this project.
 
 The robot came as a finished asset: three silent films and a list with the places of its eyes and its chest display in
 every picture. The films were rendered with a small C++ program that builds the robot from its own shapes. That program
-is not part of this repository, and no game art is used. The files are in `frontend/public/robot/`, together with two
+is not part of this repository, and no game art is used. The files are in `frontend/public/robot/`, together with
 still pictures taken from the films. The app writes the words in the eyes and on the chest itself
 (`frontend/src/lib/robot/displays.ts`, based on a helper that came with the films).
+
+Two more silent films show how the robot waits while it has no work: `idle.mp4` in the match analysis and `teaser.mp4` on
+the start page. Claude Code wrote this movement and rendered it with the same program. The robot itself is unchanged.
 
 The sound came as one recording of twelve seconds that belongs to the long film. `scripts/cut_robot_sound.py` cut it into
 the four files in `frontend/public/robot/sound/`. No other sound was added, and everything that the app plays comes from
@@ -59,3 +65,7 @@ white wing with a small green pair above them) was drawn for this project and is
 
 This is an independent hackathon entry. It is not affiliated with or endorsed by Riot Games, Cloud9,
 JetBrains or GRID.
+
+Cloud9 Esports Intelligence isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
+Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all
+associated properties are trademarks or registered trademarks of Riot Games, Inc.

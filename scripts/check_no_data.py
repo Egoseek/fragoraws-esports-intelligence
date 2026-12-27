@@ -99,6 +99,8 @@ def check(rel: str) -> tuple[str, str] | None:
         return "FAIL", "data or database extract"
     if name in DATA_NAMES:
         return "FAIL", "copy of a GRID metadata table"
+    if "/.idea/" in f"/{low}" and ("datasources" in low or name == "workspace.xml"):
+        return "FAIL", "JetBrains file that belongs to one PC (it can hold a database connection)"
     if DATA_PATHS.search(low) and not low.startswith(("frontend/src/", "backend/app/", "backend/pipeline/")):
         return "FAIL", "inside a data directory"
     if not p.is_file():

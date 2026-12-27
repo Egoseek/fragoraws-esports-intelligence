@@ -100,7 +100,8 @@ you scroll, the board closes to a thin bar, and the names stay in view.
 - **The robot shows the real work.** Its hands, its eyes and the display on its chest follow the same run as the list
   of steps. It gives a percentage only where something can be counted, stands still in a pause, and never says "done"
   before the result is there. Its sound follows the same run: it goes with the hands, lasts as long as the work, and the
-  two last notes come once, when the result is ready. The button next to "Close" turns the sound off.
+  two last notes come once, when the result is ready. The button next to "Close" turns the sound off. Without work, the
+  robot waits calmly and silently: it breathes, looks around and moves its fingers.
 - **A season style, if you like.** Winter, Christmas and New Year in one look, with snow, lights, a village and the
   countdown. The snowflake next to the search turns it on and off. It changes no number and is never printed.
 
@@ -209,13 +210,24 @@ question and the aggregated statistics returned by the tools (rates, counts, nam
 files. The data license requires that, where an AI provider offers an option to exclude your inputs from
 training or retention, you enable it. Check your account settings before the first run.
 
+## Public demo
+
+The real match data may not be put on an open website. So the public demo is the same app with invented teams, players
+and matches, the ones that `python -m pipeline sample` writes, and a banner on every page says so. It is not connected
+to the AI: the offline rules write its reports. Nobody can save or delete anything there.
+
+[vercel.json](vercel.json) describes it for Vercel: the website and the API in one project, next to an empty PostgreSQL
+database (`DATABASE_URL`). Every build runs `python -m pipeline demo`. This creates the tables, the matches and three
+example reports, and it stops if the database holds a real match. The details are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-public-demo).
+
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 225 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 237 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
-cd frontend; npm test                     # 72 tests: the start, analyses, robot, sound, lost connection (Node.js 22.18+)
+cd frontend; npm test                     # 79 tests: the start, analyses, robot, sound, lost connection (Node.js 22.18+)
 python scripts/check_no_data.py           # run before every commit (see below)
 ```
 
@@ -235,7 +247,8 @@ The same checks run on GitHub for every push, on the sample data
 
 - Code, charts, screenshots and aggregate results may be committed (GRID starter README).
 - Do **not** put the app with the real data on a public address. The license lets you show results to
-  the judges and organizers and at hackathon events, but not publish derived datasets.
+  the judges and organizers and at hackathon events, but not publish derived datasets. The
+  [public demo](#public-demo) holds invented matches only.
 - Use of the data ends with the hackathon. Do not use it commercially or to train models that outlive
   the event.
 
@@ -243,8 +256,8 @@ The same checks run on GitHub for every push, on the sample data
 
 PyCharm was used to run the API and the backend tests, debug a live request, and check the database
 with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
-WebStorm, wrote the clutch-rate feature. The full record, with screenshots and the other tools used,
-is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
+WebStorm, wrote the clutch-rate feature. The run configurations are in the `.idea` folders. The full
+record, with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 ## Documentation
 

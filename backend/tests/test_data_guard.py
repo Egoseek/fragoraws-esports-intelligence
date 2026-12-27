@@ -19,6 +19,7 @@ def guard(tmp_path, monkeypatch):
 @pytest.mark.parametrize("name", [
     ".env", ".env.local", "feed.jsonl", "events.jsonl.zst", "backup.sql", "backup.dump", "rosters.csv", "rounds.tsv",
     "export.xlsx", "match-prep.pdf", "docs/report.PDF", "meta/readme.txt", "val-ability-supplements/notes.md",
+    ".idea/workspace.xml", "backend/.idea/dataSources.xml", "backend/.idea/dataSources.local.xml",
 ])
 def test_data_and_secrets_are_blocked(guard, name):
     assert guard.check(name)[0] == "FAIL"
@@ -57,3 +58,4 @@ def test_code_and_documents_pass(guard, tmp_path):
     assert guard.check("README.md") is None
     assert guard.check("backend/pipeline/meta.py") is None
     assert guard.check(".env.example") is None
+    assert guard.check("backend/.idea/runConfigurations/API_server.xml") is None

@@ -11,7 +11,7 @@ separate check confirms it.**
 | The developer | Set the goals and the rules, worked in PyCharm and WebStorm, ran Junie, and decided what goes in |
 | **Junie** in WebStorm | Wrote the clutch-rate feature from a written prompt |
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
-| Claude Code in Visual Studio Code | Pipeline, API, website, documents, and the reviews and drafts described below |
+| Claude Code in Visual Studio Code | Pipeline, API, website, documents, the waiting movement of the robot, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |
 | ChatGPT (GPT-6.3 Astra, Extra High) | The robot analyst: its films and its sound |
 
@@ -31,7 +31,7 @@ test:
   it gave the favorite 73%, and the favorite won 74%. The same test showed that it does not pick winners better
   than a simple rule, so [the method](METHODOLOGY.md#9-match-simulation) says that, too.
 - **License:** a script that we run before every commit fails when it finds data files, database extracts
-  or exported reports.
+  or exported reports. The public demo runs on invented matches, and its setup stops when it finds a real one.
 
 ## 2. Give a definition, not a wish
 
@@ -112,6 +112,13 @@ pieces of data that were read. While an AI writes, there is no percentage, becau
 Then came the check: tests play whole analyses with a clock of their own, also slow, paused, canceled and failed
 ones. They fail when the robot says "complete" before the result is there, when it moves in a pause, or when a word
 stands where the film has no eye. And the tests were tested, too: we broke the code on purpose to see them fail.
+
+The robot also needed something to do while it waits. Claude Code wrote that movement with the drawing program of
+ChatGPT's films. First it drew a picture that already existed and compared the two, so that it stays the same robot. Then a
+script tried every moment at which somebody can click on "Generate analysis": is the robot close enough to the pose in
+which its work begins? The script said yes. But pictures of the real page showed each hand twice for a moment. The
+script had measured the head and the chest, and not the hands: a fingertip could be 70 pixels away. Now the hands come
+back together with the head, and it is 17 pixels at most. A check only sees what it is told to look at.
 
 The sound of the robot got the same rule. ChatGPT made it as one recording of twelve seconds, and an analysis can take
 two minutes. So a script cut it into parts, and the program plays them as the work goes on. Claude Code built this and

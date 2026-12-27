@@ -46,11 +46,18 @@ frontend/next-env.d.ts
 npm-debug.log*
 
 # ── IDE / OS ──
-# JetBrains project files in any folder (backend/ and frontend/ are opened as separate projects).
-# They hold local paths and database connections (dataSources*). No slash before the name, so
-# the rule applies at every level.
-.idea/
+# JetBrains project files (backend/ and frontend/ are opened as projects of their own). The repository has
+# the settings that everybody can use. All other files stay out, above all workspace.xml and the
+# connections of the Database tool (dataSources*).
 *.iml
+**/.idea/*
+!**/.idea/.gitignore
+!**/.idea/*.iml
+!**/.idea/misc.xml
+!**/.idea/modules.xml
+!**/.idea/vcs.xml
+!**/.idea/inspectionProfiles/
+!**/.idea/runConfigurations/
 .vscode/*
 !.vscode/extensions.json
 .DS_Store

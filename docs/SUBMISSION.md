@@ -1,6 +1,7 @@
 # Cloud9 Esports Intelligence: submission text
 
 - **Category:** VALORANT
+- **Live demo:** [add the address of the demo] (invented teams and matches, see [Running it](#running-it))
 - **Repository:** [add the public repository URL]
 - **Demo video:** [add the public YouTube URL]
 
@@ -114,6 +115,30 @@ A number colored green or red does not say how sure it is. This app measures it.
 
 Every definition, rule and limit is in [METHODOLOGY.md](METHODOLOGY.md).
 
+## Methodology write-up
+
+*Our approach, and how the tool solves the problem of the category.*
+
+**The problem of the category.** Coaches in VALORANT and Game Changers have to scout an opponent before a match. The
+data is there, but it does not say which number to trust, or which of many hundred rounds to watch first.
+
+**The approach**
+
+1. **Count events.** A parser reads the GRID feed of all 857 series and stores each round with its kills, plants, ability
+   uses and economy. The statistics are counted from these rows, so a percentage can open the rounds behind it.
+2. **Compare with the right average.** A team is compared with its own circuit, and the habits of a player with players in
+   the same role.
+3. **Judge only what is clear.** A difference between teams gets full color and a word only when a statistical test supports
+   it. Otherwise the page says "no clear edge" or "too few rounds".
+4. **Test the advice.** The flags were checked on later matches, and the match simulation on 629 past ones.
+5. **Keep facts apart from ideas.** What the data shows is an *observation*. What it may mean is a *hypothesis*, to be
+   checked on video. After every AI report, the figures are compared with the data.
+
+**How this solves it.** A coach picks the next opponent, and Match Prep shows where the habits of the two teams meet, who to
+plan for, and which rounds to watch. Both blueprints of the category are part of the app. The *Utility analytics* show what
+a team uses, when and from where. The *Operator profiler* shows who uses an Operator, on which maps, when the kills come and
+how those rounds go. So the preparation starts with a short list of rounds, not with a table.
+
 ## Visual tactical example: NRG on Ascent
 
 With NRG selected, the Operator Profiler shows an Operator in 18 of NRG's 57 rounds on Ascent
@@ -169,7 +194,8 @@ Most of the code was written with AI tools, so its results had to pass separate 
 GRID's own results, second calculations, and reviewers who were told to disprove them. How that worked,
 and what it caught, is a short story of its own: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 
-The robot analyst and its sound were made with ChatGPT. The app ties both to the real run of an analysis.
+The robot analyst and its sound were made with ChatGPT. The app ties both to the real run of an analysis. Claude Code
+added the calm movement in which the robot waits for work.
 
 ## JetBrains tools
 
@@ -187,7 +213,8 @@ These are the clutches of Cloud9's mitch (left) next to the VCT average (right):
 clear difference in 1v1s and 1v3s, and no verdict on 1v4s and 1v5s, because almost nobody wins those. The panel
 got the app's new look later. The calculation is Junie's, with the changes listed in the record below.
 
-The record with the evidence, and the other tools used, including for implementation, are in
+The project settings and run configurations of both IDEs are in the repository (`.idea`, `backend/.idea`,
+`frontend/.idea`). The record with the evidence, and the other tools used, including for implementation, are in
 [JETBRAINS.md](JETBRAINS.md).
 
 ## Known limits
@@ -203,8 +230,11 @@ The record with the evidence, and the other tools used, including for implementa
 
 ## Running it
 
-The match data cannot be published with the code, so there is no public live version. Two ways to run
-the app locally, both in the [quick start](../README.md#quick-start):
+**Live demo:** [add the address of the demo]. The GRID data may not be published, so the demo is the same app with
+invented teams, players and matches, and a banner on every page says so. It is not connected to the AI, because every AI
+report costs money: the offline rules write its reports. The video shows the app with the real data and with the AI.
+
+Two ways to run the app locally, both in the [quick start](../README.md#quick-start):
 
 - **With sample data:** one command fills the database with invented teams, players, maps and results.
   Every page works, and a banner says that the data is fictional.

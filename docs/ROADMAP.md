@@ -22,7 +22,7 @@ number in it must come from the ingested GRID data.
 app's own flags, callout-named bomb sites and zones (public valorant-api.com callouts), map outlines drawn from
 the logged positions, a playback of each round's kills on the map, free-form AI questions, matchup reports,
 structured reports with two figure checks, clutch rate by situation, a fictional data set for trying the app
-without the licensed data.
+without the licensed data, and a demo version of the app that runs on it and may be public.
 
 **Out of scope (stretch):** minimap art overlays, ability landing estimation, a replay that shows how the
 players move, patch-aware meta trends, auth.
@@ -37,17 +37,17 @@ players move, patch-aware meta trends, auth.
 | 4 ✅ | Frontend shell + Overview/Teams/Players/Matches | All nav items route; filters change results; loading/empty/error states |
 | 5 ✅ | Maps, Operator, Utility analytics + charts | Metrics documented in `METHODOLOGY.md`; unit tests for KAST, trades, buy types, site clustering |
 | 6 ✅ | AI assistant | Figures only from tool results; figure and evidence checks; offline rules without credentials |
-| 7 ✅ | End-to-end testing | 225 backend tests (incl. API contract tests) and 72 website tests green; every page loaded in a headless browser without console errors; `npm run build` passes |
+| 7 ✅ | End-to-end testing | 237 backend tests (incl. API contract tests) and 79 website tests green; every page loaded in a headless browser without console errors; `npm run build` passes |
 | 8 ✅ | Review | Two rounds of AI reviewers and separate checkers went through numbers, texts, pages and code; every confirmed finding fixed or listed as a limit (`docs/AI_WORKFLOW.md`) |
 | 9 ✅ | New interface | One idea on every page (a board of two halves); full color only for clear differences; about 300 pages opened by a script at three window widths, long names first, without overlapping or cut-off text; Match Prep and the reports checked as PDF |
-| 10 ✅ | AI match analysis with 10,000 simulated matches; the same screen while a report is made; a robot analyst whose hands, eyes, chest display and sound follow the real run; a window that saves an analysis, a report or a match prep as a picture or a PDF, or prints it; sections that open while you scroll; season style | On 629 past matches, the average chance of the favorite (73%) fits how often it won (74%); all eight steps fit into windows from 1280 × 585 pixels without scrolling, and work on a phone; the saved files checked with long names, very unequal teams and little data; all four kinds of reports tried with recorded runs: quick, slow, stopped and failed; tests that play whole analyses fail when the robot says "done" too early, moves in a pause, or has a word where the film has no eye |
-| 11 🟡 | Submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), submission text (`docs/SUBMISSION.md`). Open: public repository; demo video; submission |
+| 10 ✅ | AI match analysis with 10,000 simulated matches; the same screen while a report is made; a robot analyst whose hands, eyes, chest display and sound follow the real run, and which waits calmly while there is no work; a window that saves an analysis, a report or a match prep as a picture or a PDF, or prints it; sections that open while you scroll; season style | On 629 past matches, the average chance of the favorite (73%) fits how often it won (74%); all eight steps fit into windows from 1280 × 585 pixels without scrolling, and work on a phone; the saved files checked with long names, very unequal teams and little data; all four kinds of reports tried with recorded runs: quick, slow, stopped and failed; tests that play whole analyses fail when the robot says "done" too early, moves in a pause, or has a word where the film has no eye |
+| 11 🟡 | Submission | Done: README, screenshots, methodology, demo script, LICENSE and NOTICE, data-leak check, record of PyCharm, WebStorm and Junie use (`docs/JETBRAINS.md`), submission text (`docs/SUBMISSION.md`), demo version with invented matches (`vercel.json`). Open: the demo on a public address; public repository; demo video; submission |
 
 ## Technical risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Accidental commit or publication of licensed data | Disqualification | Data outside repo, `.gitignore`, `scripts/check_no_data.py` before commits, no hosted demos with real data |
+| Accidental commit or publication of licensed data | Disqualification | Data outside repo, `.gitignore`, `scripts/check_no_data.py` before commits, a public demo with invented matches only, whose setup stops when it finds a real one |
 | ~160 GB uncompressed corpus | Slow or OOM ingestion | Stream line by line; process pool; per-series transactions; resumable |
 | Partial-state reconstruction (rollbacks, 2 sessions, missing events) | Wrong results | Box scores from final full snapshots; targeted tests on known edge-case series; reconcile counts with `meta/games.csv` |
 | Metric definitions differ from public stat sites (no ACS, coarse damage events) | Coach distrust | `METHODOLOGY.md` defines every metric; UI tooltips; no ACS |

@@ -53,11 +53,13 @@ Design principles:
 
 ```
 .
+├── vercel.json, .vercelignore         the public demo (see §9)
 ├── backend/
-│   ├── pyproject.toml
+│   ├── pyproject.toml, uv.lock        dependencies; the exact versions for the public demo
 │   ├── alembic.ini, migrations/       schema migrations (4 revisions)
 │   ├── app/
 │   │   ├── main.py                    FastAPI app, CORS, GZip, error handlers, /health
+│   │   ├── demo.py                    the same app as a public demo
 │   │   ├── config.py                  pydantic-settings (.env)
 │   │   ├── db.py, sql.py              engine/session, small SQL helpers
 │   │   ├── models.py                  ORM tables
@@ -79,8 +81,9 @@ Design principles:
 │   │   ├── callouts.py                public callouts and minimap transforms
 │   │   ├── derive.py                  k-means site clustering, nearest-callout zones
 │   │   ├── validate.py                consistency checks, reconciliation with meta/games.csv
-│   │   ├── sample.py                  fictional data set for a first look and for CI
-│   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|status
+│   │   ├── sample.py                  fictional data set for a first look, for CI and for the public demo
+│   │   ├── demo.py                    tables, fictional data and example reports for the public demo
+│   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|demo|status
 │   └── tests/                         extractor on a synthetic feed, reference/k-means, clutch,
 │                                      statistics, prep and tendency rules, map outlines, simulation,
 │                                      assistant loop and checks, template (DB), API contract (DB), sample data (DB)
@@ -253,13 +256,17 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
 - **One run for everything on that screen** (`lib/analysis/run.ts`). It takes the numbers of a step out of the API's
   answers piece by piece, at a speed that people can follow, and waits for numbers that are not there yet. The list of
   steps, the bar, the charts and the robot count these pieces and nothing else.
-- **The robot** (`lib/robot/`, `components/analysis/robot.tsx`): three silent films, and a list with the places of its
+- **The robot** (`lib/robot/`, `components/analysis/robot.tsx`): four silent films, and a list with the places of its
   eyes and its chest display in every picture. `scene.ts` says for each kind of work what the hands do (gather, compare,
   let go) and which words belong to it. `director.ts` finds the way there from the picture on the screen and holds the
   pose as long as the work takes; no analysis ever waits for a film. `displays.ts` writes the words, so they turn with
   the head and vanish when it blinks, and `eyes.ts` keeps each word long enough to be read. COMPLETE stands there only
   when all steps are finished, FAILED when the run failed. Without the films, or with "less motion" in the system, the
   robot is a still picture with the same words. `npm test` plays whole analyses and compares the robot with the run.
+- **A robot without work** waits in a film of its own (`idle.mp4`), in which it comes back to the relaxed pose with every
+  breath. A click on the button lets it end its movement three times as fast, in two thirds of a second at most, and the
+  long film goes on from the same pose. The film stands still in a pause, below the save window, and when nobody can see
+  the robot. The one on the start page (`domain/analysis-teaser.tsx`) loads only when its box comes into the window.
 - **The sound of the robot** (`score.ts`, `conductor.ts`, `sound.ts` in `lib/robot/`). The original sound is as long as
   the long film, and `scripts/cut_robot_sound.py` has cut it into activation, processing, comparison and completion.
   The conductor gets the same scene as the pictures, and where the film is. While the hands move, their part runs with
@@ -313,4 +320,26 @@ Backend variables live in the git-ignored `.env` (template: `.env.example`).
 | `CORS_ORIGINS` | `http://localhost:3000`, `http://127.0.0.1:3000` | backend |
 | `PREWARM_CACHE` | `true` | backend (computes the heaviest default views at startup) |
 | `MIN_ROUNDS_LEADERBOARD` | `200` | backend (minimum rounds for the overview's top players) |
-| `NEXT_PUBLIC_API_URL` (`frontend/.env.local`) | `http://127.0.0.1:8000/api/v1` | frontend |
+| `PUBLIC_DEMO` | `false` | backend (no AI, no saving, no deleting); `app/demo.py` turns it on |
+| `NEXT_PUBLIC_API_URL` (`frontend/.env.local`) | `http://127.0.0.1:8000/api/v1`, in the demo `/api/v1` | frontend |
+| `NEXT_PUBLIC_DEMO` | unset; `1` builds the website of the public demo | frontend |
+
+## 9. Public demo
+
+Everybody can open the demo, and the GRID data may not be published. So it is the same app with the matches of
+`pipeline/sample.py`, which are invented. One project on Vercel holds the website and the API (`vercel.json`), and a
+PostgreSQL database belongs to it (`DATABASE_URL`).
+
+| Part | Made by | What is different |
+|---|---|---|
+| Database | `python -m pipeline demo`, in every build | The command creates the tables, the matches and three example reports. If it finds a match that is not invented, it stops before it changes anything. The second time, nothing is left to do. |
+| API | `app.demo:app` instead of `app.main:app` | It never runs the AI, even if somebody sets a key. Saving or deleting a report is refused (403). The network in front of it may keep an answer for a day, because the matches never change. |
+| Website | `NEXT_PUBLIC_DEMO=1 npm run build` | The banner is there before the first answer of the API, the texts speak about the demo, and the buttons for saving to the database and for deleting are gone. Search engines are asked not to list it. |
+
+- **Same versions as in the tests:** the hosting service installs `backend/uv.lock`, and a test compares it with
+  `constraints.txt`.
+- **Nothing else is uploaded:** `.vercelignore` shuts everything out first, and then lets in `backend/`, `frontend/` and
+  `vercel.json`, without `.env` files, `.local/` and tests.
+- **On a PC:** point `DATABASE_URL` to an empty database, run `python -m pipeline demo`, and start
+  `uvicorn app.demo:app --port 8000`. Build the website with `NEXT_PUBLIC_DEMO=1` and
+  `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`.
