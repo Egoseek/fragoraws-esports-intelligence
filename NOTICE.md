@@ -27,20 +27,35 @@ art is bundled.
 
 ## Typefaces
 
-The saved analysis (picture and PDF) uses parts of two typefaces, both under the SIL Open Font License 1.1:
+The saved sheets (pictures and PDFs) use parts of two typefaces, both under the SIL Open Font License 1.1:
 
 - Special Gothic, © 2023 [The Special Gothic Project Authors](https://github.com/AlistairMcCready/Special-Gothic)
 - JetBrains Mono, © 2020 [The JetBrains Mono Project Authors](https://github.com/JetBrains/JetBrainsMono)
 
-The files in `frontend/public/fonts/` are made by `scripts/make_sheet_fonts.py`: fixed widths and weights, Latin
-letters only. The license texts stand next to them.
+The files in `frontend/public/fonts/` are made by `scripts/make_sheet_fonts.py`: fixed widths and weights, and only
+Latin letters (JetBrains Mono also Greek and Cyrillic). The license texts stand next to them.
+
+## The robot of the analyses
+
+The robot analyst and its sound were made with ChatGPT (GPT-6.3 Astra, Extra High) and supplied by the developer of
+this project.
+
+The robot came as a finished asset: three silent films and a list with the places of its eyes and its chest display in
+every picture. The films were rendered with a small C++ program that builds the robot from its own shapes. That program
+is not part of this repository, and no game art is used. The files are in `frontend/public/robot/`, together with two
+still pictures taken from the films. The app writes the words in the eyes and on the chest itself
+(`frontend/src/lib/robot/displays.ts`, based on a helper that came with the films).
+
+The sound came as one recording of twelve seconds that belongs to the long film. `scripts/cut_robot_sound.py` cut it into
+the four files in `frontend/public/robot/sound/`. No other sound was added, and everything that the app plays comes from
+these files.
 
 ## Trademarks and affiliation
 
 VALORANT is a trademark of Riot Games, Inc. The names of Cloud9, JetBrains, GRID, and the teams,
 players and events shown in the app belong to their owners. The app uses no official logos and no portraits:
-the emblems in the analyses are its own shapes with the short name of a team, and the mark of the app (two wings)
-is not the logo of any of them.
+the emblems in the analyses are its own shapes with the short name of a team, and the mark of the app (a blue and a
+white wing with a small green pair above them) was drawn for this project and is not the logo of any of them.
 
 This is an independent hackathon entry. It is not affiliated with or endorsed by Riot Games, Cloud9,
 JetBrains or GRID.

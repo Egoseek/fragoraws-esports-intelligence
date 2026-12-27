@@ -13,6 +13,7 @@ separate check confirms it.**
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
 | Claude Code in Visual Studio Code | Pipeline, API, website, documents, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |
+| ChatGPT (GPT-6.3 Astra, Extra High) | The robot analyst: its films and its sound |
 
 The evidence for the JetBrains part is in [JETBRAINS.md](JETBRAINS.md).
 
@@ -83,6 +84,8 @@ compared the drafts: one as a coach, one as a designer, one as a hackathon judge
 a draft that opened with the answer in one sentence, and one preferred the scoreboard with two halves. We kept the
 scoreboard as the frame, because it works on every page, and took the best ideas of the others into it. On Match
 Prep the board now says who has an edge, and on what. The first kills of the latest match are drawn on the map.
+The logo came about in the same way: the AI drew three marks, showed each one in the menu bar and in the browser tab,
+and we picked one.
 
 The rule of this project became part of the look: a bar is bright only when the test calls a difference clear.
 Later it caught one of our own pages, which showed two almost equal rates, 52.4% and 52.6%, with one of them
@@ -95,6 +98,27 @@ another one and everything wider than its box. It found faults on pages that had
 A picture also cannot show that a click works. Shortly before the end, a walk through the demo with real
 clicks stopped at a link that did nothing: an invisible box lay over it. So a second script now asks the browser what
 lies on top of every link and button of a page. It found the same fault on the boards of several pages.
+
+## 5. An animation must not invent anything either
+
+While an analysis runs, a robot holds the data of both teams, compares it, and lets the result go. ChatGPT made it:
+three finished films with written instructions. The easy way is to play them from start to end and to write "100%" under
+the last picture. That would be a small lie, because a film does not know whether the work is done.
+
+So the rule came first: the robot may show only what the program really does. One run is the source for the list of
+steps, the bar, the charts and the robot. A film holds its pose as long as the work takes. The percentage counts the
+pieces of data that were read. While an AI writes, there is no percentage, because nobody can know it.
+
+Then came the check: tests play whole analyses with a clock of their own, also slow, paused, canceled and failed
+ones. They fail when the robot says "complete" before the result is there, when it moves in a pause, or when a word
+stands where the film has no eye. And the tests were tested, too: we broke the code on purpose to see them fail.
+
+The sound of the robot got the same rule. ChatGPT made it as one recording of twelve seconds, and an analysis can take
+two minutes. So a script cut it into parts, and the program plays them as the work goes on. Claude Code built this and
+could not hear the result. It could measure it: a test browser recorded what the page really plays, and a script compared
+that with the pictures of the film, looked for clicks and holes, and counted the last notes. One of the tests ends the
+work at 69 different moments. It found a case, a fiftieth of a second long, in which the last note would have been played
+twice.
 
 ## The same rule inside the product
 
@@ -112,3 +136,4 @@ line with its decimal, not the sentence, is the part to rely on, and the app say
 4. Ask a reviewer to prove the work wrong. "Please review" gets approval, "please disprove" gets findings.
 5. Test a page with the longest name in the data, not with the one in the demo.
 6. Click through the whole demo before you call a page finished. A picture of a button is not a button.
+7. A progress display is a claim, too. Let it count real work, or let it say nothing.

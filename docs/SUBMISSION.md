@@ -20,7 +20,7 @@ that nobody can trace.
 Pick the next opponent, and **Match Prep** puts both teams on one page: where their habits meet, which
 maps differ, who to plan for, and which rounds to watch. Every claim shows how many rounds it rests
 on. Where the data cannot tell the teams apart, the page says "no clear edge". It can be printed for
-the team meeting.
+the team meeting, or sent to the team chat as a picture.
 
 It covers both Cloud9 teams in the GRID data: Cloud9 (VCT Americas, January to August 2025) and
 Cloud9 GC (Game Changers, July to September 2026).
@@ -48,10 +48,10 @@ says where to look, not what will happen.
 
 - **Match Prep:** ten situations where two teams' habits meet, maps, sites, line-ups, compositions,
   Operator use, earlier meetings, and the rounds to watch.
-- **AI match analysis:** pick any two teams. They face each other, and their data streams into a core that works
-  through eight steps: rounds, situations, profiles, players, maps, form, 10,000 simulated matches, result. Each
-  point of light is a real round or a simulated match. The result can be saved as a picture for the team chat or as a
-  PDF.
+- **AI match analysis:** pick any two teams. They face each other, and between them a robot analyst takes their data in
+  its hands, compares it and lets the result go. It works through eight steps: rounds, situations, profiles, players,
+  maps, form, 10,000 simulated matches, result. Each point of light is a real round or a simulated match. The result
+  can be saved as a picture for the team chat or as a PDF.
 - **Team scouting:** map pool, attack and defense, pistols, economy, compositions and form, plus a
   comparison of any two teams. Thirteen team percentages open the list of rounds behind them.
 - **Player intelligence:** opening duels, KAST, ADR, trades, two headshot rates, and tendencies compared
@@ -68,7 +68,9 @@ says where to look, not what will happen.
   to check on video. While a report is made, the screen works through its data like the match analysis does:
   rounds, players, maps, form. Then the sentences appear as they are written.
 
-![Player report in progress: a line of light passes over the maps of NRG's mada, the numbers are still counting up](screenshots/report-analysis.png)
+![AI match analysis, first step: the robot holds the data of Cloud9 and NRG while every round is read](screenshots/match-analysis-rounds.png)
+
+![Player report in progress: the robot compares, and the weapons of NRG's mada are counted](screenshots/report-analysis.png)
 
 ## Design: two halves of a scoreboard
 
@@ -84,11 +86,15 @@ stay in view.
 - **The answer comes first.** In the picture of Match Prep above, the board says "No clear edge" for Cloud9 and "Edge on
   Corrode and on defense" for NRG. The reasons, the counts and the rounds to watch stand below it.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
-- **It fits the way coaches work:** on a laptop, on a phone, and on paper. Match Prep and the reports print
-  dark on white.
+- **It fits the way coaches work:** on a laptop, on a phone, and on paper. In Match Prep, in every report and in the
+  match analysis, one button opens a window with two sheets: a dark picture for the team chat, and white pages for a
+  PDF or the printer.
 - **Movement explains.** A clicked name flies to the board of the next page, and each section opens when you scroll to
   it. In the match analysis, the points that were rounds become the simulated matches, and then the board whose seam is
   the chance to win.
+- **The robot shows the real work.** Its hands, its eyes and the display on its chest follow the same run as the list of
+  steps. It gives a percentage only where something can be counted, so there is none while an AI writes. It never says
+  "done" before the result is there. Its sound follows the same run, and one click turns it off.
 
 ![AI match analysis: Cloud9 against NRG after 10,000 simulated matches](screenshots/match-analysis.png)
 
@@ -162,6 +168,8 @@ timing before preparing a counter.
 Most of the code was written with AI tools, so its results had to pass separate checks: comparisons with
 GRID's own results, second calculations, and reviewers who were told to disprove them. How that worked,
 and what it caught, is a short story of its own: [AI_WORKFLOW.md](AI_WORKFLOW.md).
+
+The robot analyst and its sound were made with ChatGPT. The app ties both to the real run of an analysis.
 
 ## JetBrains tools
 

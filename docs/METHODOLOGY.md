@@ -431,9 +431,13 @@ that means what it says, the likely scores, and the maps where each team stands 
 ### What the animation shows
 
 Each point of light is real: first one round that one of the two teams played (1,987 for Cloud9 and NRG), later
-one of the 10,000 simulated matches. The steps take their time so that a reader can follow them. The numbers come
-from the API within seconds, and "To the result" skips the rest. Comparisons on the way use the rules of section 4:
-a bar is bright only when the difference is clear.
+one of the 10,000 simulated matches. The numbers come from the API within seconds; the steps take about 25 seconds, so
+that a reader can follow them. Comparisons on the way use the rules of section 4: a bar is bright only when the
+difference is clear.
+
+The percentage in the eyes of the robot and the bar on its chest are the part of the present step that is read: so
+many of its rounds, players, maps or simulated matches. The bar at the bottom counts the same pieces, and nothing is
+rounded up to 100%. While an AI writes a report, nobody can know how far it is, so there is no percentage.
 
 In the saved picture and PDF, each line of light is one map, and each light on it is one round won. The ball in
 the middle holds the 10,000 simulated matches and is cut where the chance is. Both files are made in the browser

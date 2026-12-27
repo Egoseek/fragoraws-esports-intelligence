@@ -8,7 +8,7 @@ the database with SQL. WebStorm was used to run the frontend, the TypeScript che
 Junie, inside WebStorm, wrote the clutch-rate feature. The other tools used, including for
 implementation, are listed [at the end](#other-tools-used).
 
-> Status: current as of 26 December 2026. New rows are added only after the work is done.
+> Status: current as of 27 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -63,3 +63,4 @@ For completeness, the project was also developed with:
 - Claude Code (Anthropic), for implementation and documentation
 - the Anthropic API, for the optional Claude mode of the AI Scouting Assistant
 - ChatGPT (Skydive), for project checks, documentation and demo editing
+- ChatGPT (GPT-6.3 Astra, Extra High), for the robot analyst: its films and its sound

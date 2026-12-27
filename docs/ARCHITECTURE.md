@@ -87,12 +87,17 @@ Design principles:
 ├── frontend/
 │   ├── src/app/                       one folder per route, and the style files (see §7)
 │   ├── src/components/                ui/ (shadcn), kit/ (board and comparison charts), shell/ (menu,
-│   │                                  filters, search), charts/, domain/, analysis/, season/,
-│   │                                  views/ (one per page)
+│   │                                  filters, search), charts/, domain/, analysis/, save/ (the window
+│   │                                  that saves or prints), season/, views/ (one per page)
 │   ├── src/lib/                       api client + generated api-types.ts, queries, scope,
 │   │                                  metrics copy, map outlines, playback, assistant SSE client,
-│   │                                  analysis/ (points and clock), sheet/ (picture and PDF), season/
-│   ├── public/fonts/                  typefaces of the saved analysis (SIL Open Font License)
+│   │                                  analysis/ (points and clock), robot/ (the analyst), sheet/ (picture
+│   │                                  and PDF), season/
+│   ├── public/fonts/                  typefaces of the saved sheets (SIL Open Font License)
+│   ├── public/robot/                  films of the analyst, with the places of its eyes and its display,
+│   │                                  and its sound in four parts
+│   ├── tests/                         whole analyses with a clock of their own, the robot, its sound, and an
+│   │                                  API that goes away and comes back (`npm test`)
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
 ├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
 │                                      AI workflow, submission text
@@ -174,7 +179,8 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /utility`, `GET /utility/positions` | ability usage, timing, won/lost rates, opening sequences; cast points |
 | `GET /operator`, `GET /operator/players/{id}`, `GET /operator/kills` | Operator leaderboard, player profile, kill positions |
 | `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice |
-| `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`status`, `tool`, `draft`, `report`, `error`, `done`) |
+| `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`run`, `status`, `tool`, `draft`, `report`, `error`, `done`) |
+| `POST /assistant/runs/{id}/pause` | pause a run, or let it go on |
 | `GET /reports`, `POST /reports` | saved reports list; save a generated report |
 | `GET /reports/{id}`, `GET /reports/{id}/markdown`, `DELETE /reports/{id}` | detail, Markdown download, delete |
 
@@ -204,7 +210,12 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
   produce the same report structure, so the feature works offline.
 - **Streaming** (`service.py`): the run executes in a worker thread. Progress events stream over
   SSE: every lookup (`tool`), and while the model writes, the title and the sentence it is working on
-  (`draft`). The checks run on the finished report only. Stop, or a closed page, cancels the run, and no further request is sent to the model.
+  (`draft`). The checks run on the finished report only.
+- **Stop and pause use no more credit.** The AI service bills what the model reads and writes, also when
+  nobody waits for the answer. So a stop, or a closed page, closes the connection to the model within about
+  0.1 s, also while it thinks. A pause lets the model finish the step it is doing and starts no new one. The
+  finished steps of the latest five runs that did not reach their report stay in memory, and the same request
+  goes on from them.
 
 ## 7. Frontend
 
@@ -227,34 +238,61 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
   search params, so views are shareable and the back button works.
 - Data fetching uses a typed client (`npm run gen:api` regenerates `api-types.ts` from FastAPI's
   OpenAPI) with TanStack Query caching. Every view has loading skeletons, empty states and error
-  states.
+  states. While the API does not answer, the website asks every three seconds whether it is back, and then
+  loads what is missing (`lib/comeback.ts`).
 - Map plots are SVG in GRID world coordinates with public callout labels. The map outlines are drawn from the
   positions in the data themselves, so no game art is bundled.
-- Match Prep and the reports have a print style (`src/app/print.css`): dark on white, without navigation.
 - **Analysis screens** (`components/analysis/`). The match analysis (`/analysis`) and the screen that opens over the
   assistant while a report is made are one screen with different plans (`plans/`): two teams, one team, a player, or
-  all matches. A plan lists the steps, each with its chart and the places of its points. `lib/analysis/run.ts` is the
-  clock, `layouts.ts` says where each point stands in a step, and `field.ts` moves up to 10,000 of them there with
-  WebGL, or on a flat canvas without a graphics card. The charts above them are HTML and SVG, and a slow computer
-  gets fewer pixels. Nothing is chosen for the reader: the match analysis and the assistant start empty.
-- **Two looks for one screen** (`lib/analysis/look.ts`). When the AI writes, and in the match analysis, the data
-  streams into a core (`look-core.ts`). When the offline rules write, a few thin lines run through a ring, and the
-  points only fade (`look-ribbon.ts`). A look brings its light, its paths and its speed; the steps and charts are the
-  same.
+  all matches. A plan lists the steps, each with its chart, the places of its points and the numbers that it reads.
+  `layouts.ts` says where each point stands in a step, and `field.ts` moves up to 10,000 of them there with WebGL, or on
+  a flat canvas without a graphics card. The charts below the robot are HTML and SVG, and a slow computer gets fewer
+  pixels. Nothing is chosen for the reader: the match analysis and the assistant start empty.
+- **One run for everything on that screen** (`lib/analysis/run.ts`). It takes the numbers of a step out of the API's
+  answers piece by piece, at a speed that people can follow, and waits for numbers that are not there yet. The list of
+  steps, the bar, the charts and the robot count these pieces and nothing else.
+- **The robot** (`lib/robot/`, `components/analysis/robot.tsx`): three silent films, and a list with the places of its
+  eyes and its chest display in every picture. `scene.ts` says for each kind of work what the hands do (gather, compare,
+  let go) and which words belong to it. `director.ts` finds the way there from the picture on the screen and holds the
+  pose as long as the work takes; no analysis ever waits for a film. `displays.ts` writes the words, so they turn with
+  the head and vanish when it blinks, and `eyes.ts` keeps each word long enough to be read. COMPLETE stands there only
+  when all steps are finished, FAILED when the run failed. Without the films, or with "less motion" in the system, the
+  robot is a still picture with the same words. `npm test` plays whole analyses and compares the robot with the run.
+- **The sound of the robot** (`score.ts`, `conductor.ts`, `sound.ts` in `lib/robot/`). The original sound is as long as
+  the long film, and `scripts/cut_robot_sound.py` has cut it into activation, processing, comparison and completion.
+  The conductor gets the same scene as the pictures, and where the film is. While the hands move, their part runs with
+  the film. While they hold something, short pieces without steps or notes go over into each other for as long as the
+  work takes, each time in another order, a little higher or lower, forwards or backwards. Short accents belong to real
+  events: a word in the eyes, a turn of the head, another eighth of a step that is read, new text of the AI. The two
+  last notes are played once, when every step is finished: never after a stop, an error or a second look. In a pause the
+  clock of the sound stands still. A browser allows sound only after the first click, so without one the screen is silent.
+- **Two looks for one screen** (`lib/analysis/look.ts`). When the AI writes, and in the match analysis, the points fly
+  from the emblems into the hands of the robot, and from there into the chart (`look-strong.ts`). When the offline
+  rules write, they appear quietly in their places (`look-calm.ts`). A look brings its light, its paths and its speed;
+  the robot, the steps and the charts are the same.
 - **What is AI on these screens.** The match analysis calls no language model: a written report is a link to the
   assistant. During a report, the charts come from the API, like on every page. Only the last step waits for the AI
   and shows its `draft` events. The reader can hide the screen, and the run goes on.
-- **Saving an analysis** (`lib/sheet/`). The picture (PNG) and the A4 page (PDF) are drawn in the browser from the
-  same content. `pdf.ts` writes the PDF itself, with real text and embedded typefaces. Nothing is uploaded.
+- **Saving and printing** (`lib/sheet/`, `components/save/`). A match analysis, a report and a match prep open the same
+  window: a picture (PNG) to save or to copy, and white pages (A4) to save as a PDF or to print. Each of the three has a
+  folder with its content, its picture and its paper. They draw with a small set of commands (`pen.ts`): on a canvas for
+  the picture and the preview, into a PDF with real text and embedded typefaces (`pdf.ts`), or as SVG for the printer.
+  `pages.ts` decides where a page ends. Nothing is uploaded.
+- **Printing with the browser** (Ctrl + P) also works on Match Prep and the reports (`src/app/print.css`): dark on white,
+  without navigation.
 - **Movement** (`src/app/motion.css`, `lib/flight.ts`, `lib/opening.ts`). Pages open with the browser's view
-  transitions. Sections open when the reader scrolls to them, row by row. What a jump or a fast scroll flies past is
-  simply there, and so is everything on paper. Animations that run all the time change only position and opacity. With
-  "less motion" in the system, pages and sections are there at once, the match analysis opens with its result, and a
-  report shows its log instead of the screen.
+  transitions. A click during that movement ends it and is not lost. Sections open when the reader scrolls to them, row
+  by row. What a jump or a fast scroll flies past is simply there, and so is everything on paper. Animations that run all
+  the time change only position and opacity. With "less motion" in the system, pages, sections and maps are there at once,
+  the match analysis opens with its result, and a report shows its log instead of the screen.
+- **The side on a map** (both, attack, defense). A ring of light runs from the spawn of the chosen side over the map, and
+  the drawing changes where it passes: old kills go, new ones come, those that stay light up (`lib/map-change.ts`). For
+  less than a second a canvas between the floor and the names of the places draws the marks. At rest the map is SVG. The
+  numbers next to it follow (`lib/soft-rows.ts`).
 - **Season style** (`lib/season/`, `components/season/`). One look for winter, Christmas and New Year. Loaded only when
   a reader turns it on, kept in the browser, never printed, and at rest on the analysis screens.
-- **The mark** of the app (`lib/brand.ts`) is one pair of outlines, for the menu bar and the saved files.
-  `src/app/icon.svg` is the same mark for the browser tab.
+- **The mark** of the app (`lib/brand.ts`), for the menu bar and the saved files: a blue and a white wing for the two teams,
+  and a small green pair above them for the AI. `src/app/icon.svg` is the same mark for the browser tab.
 - **Hidden pages.** Next.js keeps the last pages in the document, so a style must not look for "the page". The page that
   is shown writes a word about itself into `<html>` (`lib/on-root.ts`).
 
