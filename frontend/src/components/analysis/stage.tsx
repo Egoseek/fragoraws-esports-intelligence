@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { RunView } from "@/lib/analysis/run";
+import type { Run, RunView } from "@/lib/analysis/run";
 import { say, type ChartProps, type Plan, type Stage } from "@/lib/analysis/show";
 import { Live, VisitProvider } from "./clock";
 
@@ -39,21 +39,20 @@ export function StageChart<D>({ plan, view, chart }: { plan: Plan<D>; view: RunV
   });
 }
 
-/** The name of the stage, and what is being worked on. */
-export function StageHead<D>({ plan, view, chart, stuck }: { plan: Plan<D>; view: RunView; chart: ChartProps<D> | undefined; /** The headline when something is missing. */ stuck: string | undefined }) {
+/** The name of the stage, and what is being read. */
+export function StageHead<D>({ plan, run, view, chart, stuck, works }: { plan: Plan<D>; run: Run; view: RunView; chart: ChartProps<D> | undefined; /** The headline when something is missing. */ stuck: string | undefined; /** This stage has something to read. */ works: boolean }) {
   const stage = plan.stages[view.stage];
   if (stage.Head && !stuck) return <stage.Head />;
   const title = stuck ?? (!chart ? plan.loading : stage.verdict && view.state === "hold" ? stage.verdict(chart.a) : say(stage.doing, chart.a));
-  const live = stuck || !chart ? undefined : stage.live?.(chart);
   return (
     <header className="stage-head">
       <h2 key={title} className="type-wide chart-pop text-xl leading-tight wide:text-2xl">
         {title}
       </h2>
-      {live && (
+      {works && !stuck && (
         <p key={`live${view.visit}`} className="stage-live" aria-hidden>
           <VisitProvider value={view.visit}>
-            <Live className="tabular truncate" text={live} />
+            <Live className="tabular truncate" text={run.says} />
           </VisitProvider>
         </p>
       )}

@@ -194,26 +194,23 @@
     content: none;
   }
 
-  /* The mark in the menu bar: snow on its blue wing, a hat on the white one. Both are drawn in the measures of the mark. */
+  /* The mark in the menu bar: snow on its blue wing, a hat on the green pair. Both are drawn in the measures of the mark. */
   :root[data-season] .brand-mark {
     position: relative;
   }
   :root[data-season] .brand-mark::after {
     content: "";
     position: absolute;
-    top: -51.85%;
-    left: -4.323%;
-    width: 121.04%;
-    aspect-ratio: 168 / 70;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -35 168 70'%3E%3Cpath d='M-1 1C2-4 9-3 14-1C20-1 24 2 30 3C37 3 41 8 48 8C55 8 58 13 65 13C70 13 74 17 79 18L82 24C78 27 75 22 71 23C67 25 65 19 60 20C55 21 52 14 46 16C40 17 37 11 31 12C25 13 23 6 17 7C11 8 5 7-1 1Z' fill='%23f6faff'/%3E%3Cg transform='translate(124 12) rotate(38) scale(.86)'%3E%3Cpath d='M-15 0C-14-20-4-34 10-37C24-38 31-28 32-18C26-24 20-24 15-20C16-13 16-6 15 0Z' fill='%23e2342d'/%3E%3Cpath d='M10-37C24-38 31-28 32-18C26-24 20-24 15-20C15-27 13-33 10-37Z' fill='%23b8221d'/%3E%3Crect x='-19' y='-6' width='38' height='12' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='-15' r='7' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%;
+    top: -25.343%;
+    left: -4.286%;
+    width: 108.571%;
+    aspect-ratio: 152 / 58;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -24 152 58'%3E%3Cpath d='M-2 0C1-5 7-4 11-1C16 0 19 4 24 5C30 6 33 11 38 13L41 18C38 22 35 18 32 18C28 19 27 14 22 14C17 14 16 9 11 9C6 9 3 6-2 0Z' fill='%23f6faff'/%3E%3Cg transform='translate(72 12) rotate(9) scale(.8)'%3E%3Cpath d='M-15 0C-14-20-4-34 10-37C24-38 31-28 32-18C26-24 20-24 15-20C16-13 16-6 15 0Z' fill='%23e2342d'/%3E%3Cpath d='M10-37C24-38 31-28 32-18C26-24 20-24 15-20C15-27 13-33 10-37Z' fill='%23b8221d'/%3E%3Crect x='-19' y='-6' width='38' height='12' rx='6' fill='%23fff'/%3E%3Ccircle cx='32' cy='-15' r='7' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%;
     pointer-events: none;
   }
-  /* The hat needs a little room next to the name. With it on, the wings stay where they are. */
-  :root[data-season] .brand-mark + span {
-    translate: 0.25rem 0;
-  }
+  /* With the snow and the hat on, the wings stay where they are. */
   :root[data-season] .brand:hover .brand-mark path {
-    rotate: none;
+    transform: none;
   }
 
   /* ───────────── the edge of the board ───────────── */

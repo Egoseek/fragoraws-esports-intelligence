@@ -21,14 +21,15 @@ import {
   type TeamNumbers,
 } from "@/lib/analysis/subjects";
 import { mapName, num, pct, plural } from "@/lib/format";
+import { CUES } from "@/lib/robot/scene";
 import { averageName } from "@/lib/teams";
 import { Legend, type Named } from "../chart-parts";
 import { Columns } from "../columns";
-import { Ranking, sortingBy } from "../ranking";
-import { nowReading, Skyline } from "../skyline";
+import { Ranking, ranking, type Row } from "../ranking";
+import { Skyline } from "../skyline";
 import { TimeChart } from "../time";
 import { Wheel } from "../wheel";
-import { monthly, reading } from "./live";
+import { addingUp, reading, sortingAndReading, throughTime } from "./work";
 
 type Props = ChartProps<TeamNumbers>;
 
@@ -73,9 +74,11 @@ function BuysChart({ a, ...size }: Props) {
   );
 }
 
+const players = (a: TeamNumbers): Row[] => teamFive(a).map((p) => ({ key: p.player_id, name: p.name, tone: a.who, values: PLAYER_MEASURES.map((m) => m.of(p)) }));
+
 function PlayersChart({ a }: Props) {
   return (
-    <Ranking rows={teamFive(a).map((p) => ({ key: p.player_id, name: p.name, tone: a.who, values: PLAYER_MEASURES.map((m) => m.of(p)) }))} measures={PLAYER_MEASURES}>
+    <Ranking rows={players(a)} measures={PLAYER_MEASURES}>
       <Legend of={[team(a)]}>
         <span className="text-faint">The latest five, with all of their rounds for this team</span>
       </Legend>
@@ -134,9 +137,13 @@ export const TEAM: Plan<TeamNumbers> = {
       done: ({ log }) => `${plural(roundsOf(log), "round")}, ${plural(log.maps.length, "map")}`,
       ms: 4800,
       Chart: RoundsChart,
+      cue: CUES.rounds,
       found: teamFound.rounds,
       cloud: (a, room) => inColumns(room, teamSkyline(a), room.box("skyline"), skyline(room.rem)),
-      live: ({ a }) => nowReading(teamGames(a), (part) => `Loading ${num(roundsOf(a.log) * part)} rounds`, `${plural(roundsOf(a.log), "round")} on ${plural(a.log.maps.length, "map")}`),
+      work({ a }) {
+        const games = teamGames(a);
+        return sortingAndReading("skyline", games, addingUp(games, (g) => g.rounds, "rounds"), (g) => g.text, `${plural(roundsOf(a.log), "round")} on ${plural(a.log.maps.length, "map")}`);
+      },
     },
     {
       key: "profile",
@@ -150,8 +157,9 @@ export const TEAM: Plan<TeamNumbers> = {
       },
       ms: 3800,
       Chart: ProfileChart,
+      cue: CUES.profile,
       found: teamFound.profile,
-      live: ({ a }) => reading("profile", teamRates(a), (r) => `${r.label}: ${pct(r.rate, 1)}, the average is ${pct(r.average, 1)}`),
+      work: ({ a }) => reading("profile", teamRates(a), (r) => `${r.label}: ${pct(r.rate, 1)}, the average is ${pct(r.average, 1)}`),
     },
     {
       key: "buys",
@@ -162,12 +170,19 @@ export const TEAM: Plan<TeamNumbers> = {
       done: (a) => `${plural(teamBuys(a).length, "kind")} of rounds`,
       ms: 4200,
       Chart: BuysChart,
+      cue: CUES.buys,
       found: teamFound.buys,
       cloud(a, room) {
         const [seats, place] = [teamBuySeats(a), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, false, place.w, place.h, room.rem));
       },
-      live: ({ a }) => reading("columns", teamBuys(a), (b) => `${b.label}: ${num(b.won)} of ${plural(b.n, "round")} won`, "Looking up what they bought"),
+      work: ({ a }) =>
+        sortingAndReading(
+          "columns",
+          teamBuys(a),
+          (b) => `Sorting the rounds by buy: ${b.label}`,
+          (b) => `${b.label}: ${num(b.won)} of ${plural(b.n, "round")} won`,
+        ),
     },
     {
       key: "players",
@@ -178,8 +193,9 @@ export const TEAM: Plan<TeamNumbers> = {
       done: (a) => `${plural(teamFive(a).length, "player")}, ${PLAYER_MEASURES.length} measures`,
       ms: 5000,
       Chart: PlayersChart,
+      cue: CUES.players,
       found: teamFound.players,
-      live: () => sortingBy(PLAYER_MEASURES),
+      work: ({ a }) => ranking(players(a), PLAYER_MEASURES),
     },
     {
       key: "maps",
@@ -190,12 +206,19 @@ export const TEAM: Plan<TeamNumbers> = {
       done: ({ profile }) => plural(profile.maps.length, "map"),
       ms: 4400,
       Chart: MapsChart,
+      cue: CUES.maps,
       found: teamFound.maps,
       cloud(a, room) {
         const [seats, place] = [teamMapSeats(a, mapsIn({ w: room.chart.w, rem: room.rem })), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, true, place.w, place.h, room.rem));
       },
-      live: ({ a, w, rem }) => reading("columns", teamMaps(a, mapsIn({ w, rem })), (m) => `${mapName(m.map)}: ${plural(m.maps_won, "win")} on ${plural(m.maps, "map")}, ${pct(m.round_win_rate)} of the rounds`, "Sorting the rounds by map"),
+      work: ({ a, w, rem }) =>
+        sortingAndReading(
+          "columns",
+          teamMaps(a, mapsIn({ w, rem })),
+          (m) => `Sorting the rounds by map: ${mapName(m.map)}`,
+          (m) => `${mapName(m.map)}: ${plural(m.maps_won, "win")} on ${plural(m.maps, "map")}, ${pct(m.round_win_rate)} of the rounds`,
+        ),
     },
     {
       key: "form",
@@ -206,9 +229,10 @@ export const TEAM: Plan<TeamNumbers> = {
       done: ({ log }) => `Last maps: ${latest(log).join(" of ")}`,
       ms: 4200,
       Chart: FormChart,
+      cue: CUES.form,
       found: teamFound.form,
       cloud: (a, room) => overTime(room, teamMoments(a), [teamForm(a)], SHARES, room.chart, room.rem),
-      live: ({ a, ...size }) => monthly([teamForm(a)], SHARES, size, (v) => pct(v), "Putting the maps in order of time"),
+      work: ({ a, ...size }) => throughTime([teamForm(a)], SHARES, size, (v) => pct(v), "Putting the maps in order of time"),
     },
   ],
 };

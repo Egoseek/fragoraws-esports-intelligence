@@ -24,12 +24,13 @@ import {
   type PlayerNumbers,
 } from "@/lib/analysis/subjects";
 import { mapName, num, pct, plural, prettyId } from "@/lib/format";
+import { CUES } from "@/lib/robot/scene";
 import { Legend } from "../chart-parts";
 import { Columns, type PileEnd } from "../columns";
-import { nowReading, Skyline } from "../skyline";
+import { Skyline } from "../skyline";
 import { TimeChart } from "../time";
 import { Wheel } from "../wheel";
-import { monthly, reading } from "./live";
+import { addingUp, reading, sortingAndReading, throughTime } from "./work";
 
 type Props = ChartProps<PlayerNumbers>;
 const player = ({ who, profile }: PlayerNumbers) => ({ tone: who, name: profile.player.name });
@@ -122,9 +123,13 @@ export const PLAYER: Plan<PlayerNumbers> = {
       done: ({ profile: d }) => `${plural(d.trend.length, "match", "matches")}, ${plural(d.totals.rounds, "round")}`,
       ms: 4800,
       Chart: MatchesChart,
+      cue: CUES.matches,
       found: playerFound.matches,
       cloud: (a, room) => inColumns(room, playerSkyline(a), room.box("skyline"), skyline(room.rem)),
-      live: ({ a }) => nowReading(playerGames(a), (part) => `Loading ${num(a.profile.totals.rounds * part)} rounds`, `${plural(a.profile.totals.rounds, "round")} in ${plural(a.profile.trend.length, "match", "matches")}`),
+      work({ a }) {
+        const games = playerGames(a);
+        return sortingAndReading("skyline", games, addingUp(games, (g) => g.rounds, "rounds"), (g) => g.text, `${plural(a.profile.totals.rounds, "round")} in ${plural(a.profile.trend.length, "match", "matches")}`);
+      },
     },
     {
       key: "habits",
@@ -138,8 +143,9 @@ export const PLAYER: Plan<PlayerNumbers> = {
       },
       ms: 3800,
       Chart: HabitsChart,
+      cue: CUES.habits,
       found: playerFound.habits,
-      live: ({ a }) => (a.profile.tendencies.length < 3 ? undefined : reading("profile", playerHabits(a), (h) => `${h.label}: ${h.text} against ${playerPeers(a)}`)),
+      work: ({ a }) => (a.profile.tendencies.length < 3 ? undefined : reading("profile", playerHabits(a), (h) => `${h.label}: ${h.text} against ${playerPeers(a)}`)),
     },
     {
       key: "agents",
@@ -150,12 +156,19 @@ export const PLAYER: Plan<PlayerNumbers> = {
       done: ({ profile: d }) => plural(d.agents.length, "agent"),
       ms: 4200,
       Chart: AgentsChart,
+      cue: CUES.agents,
       found: playerFound.agents,
       cloud(a, room) {
         const [seats, place] = [playerAgentSeats(a, columnsIn({ w: room.chart.w, rem: room.rem })), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, false, place.w, place.h, room.rem));
       },
-      live: ({ a, w, rem }) => reading("columns", playerAgents(a, columnsIn({ w, rem })), (x) => `${x.agent_name ?? "Unknown"}: ${plural(x.maps, "map")}, ${num(x.adr, 1)} damage per round`, "Sorting the kills by agent"),
+      work: ({ a, w, rem }) =>
+        sortingAndReading(
+          "columns",
+          playerAgents(a, columnsIn({ w, rem })),
+          (x) => `Sorting the kills by agent: ${x.agent_name ?? "Unknown"}`,
+          (x) => `${x.agent_name ?? "Unknown"}: ${plural(x.maps, "map")}, ${num(x.adr, 1)} damage per round`,
+        ),
     },
     {
       key: "maps",
@@ -166,12 +179,19 @@ export const PLAYER: Plan<PlayerNumbers> = {
       done: ({ profile: d }) => plural(d.maps.length, "map"),
       ms: 4400,
       Chart: MapsChart,
+      cue: CUES.maps,
       found: playerFound.maps,
       cloud(a, room) {
         const [seats, place] = [playerMapSeats(a, columnsIn({ w: room.chart.w, rem: room.rem })), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, true, place.w, place.h, room.rem));
       },
-      live: ({ a, w, rem }) => reading("columns", playerMaps(a, columnsIn({ w, rem })), (x) => `${mapName(x.map)}: ${plural(x.maps, "map")}, ${num(x.adr, 1)} damage per round`, "Sorting the kills by map"),
+      work: ({ a, w, rem }) =>
+        sortingAndReading(
+          "columns",
+          playerMaps(a, columnsIn({ w, rem })),
+          (x) => `Sorting the kills by map: ${mapName(x.map)}`,
+          (x) => `${mapName(x.map)}: ${plural(x.maps, "map")}, ${num(x.adr, 1)} damage per round`,
+        ),
     },
     {
       key: "weapons",
@@ -185,12 +205,19 @@ export const PLAYER: Plan<PlayerNumbers> = {
       },
       ms: 4200,
       Chart: WeaponsChart,
+      cue: CUES.weapons,
       found: playerFound.weapons,
       cloud(a, room) {
         const [seats, place] = [playerWeaponSeats(a, columnsIn({ w: room.chart.w, rem: room.rem }) - 1), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, false, place.w, place.h, room.rem));
       },
-      live: ({ a, w, rem }) => reading("columns", playerWeapons(a, columnsIn({ w, rem }) - 1), (x) => `${prettyId(x.weapon)}: ${plural(x.kills, "kill")}, ${num(x.headshots)} to the head`, "Sorting the kills by weapon"),
+      work: ({ a, w, rem }) =>
+        sortingAndReading(
+          "columns",
+          playerWeapons(a, columnsIn({ w, rem }) - 1),
+          (x) => `Sorting the kills by weapon: ${prettyId(x.weapon)}`,
+          (x) => `${prettyId(x.weapon)}: ${plural(x.kills, "kill")}, ${num(x.headshots)} to the head`,
+        ),
     },
     {
       key: "form",
@@ -201,14 +228,15 @@ export const PLAYER: Plan<PlayerNumbers> = {
       done: ({ profile: d }) => `${num(d.totals.adr, 1)} damage per round`,
       ms: 4200,
       Chart: FormChart,
+      cue: CUES.form,
       found: playerFound.form,
       cloud(a, room) {
         const form = playerForm(a);
         return overTime(room, playerMoments(a), [form], playerRange(form).range, room.chart, room.rem);
       },
-      live({ a, ...size }) {
+      work({ a, ...size }) {
         const form = playerForm(a);
-        return monthly([form], playerRange(form).range, size, (v) => `${num(v, 1)} damage per round`, "Putting the matches in order of time");
+        return throughTime([form], playerRange(form).range, size, (v) => `${num(v, 1)} damage per round`, "Putting the matches in order of time");
       },
     },
   ],

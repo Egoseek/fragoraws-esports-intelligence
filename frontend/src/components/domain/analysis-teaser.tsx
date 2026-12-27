@@ -6,6 +6,20 @@ import { useOpening } from "@/lib/opening";
 import { ScopedLink } from "./links";
 import { REPORT_KINDS } from "./report-kinds";
 
+/** A team without a name, and the data that streams from it to the robot. */
+const Side = ({ side }: { side: "us" | "them" }) => (
+  <span className="teaser-side" data-side={side}>
+    <span className="teaser-plate">
+      <ShieldHalf strokeWidth={2.4} />
+    </span>
+    <span className="teaser-stream">
+      <i />
+      <i />
+      <i />
+    </span>
+  </span>
+);
+
 /**
  * The way to the analysis on the start page: a small picture of what happens there, and the reports that open the same
  * way. No team is filled in: the reader chooses.
@@ -17,22 +31,9 @@ export function AnalysisTeaser() {
     <section ref={ref} className="teaser no-print" aria-label="AI match analysis and AI reports">
       <ScopedLink href="/analysis" className="teaser-main">
         <span className="teaser-picture" aria-hidden>
-          {(["us", "them"] as const).map((side) => (
-            <span key={side} className="teaser-side" data-side={side}>
-              <span className="teaser-plate">
-                <ShieldHalf strokeWidth={2.4} />
-              </span>
-              <span className="teaser-stream">
-                <i />
-                <i />
-                <i />
-              </span>
-            </span>
-          ))}
-          <span className="teaser-core">
-            <i />
-            <i />
-          </span>
+          <Side side="us" />
+          <span className="teaser-robot" />
+          <Side side="them" />
         </span>
         <span className="min-w-0">
           <span className="type-wide block text-[clamp(1.125rem,1.5vw,1.625rem)] leading-tight">AI match analysis</span>

@@ -8,6 +8,7 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --import ./tests/setup.mjs --test \"tests/**/*.test.ts\"",
     "gen:api": "node scripts/export-openapi.mjs && openapi-typescript openapi.json -o src/lib/api-types.ts"
   },
   "dependencies": {

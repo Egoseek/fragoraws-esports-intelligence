@@ -1,10 +1,10 @@
 /*
  * The AI match analysis: a dark room of its own, without the menu bar and the board. The two emblems face each other,
- * their rounds stream into the core between them, and come out of it as one chart after the other. Lime is only for the
- * machine: the core, the lines of light, the progress. Blue and orange stay the colors of the teams.
+ * their rounds stream into the hands of the robot between them, and come out of them as one chart after the other. Lime
+ * is only for the machine: its eyes, the lines of light, the progress. Blue and orange stay the colors of the teams.
  *
- * The same room lies over the Scouting Assistant while a report is written (.analysis-over). It is calmer when the
- * offline rules write it: thin lines and a ring instead of the streams and the core ([data-look="ribbon"]).
+ * The same room lies over the Scouting Assistant while a report is written (.analysis-over). The light around the robot
+ * is calmer when the offline rules write it ([data-look="calm"]).
  *
  * src/components/analysis has the parts, src/lib/analysis the clock, the points and the light. The light is one picture
  * above everything, in [data-part="light"].
@@ -20,8 +20,8 @@
 }
 @media screen {
   :root:is([data-page="analysis"], :not([data-page]):has(.analysis)) {
-    --background: #08090b;
-    --ground: #08090b;
+    --background: #080a0b;
+    --ground: #080a0b;
   }
 }
 /* ── The way to it from other pages: a black block with lime words ── */
@@ -74,10 +74,10 @@
 .teaser {
   margin-block: 2.5rem;
   border: 1px solid var(--border);
-  background: #08090b;
+  background: #080a0b;
   /* Its streams stand still while nobody sees them. */
   content-visibility: auto;
-  contain-intrinsic-height: auto 27rem;
+  contain-intrinsic-height: auto 40rem;
 }
 .teaser-main {
   display: grid;
@@ -137,17 +137,32 @@
   text-wrap: pretty;
 }
 .teaser-picture {
-  position: relative;
+  container-type: inline-size;
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4.5rem;
-  height: 3.25rem;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* In a narrow place the robot is a little wider than this, on both sides. */
+  justify-content: center;
 }
+/* The height of the robot. It is as wide as the space between both plates. */
+.teaser-picture > * {
+  --high: min(9rem, (100cqw - 11rem) / 2.1);
+}
+/* The robot of the analysis (lib/robot), with the data of both teams in its hands. */
+.teaser-robot {
+  grid-column: 2;
+  width: calc(var(--high) * 2.1);
+  height: var(--high);
+  background: url("/robot/hold.webp") center / auto 100%;
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+}
+/* The streams reach its hands at this height. */
 .teaser-side {
   display: flex;
   align-items: center;
   min-width: 0;
+  height: 3.25rem;
+  margin-top: calc(var(--high) * 0.44 - 1.625rem);
 }
 .teaser-side[data-side="them"] {
   flex-direction: row-reverse;
@@ -172,14 +187,16 @@
   background: var(--them);
   clip-path: polygon(22% 0, 100% 0, 100% 100%, 22% 100%, 0 50%);
 }
+/* It goes on over the edge of the picture and ends in the light around the hand, so it has room in every width. */
 .teaser-stream {
+  z-index: 1;
   flex: 1;
   display: grid;
   align-content: space-evenly;
   height: 100%;
-  margin-inline: 0.375rem;
+  margin-inline: 0.25rem -2.5rem;
   overflow: hidden;
-  mask-image: linear-gradient(to right, #000, #000 70%, transparent);
+  mask-image: linear-gradient(to right, #000, #000 45%, transparent);
 }
 .teaser-side[data-side="them"] .teaser-stream {
   scale: -1 1;
@@ -200,40 +217,23 @@
 .teaser-side[data-side="them"] .teaser-stream i {
   background-image: repeating-linear-gradient(to right, var(--them) 0 1.25rem, transparent 1.25rem 4rem);
 }
-.teaser-core {
-  position: absolute;
-  inset: 0 auto 0 50%;
-  aspect-ratio: 1;
-  translate: -50% 0;
-  display: grid;
-  place-items: center;
-}
-.teaser-core i {
-  grid-area: 1 / 1;
-  width: 62%;
-  height: 62%;
-  border: 2px solid var(--lime);
-  box-shadow: 0 0 1.25rem color-mix(in srgb, var(--lime) 45%, transparent);
-  animation: turn 9s linear infinite;
-}
-.teaser-core i:last-child {
-  width: 26%;
-  height: 26%;
-  animation-direction: reverse;
-}
 @keyframes stream {
   to {
     transform: translateX(4rem);
   }
 }
-@keyframes turn {
-  to {
-    rotate: 1turn;
+/* In a narrow place the robot has the whole width: from one fingertip to the other. */
+@container (max-width: 25rem) {
+  .teaser-picture > * {
+    --high: calc(100cqw / 1.95);
+  }
+  .teaser-side {
+    display: none;
   }
 }
 @media (min-width: 1000px) {
   .teaser {
-    contain-intrinsic-height: auto 12.5rem;
+    contain-intrinsic-height: auto 15.5rem;
   }
   .teaser-main {
     grid-template-columns: minmax(20rem, 0.8fr) minmax(0, 1fr) auto;
@@ -246,18 +246,27 @@
   .teaser-reports > li + li {
     border-left: 1px solid var(--border);
   }
+  /* The robot stands on the line below it. */
   .teaser-picture {
     grid-column: auto;
+    align-self: end;
+    margin-bottom: -1.125rem;
   }
 }
 
 /* ── The room ── */
 .analysis {
-  --band: 8.5rem;
+  /* The height of the robot's film. On a phone its middle part is as wide as the screen: from one fingertip to the other. */
+  --robot: clamp(9rem, 26dvh, 51.8vw);
+  /* On a phone the emblems stand above the robot. The top of its film is empty at the sides, so the last line reaches into it. */
+  --teams: 5rem;
+  --plate: 3.25rem;
   /* How the small squares blink that say "at work". */
   --pulse: steps(2, jump-none);
   /* The part of an emblem's plate without its tips. */
   --flat: 70%;
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -313,12 +322,64 @@
   height: 100%;
 }
 
-/* ── The two teams and the core ── */
+/* ── The robot ── */
+/* It stands behind everything else, and nothing in it can be clicked. */
+.robot {
+  position: absolute;
+  inset: calc(3.25rem + var(--teams)) 0 auto;
+  height: var(--robot);
+  overflow: hidden;
+  pointer-events: none;
+}
+/* All its pictures lie on each other. robot.ts says which ones can be seen. */
+.robot-film {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  isolation: isolate;
+  width: calc(var(--robot) * 3.2);
+  height: 100%;
+  translate: -50%;
+}
+.robot-film > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.robot-film > :is(video, [data-robot="hold"]) {
+  visibility: hidden;
+}
+.robot-film > i {
+  background: url("/robot/rest.webp") center / 100% 100% no-repeat;
+}
+.robot-film > canvas {
+  z-index: 8;
+}
+/* The film has the color of the page at its sides and at its bottom. This hides the last small difference. */
+.robot-film::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background:
+    linear-gradient(to right, var(--ground), transparent 6%, transparent 94%, var(--ground)),
+    linear-gradient(transparent 93%, var(--ground));
+}
+/* Without motion, it stands still with the data in both hands. */
+@media (prefers-reduced-motion: reduce) {
+  .robot-film > [data-robot="hold"] {
+    background-image: url("/robot/hold.webp");
+  }
+}
+
+/* ── The two teams ── */
 .analysis-band {
   grid-area: band;
   display: grid;
-  /* On a phone the names stand a little lower than the core. */
-  grid-template: var(--band) 1.75rem / minmax(0, 1fr) var(--band) minmax(0, 1fr);
+  grid-template: var(--teams) / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-bottom: var(--robot);
 }
 .emblem {
   position: relative;
@@ -326,15 +387,15 @@
 }
 .emblem-plate {
   position: absolute;
-  top: 27%;
+  top: 0.25rem;
   left: 0;
   isolation: isolate;
   display: grid;
   align-items: center;
-  height: 46%;
+  height: var(--plate);
   aspect-ratio: 1.52;
   color: var(--us);
-  font-size: calc(var(--band) * 0.168);
+  font-size: calc(var(--plate) * 0.365);
   font-stretch: 125%;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -411,9 +472,9 @@
 }
 .emblem-name {
   position: absolute;
-  top: calc(73% + 0.5rem);
+  top: calc(var(--plate) + 0.625rem);
   left: 0;
-  max-width: calc(100% + 2rem);
+  max-width: 100%;
 }
 .emblem[data-side="them"] .emblem-name {
   right: 0;
@@ -545,7 +606,7 @@
 .stage-chart {
   position: relative;
   min-height: 0;
-  height: clamp(24rem, 100dvh - 22.75rem, 36rem);
+  height: clamp(22rem, 100dvh - 18.5rem - var(--robot), 36rem);
 }
 [data-stage="result"] .stage-chart {
   height: 38rem;
@@ -558,7 +619,7 @@
   animation: fade-in 0.25s 0.2s backwards;
 }
 .stage-part[data-leaving] {
-  animation: into-core 0.26s ease-in forwards;
+  animation: into-hands 0.26s ease-in forwards;
 }
 .chart-pop {
   animation: chart-pop 0.5s var(--at, 0ms) var(--land) backwards;
@@ -649,7 +710,7 @@
   transform-origin: left;
   background: var(--us);
   transition: width 0.6s 0.1s var(--land);
-  animation: grow 0.7s var(--land) backwards;
+  animation: grow 0.7s var(--at) var(--land) backwards;
 }
 .player-bar i[data-tone="them"] {
   background: var(--them);
@@ -927,7 +988,7 @@ li[data-shown][data-state="done"] .check-mark {
   height: 0.5rem;
 }
 .analysis-bar > span {
-  flex-basis: 0;
+  flex: 1;
   background: var(--border);
 }
 .analysis-bar i {
@@ -938,6 +999,19 @@ li[data-shown][data-state="done"] .check-mark {
   background: var(--lime);
   box-shadow: 0 0 0.75rem color-mix(in srgb, var(--lime) 45%, transparent);
 }
+/* Nobody can count the pieces of this stage: a light runs through its part, and it says nothing about how far it is. */
+.analysis-bar > [data-working] {
+  overflow: hidden;
+}
+.analysis-bar > [data-working] i {
+  scale: none;
+  background: linear-gradient(to right, transparent, var(--lime), transparent);
+  box-shadow: none;
+  animation: working 1.5s linear infinite;
+}
+.analysis-bar[data-state="paused"] i {
+  animation-play-state: paused;
+}
 
 /* ── The room above the Scouting Assistant ── */
 .analysis-shade,
@@ -947,12 +1021,12 @@ li[data-shown][data-state="done"] .check-mark {
   z-index: 60;
 }
 .analysis-over {
-  --background: #08090b;
-  --ground: #08090b;
+  --background: #080a0b;
+  --ground: #080a0b;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  background: #08090b;
+  background: #080a0b;
   outline: none;
   animation: fade-in 0.35s both;
 }
@@ -1002,8 +1076,22 @@ li[data-shown][data-state="done"] .check-mark {
     min-height: 0;
   }
   .analysis {
-    --band: clamp(10.5rem, 25dvh, 15rem);
+    --room: max(100dvh, 43rem);
+    /* As large as the window allows, with enough room for the chart below it. */
+    --robot: min(31.25vw, clamp(13rem, min(var(--room) * 0.5, var(--room) - 27rem), 37.5rem));
+    /* The streams of the film come in at this height. The emblems stand there, at the margins of the page. */
+    --middle: calc(var(--robot) * 0.458 - 3.25rem);
+    --plate: max(4rem, var(--robot) * 0.215);
+    /* The lowest part of the film is empty. */
+    --band: calc(var(--robot) * 0.955 - 3.25rem);
     min-height: 0;
+  }
+  .robot {
+    inset: 0 0 auto;
+  }
+  /* The helmet reaches up between them. */
+  .analysis-top > p {
+    max-width: calc(50% - 9rem);
   }
   .analysis-field {
     grid-template:
@@ -1019,11 +1107,20 @@ li[data-shown][data-state="done"] .check-mark {
   .analysis-list ol {
     grid-auto-rows: minmax(2.25rem, 1fr);
   }
+  /* The names end before the hands. */
   .analysis-band {
-    grid-template-rows: var(--band);
+    grid-template: var(--band) / minmax(0, 1fr) calc(var(--robot) * 1.884) minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+  }
+  .emblem[data-side="them"] {
+    grid-column: 3;
+  }
+  .emblem-plate {
+    top: calc(var(--middle) - var(--plate) / 2);
   }
   .emblem-name {
-    max-width: 100%;
+    top: calc(var(--middle) + var(--plate) / 2 + 0.5rem);
   }
   .analysis-field .stage-chart {
     height: auto;
@@ -1072,13 +1169,7 @@ li[data-shown][data-state="done"] .check-mark {
     height: max(100dvh, 35rem);
   }
   .analysis {
-    --band: 8.5rem;
-  }
-  .emblem-plate {
-    top: 10%;
-  }
-  .emblem-name {
-    top: calc(56% + 0.375rem);
+    --room: max(100dvh, 35rem);
   }
   .analysis-stage {
     padding-bottom: 0.75rem;
@@ -1116,6 +1207,14 @@ li[data-shown][data-state="done"] .check-mark {
 }
 
 /* ── Movement ── */
+@keyframes working {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100%;
+  }
+}
 @keyframes blink {
   to {
     opacity: 0.25;
@@ -1137,7 +1236,7 @@ li[data-shown][data-state="done"] .check-mark {
     transform: scaleX(0);
   }
 }
-@keyframes into-core {
+@keyframes into-hands {
   to {
     opacity: 0;
     transform: translateY(-2rem) scale(0.94);
@@ -1168,11 +1267,11 @@ li[data-shown][data-state="done"] .check-mark {
 }
 
 /* The calm look, for reports by the fixed rules: a plate with one tip, thinner lines, and everything comes and goes softly. */
-.analysis[data-look="ribbon"] {
+.analysis[data-look="calm"] {
   --pulse: ease-in-out;
   --flat: 80%;
 }
-:where(.analysis[data-look="ribbon"]) {
+:where(.analysis[data-look="calm"]) {
   & .stage-part {
     animation: fade-in 0.45s 0.2s ease-out backwards;
   }

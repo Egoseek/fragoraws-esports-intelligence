@@ -1,50 +1,67 @@
-import type { Analysis } from "../analysis/data";
-import type { Content } from "./content";
 import type { FaceFiles } from "./faces";
+import { PAPER, PICTURE } from "./parts";
 import { createPdf } from "./pdf";
-import { canvasPen } from "./pen";
-import { drawPaper, PAPER } from "./paper";
-import { drawPicture, PICTURE } from "./picture";
+import { canvasPen, svgPen, type Pen } from "./pen";
 
-export { contentOf, type Content } from "./content";
 export { loadFaces, type FaceFiles } from "./faces";
 
-/** The two ways to save an analysis. Both are made in the browser: nothing leaves this computer. */
-export type SheetKind = "picture" | "paper";
-export const SHEETS = { picture: PICTURE, paper: PAPER } as const;
+/**
+ * Something that can be saved: as one picture, and as pages of paper. Both are drawn in this browser, in the units of
+ * their size (parts.ts): nothing is sent anywhere. The typefaces have to be there first (`loadFaces`).
+ */
+export type Sheets = {
+  /** For the names of the files and the properties of the PDF. */
+  title: string;
+  subject: string;
+  date: string;
+  /** The most important words on the sheets, for those who cannot see them. */
+  text: string;
+  /** What to know before saving, in one sentence for each way. */
+  about: { picture: string; paper: string };
+  picture: (c: CanvasRenderingContext2D) => void;
+  pages: ((pen: Pen) => void)[];
+};
 
-/** Draws a sheet on a canvas, `width` pixels wide. */
-export function drawSheet(canvas: HTMLCanvasElement, kind: SheetKind, width: number, a: Analysis, content: Content) {
-  const { w, h } = SHEETS[kind];
+function draw(canvas: HTMLCanvasElement, width: number, { w, h }: { w: number; h: number }, paint: (c: CanvasRenderingContext2D) => void) {
   canvas.width = Math.round(width);
   canvas.height = Math.round((width * h) / w);
   const c = canvas.getContext("2d")!;
   c.setTransform(width / w, 0, 0, width / w, 0, 0);
-  if (kind === "picture") drawPicture(c, a, content);
-  else {
-    const pen = canvasPen(c);
-    pen.rect(0, 0, w, h, "#ffffff");
-    drawPaper(pen, content);
-  }
+  paint(c);
 }
 
-/** The picture is saved with twice as many pixels as it has units, so that it is sharp on every screen. */
-export async function pictureFile(a: Analysis, content: Content): Promise<Blob> {
+/** Draws the picture on a canvas, `width` pixels wide. */
+export const showPicture = (canvas: HTMLCanvasElement, width: number, sheets: Sheets) => draw(canvas, width, PICTURE, sheets.picture);
+
+/** Draws one page on a canvas, `width` pixels wide. */
+export const showPage = (canvas: HTMLCanvasElement, width: number, sheets: Sheets, page: number) =>
+  draw(canvas, width, PAPER, (c) => {
+    const pen = canvasPen(c);
+    pen.rect(0, 0, PAPER.w, PAPER.h, "#ffffff");
+    sheets.pages[page](pen);
+  });
+
+/** The picture has twice as many pixels as it has units, so that it is sharp on every screen. */
+export async function pictureFile(sheets: Sheets): Promise<Blob> {
   const canvas = document.createElement("canvas");
-  drawSheet(canvas, "picture", PICTURE.w * 2, a, content);
+  showPicture(canvas, PICTURE.w * 2, sheets);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (!blob) throw new Error("The picture could not be made.");
   return blob;
 }
 
-export function paperFile(content: Content, files: FaceFiles): Promise<Blob> {
+export function paperFile(sheets: Sheets, files: FaceFiles): Promise<Blob> {
   const pdf = createPdf(files, PAPER.w, PAPER.h);
-  drawPaper(pdf, content);
-  return pdf.finish({ title: `${content.names.us} vs ${content.names.them}: AI match analysis`, subject: `VALORANT team comparison, ${content.date}` });
+  for (const page of sheets.pages) {
+    pdf.next();
+    page(pdf);
+  }
+  return pdf.finish(sheets);
 }
 
-/** "Cloud9 vs NRG, 26 Dec 2026.pdf", without the signs that a file name cannot have. */
-export const fileName = (content: Content, end: "png" | "pdf") => `${content.names.us} vs ${content.names.them}, ${content.date}`.replace(/[\\/:*?"<>|]/g, "") + `.${end}`;
+/** "Cloud9 vs NRG, Dec 26, 2026", without the signs that a file name cannot have. */
+const nameOf = ({ title, date }: Sheets) => `${title.slice(0, 100).replace(/[\s.,;]+$/, "")}, ${date}`.replace(/[\\/:*?"<>|]/g, "");
+export const fileName = (sheets: Sheets, end: "png" | "pdf") => `${nameOf(sheets)}.${end}`;
 
 export function saveFile(file: Blob, name: string) {
   const link = document.createElement("a");
@@ -52,4 +69,35 @@ export function saveFile(file: Blob, name: string) {
   link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+/**
+ * Opens the print window of the browser with the same pages as in the PDF. They are put into the document for the
+ * printer only (print.css), and are gone again when the window is closed.
+ */
+export function printPages(sheets: Sheets) {
+  const pages = document.createElement("div");
+  pages.className = "print-sheets";
+  const size = document.createElement("style");
+  size.textContent = "@page { size: A4 portrait; margin: 0 }";
+  pages.append(size);
+  for (const page of sheets.pages) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${PAPER.w} ${PAPER.h}`);
+    page(svgPen(svg));
+    pages.append(svg);
+  }
+  document.body.append(pages);
+  // A browser can also print into a file, and calls that file like the page.
+  const { title } = document;
+  document.title = nameOf(sheets);
+  window.addEventListener(
+    "afterprint",
+    () => {
+      pages.remove();
+      document.title = title;
+    },
+    { once: true },
+  );
+  window.print();
 }

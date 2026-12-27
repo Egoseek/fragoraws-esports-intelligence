@@ -1,26 +1,20 @@
-import { WHO } from "../analysis/data";
+import { WHO } from "../../analysis/data";
+import { BLUE, brand, INK, mix, mono, ORANGE, PAGE, PAPER, percent, sign, trail } from "../parts";
+import { fit, widthOf, wrap, type Ink, type Pen } from "../pen";
+import { legend, row, type RowLook } from "../rows";
 import type { Content } from "./content";
 import { scoreColors } from "./light";
-import { BLUE, brand, INK, legend, mix, ORANGE, percent, plate, plateWidth, row, sign, trail, type RowLook } from "./parts";
-import { fit, widthOf, wrap, type Ink, type Pen } from "./pen";
+import { plate, plateWidth } from "./parts";
 
-/** The analysis on one sheet of paper, A4 in points. */
-export const PAPER = { w: 595.28, h: 841.89 } as const;
-
-const TEXT = "#111418";
-const SOFT = "#454c56";
-const FAINT = "#6b727c";
-const LINE = "#d3d7dc";
-const TRACK = "#e6e9ec";
-const PLAIN = "#f0f2f4";
+const { text: TEXT, soft: SOFT, faint: FAINT, line: LINE, track: TRACK, plain: PLAIN } = PAGE;
 const BAR = { us: BLUE, them: ORANGE } as const;
 /** Darker for letters, which need more contrast on white. */
 const TEAM = { us: "#1560c4", them: "#b5450a" } as const;
 
 const [LEFT, RIGHT, MIDDLE] = [40, PAPER.w - 40, PAPER.w / 2];
-const mono = (size: number, color: string): Ink => ({ face: "mono", size, color, track: 0.06 });
 const heading: Ink = { face: "wide", size: 13, color: TEXT };
 
+/** The analysis on one page. */
 export function drawPaper(pen: Pen, content: Content) {
   const nothing: Pen = { rect() {}, fill() {}, stroke() {}, text() {} };
   // The room that is left on the page goes between its parts.

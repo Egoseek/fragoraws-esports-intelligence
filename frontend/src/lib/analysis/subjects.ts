@@ -15,8 +15,8 @@ export type LeagueNumbers = S["OverviewOut"];
 const from = (start: number, count: number) => Array.from({ length: count }, (_, i) => start + i);
 /** "+5.2": points above the average. */
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${points(Math.abs(v))}`;
-/** Everybody waits at the left emblem. */
-export const seedsOf = (n: number, who: Who): Seed[] => from(0, n).map(() => ({ side: 0, color: TONE[who] }));
+/** Our own team or player waits at the left emblem, any other one at the right emblem, where the light of the robot has its color. */
+export const seedsOf = (n: number, who: Who): Seed[] => from(0, n).map(() => ({ side: who === "us" ? 0 : 1, color: TONE[who] }));
 
 /* ───────────── one team: a point is a round ───────────── */
 
@@ -30,7 +30,7 @@ const sideColor = (attack: boolean) => (attack ? ATTACK : DEFENSE);
 
 /** One column for each map. Attack stands above the line, defense below it. */
 export const teamSkyline = ({ log }: TeamNumbers): Seats => ({ columns: log.maps.length, of: teamRounds(log).map((r) => ({ column: r.game, up: r.attack, bright: r.won, color: sideColor(r.attack) })) });
-export const teamGames = ({ log }: TeamNumbers) => log.maps.map((m) => `${mapName(m.map)} ${m.own}–${m.other} against ${m.opponent_name}`);
+export const teamGames = ({ log }: TeamNumbers) => log.maps.map((m) => ({ rounds: m.rounds.length, text: `${mapName(m.map)} ${m.own}–${m.other} against ${m.opponent_name}` }));
 
 /** Clockwise from the top: attack stands on the right, defense on the left. */
 const RATES: [metric: string, label: string][] = [
@@ -155,7 +155,7 @@ function killSeats({ who, profile: d }: PlayerNumbers, groups: readonly Split[])
 
 export const playerPoints = ({ profile: d }: PlayerNumbers) => d.totals.kills + d.totals.deaths;
 export const playerSkyline = (a: PlayerNumbers) => killSeats(a, a.profile.trend);
-export const playerGames = ({ profile: d }: PlayerNumbers) => d.trend.map((t) => `${t.kills} kills and ${plural(t.deaths, "death")} against ${t.opponent ?? "an unknown team"}`);
+export const playerGames = ({ profile: d }: PlayerNumbers) => d.trend.map((t) => ({ rounds: t.rounds, text: `${t.kills} kills and ${plural(t.deaths, "death")} against ${t.opponent ?? "an unknown team"}` }));
 
 const most = <T extends { rounds: number }>(list: readonly T[], n: number) => [...list].sort((x, y) => y.rounds - x.rounds).slice(0, n);
 export const playerAgents = ({ profile: d }: PlayerNumbers, n: number) => most(d.agents, n);

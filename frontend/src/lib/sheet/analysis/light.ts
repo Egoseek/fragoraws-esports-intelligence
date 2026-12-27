@@ -1,6 +1,6 @@
-import { simulatedWins, type Analysis } from "../analysis/data";
+import { simulatedWins, type Analysis } from "../../analysis/data";
 import type { Content } from "./content";
-import { BLUE, mix, ORANGE } from "./parts";
+import { BLUE, mix, ORANGE } from "../parts";
 
 /** The colors of the possible results, from our clearest win to theirs. The strip below the picture has the same ones. */
 export function scoreColors(scores: { who: "us" | "them" }[], lighter: (color: string, step: number) => string): string[] {

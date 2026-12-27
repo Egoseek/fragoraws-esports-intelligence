@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { ScopedLink } from "@/components/domain/links";
 import { ReportList, useReports } from "@/components/domain/report-list";
-import { OFFLINE_RULES } from "@/components/domain/scouting-report";
 import { CircuitBadge, Pill } from "@/components/kit/badges";
 import { BarList, type BarRow } from "@/components/kit/bar-list";
 import { TitleBoard } from "@/components/kit/board";
@@ -22,6 +21,7 @@ import { DASH, date, localDate, num, pct, plural, points, shortDate } from "@/li
 import { usePageTitle } from "@/lib/page-title";
 import { INK } from "@/lib/palette";
 import { useApi, useStatus } from "@/lib/queries";
+import { writerOf } from "@/lib/report";
 import { useScope } from "@/lib/scope";
 import { circuitName } from "@/lib/teams";
 import { SavedReportView } from "./saved-report-view";
@@ -418,7 +418,7 @@ function AssistantSettings() {
         {(a) => {
           const ai = a.mode === "claude";
           const rows: [string, ReactNode][] = [
-            ["Reports written by", ai ? "AI" : OFFLINE_RULES],
+            ["Reports written by", writerOf(ai ? "ai" : "template")],
             ["Connection", a.credential_source === "api_key" ? "API key" : a.credential_source === "profile" ? "Signed in on this computer" : "No AI is connected"],
             ["AI effort", a.effort],
             ["If the AI declines", a.refusal_fallbacks ? "Another model of the same service may answer." : "The run ends with a message."],

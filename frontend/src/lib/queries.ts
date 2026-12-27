@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { api, type Params, type S } from "./api";
 import { homeTeams } from "./teams";
 
@@ -46,6 +46,13 @@ export function useApi<T>(path: string | null, params?: Params, opts?: { staleTi
     staleTime: opts?.staleTime ?? 5 * 60_000,
   });
   return useHydrated() ? query : serverResult<T>(path !== null);
+}
+
+/** The choice that the answer on the screen belongs to. While the next answer is loading, that is still the last one. */
+export function useSettled<T>(choice: T, { isPlaceholderData: loading }: { isPlaceholderData: boolean }): T {
+  const [settled, settle] = useState(choice);
+  if (!loading && settled !== choice) settle(choice);
+  return loading ? settled : choice;
 }
 
 /** Several maps at once, for example all maps of a match. Opening one of them later is instant. */

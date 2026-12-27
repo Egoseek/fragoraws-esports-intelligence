@@ -33,6 +33,30 @@ const textOf = (element: HTMLElement) => element.textContent.trim();
 /** The way from one page to the next, while the browser shows it. */
 export const opening = () => (document as Document & { activeViewTransition?: ViewTransition | null }).activeViewTransition;
 
+/**
+ * While a page opens, the browser shows pictures of the moving parts, and the parts themselves get no clicks. A reader
+ * who is quicker than the movement must not lose one: the movement ends, and the click goes to what lies there now.
+ * The second half of a double click was meant for the old page, so it does nothing.
+ */
+export function keepClicks() {
+  let early = false;
+  window.addEventListener("pointerdown", () => (early = !!opening()), true);
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!early) return;
+      early = false;
+      opening()?.skipTransition();
+      const meant = document.elementFromPoint(e.clientX, e.clientY);
+      if (e.detail > 1 || !meant || meant === e.target || !(e.target as Node).contains(meant)) return;
+      e.stopImmediatePropagation();
+      meant.closest<HTMLElement>("input, textarea")?.focus();
+      meant.dispatchEvent(new MouseEvent("click", e));
+    },
+    true,
+  );
+}
+
 /** Called on the click with the link, or with the element whose words will fly. */
 export function takeOff(link: Element | null) {
   clear();

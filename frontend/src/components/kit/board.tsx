@@ -192,6 +192,8 @@ function openOnce(board: HTMLElement) {
  * and only then smaller.
  */
 function fitNames(board: HTMLElement) {
+  // A window without a size (a tab that opens in the background) says nothing about the names. They are fitted when it has one.
+  if (board.clientWidth < 100) return;
   // The closed board cuts names that are too long, and here they are measured. It closes again right after this.
   board.removeAttribute("data-closed");
   const look = getComputedStyle(board);

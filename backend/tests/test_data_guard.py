@@ -36,6 +36,22 @@ def test_exported_reports_and_raw_feeds_are_found_by_their_text(guard, tmp_path)
     assert guard.check("report.md")[0] == guard.check("feed.txt")[0] == "FAIL"
 
 
+def test_only_the_films_of_the_robot_may_be_large(guard, tmp_path):
+    films = "frontend/public/robot/"
+    for name, size, level in [
+        (films + "observe.mp4", guard.MAX_FILM_BYTES, "WARN"),
+        (films + "observe.mp4", guard.MAX_FILM_BYTES + 1, "FAIL"),
+        (films + "rounds.mp4", guard.MAX_BYTES + 1, "FAIL"),
+        (films + "observe.mp4.bin", guard.MAX_BYTES + 1, "FAIL"),
+        ("docs/" + films + "observe.mp4", guard.MAX_BYTES + 1, "FAIL"),
+    ]:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as file:
+            file.truncate(size)
+        assert guard.check(name)[0] == level, (name, size)
+
+
 def test_code_and_documents_pass(guard, tmp_path):
     (tmp_path / "README.md").write_text("The panel is called Figure check. See check_no_data.py.", encoding="utf-8")
     assert guard.check("README.md") is None

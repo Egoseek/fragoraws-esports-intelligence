@@ -23,23 +23,23 @@ import {
   type Who,
 } from "@/lib/analysis/data";
 import type { Ends } from "@/lib/analysis/look";
-import { board, boards, hill, inColumns, inCore, namedColumns, overTime, piles, THEM, TONE, US, waiting, wall, type Moment, type Range, type Seats } from "@/lib/analysis/layouts";
-import { SCANS, simulated } from "@/lib/analysis/script";
+import { board, boards, hill, inColumns, inHands, namedColumns, overTime, piles, THEM, TONE, US, wall, type Moment, type Range, type Seats } from "@/lib/analysis/layouts";
 import type { ChartProps, Plan, Stage } from "@/lib/analysis/show";
 import type { S } from "@/lib/api";
 import { mapName, num, pct, plural, points } from "@/lib/format";
 import { isClear } from "@/lib/prep";
+import { CUES } from "@/lib/robot/scene";
 import { averageOfBoth } from "@/lib/teams";
 import { Legend, type Named } from "../chart-parts";
 import { Columns, type PileEnd } from "../columns";
-import { Ranking, sortingBy } from "../ranking";
+import { Ranking, ranking, type Row } from "../ranking";
 import { ResultChart } from "../result";
-import { RoundsChart } from "../rounds";
-import { sampleAt, SimulationChart } from "../simulation";
+import { readingRounds, RoundsChart } from "../rounds";
+import { countingMatches, SimulationChart } from "../simulation";
 import { SituationsChart } from "../situations";
 import { TimeChart } from "../time";
 import { Wheel } from "../wheel";
-import { monthly, reading } from "./live";
+import { nothingToCount, reading, sortingAndReading, throughTime } from "./work";
 
 /** Two teams against each other. Ours is blue and on the left. */
 export const MATCH_ENDS: Ends = [{ color: US }, { color: THEM }];
@@ -70,9 +70,11 @@ function ProfileChart({ a, ...size }: ChartProps<Analysis>) {
   );
 }
 
+const players = (a: Analysis): Row[] => WHO.flatMap((who) => a.prep[who].lineup.map((p) => ({ key: `${who}${p.player_id}`, name: p.name, tone: who, values: PLAYER_MEASURES.map((m) => m.of(p)) })));
+
 function PlayersChart({ a }: ChartProps<Analysis>) {
   return (
-    <Ranking rows={WHO.flatMap((who) => a.prep[who].lineup.map((p) => ({ key: `${who}${p.player_id}`, name: p.name, tone: who, values: PLAYER_MEASURES.map((m) => m.of(p)) })))} measures={PLAYER_MEASURES}>
+    <Ranking rows={players(a)} measures={PLAYER_MEASURES}>
       <Legend of={names(a)}>
         <span className="text-faint">The latest five of each team, with all of their rounds</span>
       </Legend>
@@ -123,7 +125,7 @@ function FormChart({ a, ...size }: ChartProps<Analysis>) {
 }
 
 /** The words of a stage stand in lib/analysis/data.ts. */
-const stage = (key: StageKey, rest: Pick<Stage<Analysis>, "timing" | "Chart"> & Partial<Stage<Analysis>>): Stage<Analysis> => ({
+const stage = (key: StageKey, rest: Pick<Stage<Analysis>, "timing" | "Chart" | "cue"> & Partial<Stage<Analysis>>): Stage<Analysis> => ({
   ...STAGES.find((s) => s.key === key)!,
   doing: (a) => doingText(key, a),
   done: (a) => doneText(key, a),
@@ -142,65 +144,69 @@ export const MATCH: Plan<Analysis> = {
     stage("rounds", {
       timing: "rounds",
       Chart: RoundsChart,
+      cue: CUES.rounds,
       cloud: (a, room) => wall(room, roundPoints(a.logs), a.logs, room.box("wall")),
-      live({ a: { logs } }) {
-        const [rounds, maps] = [roundsOf(logs[0]) + roundsOf(logs[1]), logs[0].maps.length + logs[1].maps.length];
-        const { from, to } = SCANS.rounds[0];
-        return (t) => (t < from ? `Loading ${num(rounds * Math.min(1, Math.max(0, (t - 700) / (from - 900))))} rounds` : t < to ? "Reading who won them" : `${num(rounds)} rounds of ${plural(maps, "map")}`);
-      },
+      work: ({ a, ...size }) => readingRounds(a.logs, size, `${num(roundsOf(a.logs[0]) + roundsOf(a.logs[1]))} rounds of ${plural(a.logs[0].maps.length + a.logs[1].maps.length, "map")}`),
     }),
     stage("situations", {
       timing: "situations",
       Chart: SituationsChart,
-      live: ({ a: { prep } }) => reading("situations", prep.matchups, (m) => `${situationName(m.key, prep.us.name, prep.them.name, m.title)}: ${pct(m.us.rate, 1)} and ${pct(m.them.rate, 1)}`),
+      cue: CUES.situations,
+      work: ({ a: { prep } }) => reading("situations", prep.matchups, (m) => `${situationName(m.key, prep.us.name, prep.them.name, m.title)}: ${pct(m.us.rate, 1)} and ${pct(m.them.rate, 1)}`),
     }),
     stage("profile", {
       timing: "profile",
       Chart: ProfileChart,
-      live: ({ a }) => reading("profile", profileAxes(a.prep), (x) => `${x.label}: ${signed(offAverage(x.us))} and ${signed(offAverage(x.them))} points`),
+      cue: CUES.profiles,
+      work: ({ a }) => reading("profile", profileAxes(a.prep), (x) => `${x.label}: ${signed(offAverage(x.us))} and ${signed(offAverage(x.them))} points`),
     }),
-    stage("players", { timing: "players", Chart: PlayersChart, live: () => sortingBy(PLAYER_MEASURES) }),
+    stage("players", { timing: "players", Chart: PlayersChart, cue: ({ prep }) => (WHO.every((who) => prep[who].lineup.length === 5) ? CUES.fives : CUES.players), work: ({ a }) => ranking(players(a), PLAYER_MEASURES) }),
     stage("maps", {
       timing: "columns",
       Chart: MapsChart,
+      cue: CUES.maps,
       cloud(a, room) {
         const [seats, place] = [onMaps(a), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, true, place.w, place.h, room.rem));
       },
-      live: ({ a }) => reading("columns", mapRows(a.prep), (m) => `${mapName(m.map)}: ${plural(m.us?.rounds_played ?? 0, "round")} and ${num(m.them?.rounds_played ?? 0)}`, "Sorting the rounds by map"),
+      work: ({ a }) =>
+        sortingAndReading(
+          "columns",
+          mapRows(a.prep),
+          (m) => `Sorting the rounds by map: ${mapName(m.map)}`,
+          (m) => `${mapName(m.map)}: ${plural(m.us?.rounds_played ?? 0, "round")} and ${num(m.them?.rounds_played ?? 0)}`,
+        ),
     }),
     stage("form", {
       timing: "form",
       Chart: FormChart,
+      cue: CUES.form,
       cloud(a, room) {
         const moments = roundPoints(a.logs).map((r): Moment => ({ line: r.who, at: r.game, k: r.round, color: TONE[WHO[r.who]] }));
         return overTime(room, moments, forms(a), SHARES, room.chart, room.rem);
       },
-      live: ({ a, ...size }) => monthly(forms(a), SHARES, size, (v) => pct(v), "Putting the maps in order of time"),
+      work: ({ a, ...size }) => throughTime(forms(a), SHARES, size, (v) => pct(v), "Putting the maps in order of time"),
     }),
     stage("simulation", {
       timing: "simulation",
       Chart: SimulationChart,
+      cue: (a) => (a.simulation && !a.simulation.available ? CUES.skipped : CUES.simulation),
       ready: (a) => !!a.simulation,
       lasts: (a) => (a.simulation && !a.simulation.available ? 2600 : 7000),
       cloud(a, room, layout) {
         const s = simulationOf(a);
-        if (!s) return inCore(room.n, MATCH.points(a).seeds);
-        return layout === "hill" ? hill(room, s, room.box("hill")) : layout === "piles" ? piles(room, s, room.box("piles")) : waiting(room.n, s.matches);
+        if (!s) return inHands(room.n, MATCH.points(a).seeds);
+        return layout === "hill" ? hill(room, s, room.box("hill")) : piles(room, s, room.box("piles"));
       },
-      live({ a }) {
-        if (!simulationOf(a)) return undefined;
-        return (t) => {
-          const sample = sampleAt(a, t);
-          if (!sample) return "";
-          if (simulated(t) >= 1) return "Sorting the matches by result";
-          return `One of them: ${sample.map((m) => `${mapName(m.map)} ${m.us}–${m.them}`).join(", ")}`;
-        };
+      work({ a }) {
+        const s = simulationOf(a);
+        return s && countingMatches(s);
       },
     }),
     stage("result", {
       timing: "result",
       Chart: ResultChart,
+      cue: CUES.result,
       ready: (a) => !!a.simulation,
       found: undefined,
       verdict,
@@ -208,9 +214,9 @@ export const MATCH: Plan<Analysis> = {
         const s = simulationOf(a);
         return s ? board(room, s, room.box("board")) : boards(room, roundPoints(a.logs), room.box("board"), room.rem);
       },
-      live({ a }) {
+      work({ a }) {
         const learned = a.simulation?.trained_on;
-        return () => (learned ? `Best of ${a.simulation?.best_of}, learned from ${num(learned.rounds)} rounds of ${plural(learned.teams, "team")}` : "Everything in one place");
+        return nothingToCount(learned ? `Best of ${a.simulation?.best_of}, learned from ${num(learned.rounds)} rounds of ${plural(learned.teams, "team")}` : "Everything in one place");
       },
     }),
   ],

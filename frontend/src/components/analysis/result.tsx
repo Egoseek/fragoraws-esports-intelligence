@@ -81,9 +81,12 @@ export function ResultChart({ a, w, h, rem }: ChartProps<Analysis>) {
       </ul>
       <div className="absolute inset-x-0" style={{ top: box.y + board + (low ? 2.25 : 2.5) * rem }}>
         <Facts a={a} />
-        {narrow && <Next a={a} className="mt-5" />}
+        {narrow && (
+          <div className="chart-pop no-print mt-5 flex flex-wrap gap-3" style={at(1400)}>
+            <Next a={a} />
+          </div>
+        )}
       </div>
-      {!narrow && <Next a={a} className="absolute bottom-0 left-0" />}
     </div>
   );
 }
@@ -107,8 +110,8 @@ function Facts({ a }: { a: Analysis }) {
         {WHO.map((who) => {
           const best = bestMap(a, who);
           return (
-            <span key={who} className="flex gap-1">
-              <b className="truncate">{a.prep[who].name}</b> <span className="flex-none">{best ? `${mapName(best.map)}, won ${pct(best.rate)}` : "–"}</span>
+            <span key={who} className="line-clamp-2">
+              <b>{a.prep[who].name}</b> {best ? `${mapName(best.map)}, won ${pct(best.rate)}` : "–"}
             </span>
           );
         })}
@@ -133,21 +136,22 @@ function Fact({ title, moment, children }: { title: string; moment: number; chil
   );
 }
 
-function Next({ a, className }: { a: Analysis; className?: string }) {
+/** What can be done with the result. On a phone it stands below the facts, on a larger screen in the bar at the bottom. */
+export function Next({ a, size }: { a: Analysis; size?: "sm" }) {
   const [us, them] = [encodeURIComponent(a.prep.us.team_id), encodeURIComponent(a.prep.them.team_id)];
   return (
-    <div className={cn("chart-pop no-print flex flex-wrap gap-3", className)} style={at(1400)}>
-      <Button asChild className="analysis-next">
+    <>
+      <Button asChild size={size} className="analysis-next">
         <ScopedLink href={`/prep?us=${us}&them=${them}`}>
           Open Match Prep <ArrowRight />
         </ScopedLink>
       </Button>
-      <SaveResult a={a} />
-      <Button asChild variant="outline">
+      <SaveResult a={a} size={size} />
+      <Button asChild size={size} variant="outline">
         <ScopedLink href={`/assistant?kind=compare&team=${us}&team_b=${them}`}>
           <Bot /> Ask for a written AI report
         </ScopedLink>
       </Button>
-    </div>
+    </>
   );
 }

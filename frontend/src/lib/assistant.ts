@@ -1,6 +1,6 @@
 "use client";
 
-import { API_BASE, ApiError, type S } from "./api";
+import { api, API_BASE, ApiError, type S } from "./api";
 import { useApi } from "./queries";
 
 export type RunBody = S["RunRequest"];
@@ -16,7 +16,7 @@ export type ToolEvent = {
   error?: string;
   input?: unknown;
 };
-export type StatusEvent = { message: string; mode?: "claude" | "template"; model?: string | null; scope_text?: string; turn?: number };
+export type StatusEvent = { message: string; mode?: "claude" | "template"; model?: string | null; scope_text?: string; turn?: number; /** The run is paused, and the AI has finished its step. */ waits?: boolean };
 /** What the AI has written so far, several times in a second. `text` is the sentence that it writes now. */
 export type Draft = {
   characters: number;
@@ -28,6 +28,7 @@ export type Draft = {
 };
 
 export type RunEvent =
+  | { type: "run"; data: { id: string } }
   | { type: "status"; data: StatusEvent }
   | { type: "tool"; data: ToolEvent }
   | { type: "draft"; data: Draft }
@@ -86,6 +87,9 @@ export async function runAssistant(body: RunBody, onEvent: (e: RunEvent) => void
     }
   }
 }
+
+/** In a pause, the AI finishes the step that it is doing and starts no new one. */
+export const pauseRun = (id: string, paused: boolean) => api.post<void>(`/assistant/runs/${id}/pause`, { paused } satisfies S["PauseIn"]);
 
 export const KIND_LABEL: Record<ReportKind, string> = {
   team: "Team report",

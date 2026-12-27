@@ -14,6 +14,7 @@ import type { S } from "@/lib/api";
 import { mapName, num, pct, plural, side } from "@/lib/format";
 import { SIDE } from "@/lib/palette";
 import { useApi } from "@/lib/queries";
+import { useSoftRows } from "@/lib/soft-rows";
 import { cn } from "@/lib/utils";
 import { useZoneMark, ZoneTable } from "./zone-table";
 
@@ -145,6 +146,7 @@ export function KillMap({ map, kills, killSide, names, note }: { map: string; ki
   const points = useMemo(() => killPoints(shown, names), [shown, names]);
   const zones = useMemo(() => zoneRows(shown), [shown]);
   const mark = useZoneMark(zones);
+  const rows = useSoftRows<HTMLDivElement>(zones);
   if (!shown.length) return <EmptyState title={`No Operator kills on ${killSide === "attacker" ? "attack" : "defense"} on ${mapName(map)}`}>Choose both sides or another map.</EmptyState>;
   // Without the shape of the map the drawing would first have another scale and then jump.
   if (geometry.isLoading) return <LoadingKills />;
@@ -156,6 +158,7 @@ export function KillMap({ map, kills, killSide, names, note }: { map: string; ki
           className="[--map-height:clamp(22rem,43vw,40rem)] phone:[--map-height:min(96vw,40rem)]"
           ariaLabel={`Positions of ${plural(shown.length, "Operator kill")} on ${mapName(map)}. The table lists them by zone.`}
           points={points}
+          side={killSide}
           showLines
           bounds={geo?.bounds}
           outline={geo?.outline}
@@ -171,7 +174,7 @@ export function KillMap({ map, kills, killSide, names, note }: { map: string; ki
           {note && <span>{note}</span>}
         </div>
       </div>
-      <div className="min-w-0">
+      <div ref={rows} className="min-w-0">
         <h3 className="text-lg leading-tight font-bold">Where the shooter stood</h3>
         <p className="mt-1 mb-3 text-sm text-muted-foreground">Point at a zone to see it on the map, click its name to keep it marked.</p>
         <ZoneTable

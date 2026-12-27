@@ -20,8 +20,8 @@ export function useMatchNumbers(us: string | undefined, them: string | undefined
 
   const [p, o, t, s] = [own(prep, ready), own(ours, ready), own(theirs, ready), own(simulation, ready)];
   const a = useMemo<Analysis | undefined>(() => (p && o && t ? { prep: p, logs: [o, t], simulation: s, check: check.data } : undefined), [p, o, t, s, check.data]);
-  const failed = [prep, ours, theirs, simulation].find((q) => q.error && !q.data);
-  return { a, failed };
+  const lost = [prep, ours, theirs, simulation].filter((q) => q.error && !q.data);
+  return { a, failed: lost.length ? { error: lost[0].error, refetch: () => lost.forEach((q) => void q.refetch()) } : undefined };
 }
 
 /** One team, with every round that it played. */

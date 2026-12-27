@@ -1,0 +1,131 @@
+/*
+ * A button that works for a moment (components/kit/work-button.tsx). While it works, a line runs along its lower edge.
+ * Then a block fills it from the left, the word "done" comes from below, and a check mark draws itself.
+ */
+.work {
+  /* The block that fills it, and the letters on that block. */
+  --work-fill: var(--foreground);
+  --work-on: var(--ink);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: color 0.2s;
+}
+.work::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--work-fill);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.42s var(--land);
+}
+.work::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentcolor;
+  opacity: 0;
+}
+.work[data-state="busy"]::after {
+  opacity: 0.8;
+}
+.work[data-state="done"] {
+  color: var(--work-on);
+}
+.work[data-state="done"]::before {
+  transform: none;
+  transform-origin: left;
+}
+
+/* The words take turns: one leaves upwards, the next one comes from below. */
+.work-words {
+  display: grid;
+  overflow: hidden;
+}
+.work-words > span {
+  grid-area: 1 / 1;
+  transition:
+    transform 0.36s var(--land),
+    opacity 0.2s;
+}
+.work-words > [data-on="false"] {
+  opacity: 0;
+  transform: translateY(100%);
+}
+.work-words > [data-on="false"]:first-child {
+  transform: translateY(-100%);
+}
+
+.work-sign {
+  display: grid;
+  place-items: center;
+}
+.work-sign > svg {
+  grid-area: 1 / 1;
+  transition:
+    transform 0.3s var(--land),
+    opacity 0.15s;
+}
+.work-check {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 3.2;
+  stroke-dasharray: 1;
+}
+.work-sign > .work-check {
+  stroke-dashoffset: 1;
+}
+.work[data-state="done"] .work-check {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.36s 0.14s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.work-sign > .work-alert,
+.work:is([data-state="done"], [data-state="failed"]) .work-sign > :first-child {
+  opacity: 0;
+  transform: translateY(70%);
+}
+.work[data-state="failed"] .work-sign > .work-alert {
+  opacity: 1;
+  transform: none;
+}
+
+/* A link that takes the place of such a button: the block of the button leaves it. */
+.work-arrived::before {
+  animation: work-leave 0.5s 0.08s var(--land) backwards;
+}
+.work-arrived > .work-check {
+  animation: draw 0.4s 0.2s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+@keyframes work-leave {
+  from {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .work[data-state="busy"]::after {
+    /* Work that is done at once does not show it. */
+    animation: work-run 1s 0.12s cubic-bezier(0.5, 0, 0.3, 1) infinite backwards;
+  }
+}
+@keyframes work-run {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  50% {
+    transform: none;
+    transform-origin: left;
+  }
+  50.01% {
+    transform: none;
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}

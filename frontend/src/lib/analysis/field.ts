@@ -1,10 +1,12 @@
+import { heldAt, type Held } from "../robot/film";
 import { chance, cloud, type Cloud } from "./layouts";
-import { clamp, LIGHT, LINE, Lines, mix, type Light, type Look, type Move, type Place } from "./look";
+import { clamp, drawSent, drawStreams, handsOf, LINE, Lines, mix, type Hands, type Light, type Look, type Move, type Place } from "./look";
 
 /**
- * The light of the analysis screen: the points of the charts, the core between the emblems, and the line that reads a
- * chart. The graphics card draws it with WebGL. Without one, a flat canvas shows the same points and lines without the
- * glow. It lies above the charts and only adds light. What it looks like is up to a look, see look.ts.
+ * The light of the analysis screen: the points of the charts, the streams between the emblems and the robot, and the
+ * line that reads a chart. The graphics card draws it with WebGL. Without one, a flat canvas shows the same points and
+ * lines without the glow. It lies above the charts and the robot, and only adds light. What it looks like is up to a
+ * look, see look.ts.
  */
 
 /** The points of the chart, and those of the last one on their way out. */
@@ -17,16 +19,16 @@ const isLit = ({ n, look }: Cloud) => {
 };
 
 /** The points as they are in the middle of a movement, as the start of the next one. */
-function freeze(look: Look, m: Move, place: Place, turn: number): Cloud {
+function freeze(look: Look, m: Move, hands: Hands): Cloud {
   const { to } = m;
   if (m.time >= m.ms) return to;
   const n = to.n;
   const c: Cloud = { n, place: new Float32Array(n * 4), look: new Float32Array(n * 4), size: new Float32Array(n), delay: to.delay };
   const now = new Array<number>(7);
   for (let i = 0; i < n; i++) {
-    look.pointAt(m, i, place, turn, now);
-    c.place[i * 4] = now[0];
-    c.place[i * 4 + 1] = now[1];
+    look.pointAt(m, i, hands, now);
+    // The third number says to which hand a point belongs.
+    c.place.set([now[0], now[1], to.place[i * 4 + 2]], i * 4);
     c.look.set([now[2], now[3], now[4], now[5]], i * 4);
     c.size[i] = now[6];
   }
@@ -57,8 +59,9 @@ layout(location = 6) in float aDelay;
 // Two numbers by chance, always the same for the same point.
 layout(location = 7) in vec2 aLuck;
 uniform float uScale;
-uniform vec3 uCore;
-uniform float uTurn;
+// The left and the right hand of the robot, and how far around them there are points.
+uniform vec4 uHands;
+uniform float uGrip;
 // How far the movement is, the part of it in which the points leave one after another, 1 for "via", 1 for "driven".
 uniform vec4 uMove;
 // The line that reads the chart: 1 from both sides or 2 from the left, its place, the middle, 1 when unread points are gray.
@@ -70,6 +73,7 @@ out float vHalf;
 out float vSide;
 
 #define GRAY vec3(.56, .6, .64)
+vec2 hand(float side) { return side > .5 ? uHands.zw : uHands.xy; }
 float way() { return clamp((uMove.x - aDelay * uMove.y) / (1. - uMove.y), 0., 1.); }
 bool isRead(vec2 at) { return uScan.x > 0. && at.y > uTop; }
 // So many pixels does the line still have to go to this point.
@@ -171,20 +175,14 @@ void main() {
     + (texture(uImage, vAt + uStep * 3.231) + texture(uImage, vAt - uStep * 3.231)) * .0703;
 }`;
 
-const finalFragment = ({ glow: [near, far], halo }: Look) => `${HEAD}
+const finalFragment = ({ glow: [near, far] }: Look) => `${HEAD}
 uniform sampler2D uSharp;
 uniform sampler2D uNear;
 uniform sampler2D uFar;
-uniform vec2 uView;
-uniform vec3 uCore;
-uniform float uHalo;
 in vec2 vAt;
 out vec4 color;
 void main() {
   vec3 c = texture(uSharp, vAt).rgb + texture(uNear, vAt).rgb * ${near} + texture(uFar, vAt).rgb * ${far};
-  vec2 away = (vec2(vAt.x, 1. - vAt.y) * uView - uCore.xy) / uCore.z;
-  float d = dot(away, away);
-  c += ${LIGHT} * uHalo * (${halo});
   // Too much light turns white.
   float most = max(c.r, max(c.g, c.b));
   c = min(c + max(0., most - 1.) * .45, vec3(1.));
@@ -198,7 +196,7 @@ type Painter = {
   size(w: number, h: number, scale: number): void;
   /** New points. */
   load(set: keyof Points, move: Move): void;
-  paint(p: { place: Place; points: Points; lines: Lines; light: Light; /** The angle of the cube. */ turn: number; /** The strength of the light around the core. */ halo: number }): void;
+  paint(p: { place: Place; hands: Hands; points: Points; lines: Lines; light: Light }): void;
   drop(): void;
 };
 
@@ -324,8 +322,7 @@ function graphicsPainter(gl: WebGL2RenderingContext, look: Look): Painter {
       targets = [target(W, H), target(...part(4)), target(...part(4)), target(...part(12)), target(...part(12))];
     },
     load: (set, move) => sets[set].load(move),
-    paint({ place, points: moves, lines: list, turn, light, halo }) {
-      const { w, h, core } = place;
+    paint({ place: { w, h }, hands: { at: held, grip }, points: moves, lines: list, light }) {
       const [sharp, nearA, nearB, farA, farB] = targets;
       if (!sharp) return;
       into(sharp);
@@ -337,8 +334,8 @@ function graphicsPainter(gl: WebGL2RenderingContext, look: Look): Painter {
       points.use();
       points.set("uView", w, h);
       points.set("uScale", scale);
-      points.set("uCore", core.x, core.y, core.r);
-      points.set("uTurn", turn);
+      points.set("uHands", held[0].x, held[0].y, held[1].x, held[1].y);
+      points.set("uGrip", grip);
       const s = light.scan;
       points.set("uTop", s?.box.y ?? 0);
       // Before the line starts, it stands so far outside that nothing lights up.
@@ -389,9 +386,6 @@ function graphicsPainter(gl: WebGL2RenderingContext, look: Look): Painter {
       final.image("uSharp", 0, sharp);
       final.image("uNear", 1, nearA);
       final.image("uFar", 2, farA);
-      final.set("uView", w, h);
-      final.set("uCore", core.x, core.y, core.r);
-      final.set("uHalo", halo);
       into(null);
       full();
     },
@@ -423,7 +417,7 @@ function flatPainter(canvas: HTMLCanvasElement, look: Look): Painter {
       canvas.height = Math.round(h * scale);
     },
     load() {},
-    paint({ place, points, lines, turn, light }) {
+    paint({ place, hands, points, lines, light }) {
       c.setTransform(scale, 0, 0, scale, 0, 0);
       c.clearRect(0, 0, place.w, place.h);
       const s = light.scan;
@@ -436,7 +430,7 @@ function flatPainter(canvas: HTMLCanvasElement, look: Look): Painter {
         const move = points[set];
         if (!move) continue;
         for (let i = 0; i < move.to.n; i++) {
-          look.pointAt(move, i, place, turn, now);
+          look.pointAt(move, i, hands, now);
           const [x, y, r, g, b, a, size] = now;
           if (a < 0.02) continue;
           const next = set === "now" && unread(x, y) ? color(0.56, 0.6, 0.64, look.unread(a)) : color(r, g, b, a);
@@ -482,11 +476,11 @@ export function createField(canvas: HTMLCanvasElement, look: Look, lost: () => v
   const painter = gl ? graphicsPainter(gl, look) : flatPainter(canvas, look);
   canvas.addEventListener("webglcontextlost", lost);
   const lines = new Lines();
-  const drawLines = look.start();
   // The light does not come and go at once.
-  const eased = { flow: 0, out: 0, rain: 0, work: 0 };
-  let turn = 0;
+  const eased = { out: 0, rain: 0 };
+  let flow = 0;
   let place: Place | undefined;
+  let held: Held = heldAt("performance", 0);
   let points: Points | undefined;
 
   const move = (set: keyof Points, from: Cloud, to: Cloud, ms: number, { spread = 0.5, via = false, driven = false, rise = 0 }: How = {}): Move => {
@@ -509,7 +503,7 @@ export function createField(canvas: HTMLCanvasElement, look: Look, lost: () => v
     },
     /** The next chart. Its points come from the last one, or they appear while those of the last one go out. */
     go(to: Cloud, ms: number, how: How = {}) {
-      const from = points && place && points.now.to.n === to.n ? freeze(look, points.now, place, turn) : undefined;
+      const from = points && place && points.now.to.n === to.n ? freeze(look, points.now, handsOf(place, held)) : undefined;
       if (look.flies || how.glide) points = { ...points, now: move("now", from ?? to, to, ms, how) };
       else {
         const nothing = cloud(to.n);
@@ -523,21 +517,28 @@ export function createField(canvas: HTMLCanvasElement, look: Look, lost: () => v
       points.now.time = part * points.now.ms;
       points.now.spread = 1 / (1 + air);
     },
-    /** `dt`: milliseconds since the last picture, 0 in a pause. `still`: no movement at all. */
-    draw(dt: number, light: Light, still = false) {
+    /**
+     * `dt`: milliseconds since the last picture, 0 in a pause. `has`: where the robot holds the data. `still`: no
+     * movement at all.
+     */
+    draw(dt: number, light: Light, has: Held & { /** The comparison falls to the chart, from 0 to 1. */ sent?: number }, still = false) {
       if (!place || !points) return;
+      held = has;
       const ease = still ? 1 : 1 - Math.exp(-dt / look.ease);
-      for (const key of ["flow", "out", "rain", "work"] as const) eased[key] = mix(eased[key], light[key], ease);
+      for (const key of ["out", "rain"] as const) eased[key] = mix(eased[key], light[key], ease);
       const { now, last } = points;
       if (!still) {
         if (!now.driven) now.time += dt;
         if (last && (last.time += dt) >= last.ms) points.last = undefined;
       }
+      flow += (dt / 1000) * look.speed;
       const shown = { ...light, ...eased };
+      const hands = handsOf(place, held);
       lines.n = 0;
-      const core = drawLines(lines, place, shown, dt, still);
-      turn = core.turn;
-      painter.paint({ place, points, lines, light: shown, ...core });
+      drawStreams(lines, place, held, shown, flow);
+      look.lines(lines, place, hands, shown, flow);
+      if (has.sent !== undefined) drawSent(lines, place, has.sent);
+      painter.paint({ place, hands, points, lines, light: shown });
     },
     drop() {
       canvas.removeEventListener("webglcontextlost", lost);

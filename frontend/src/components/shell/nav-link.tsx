@@ -13,7 +13,7 @@ type Look = "bar" | "list";
 
 const LOOK: Record<Look, { base: string; active: string }> = {
   bar: {
-    base: "relative block h-8 px-[clamp(0.3rem,0.38vw,0.8rem)] text-sm leading-8 whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:text-foreground",
+    base: "relative block h-8 px-[clamp(0.3rem,0.38vw,0.8rem)] text-sm leading-8 whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:text-foreground min-[1535px]:max-[1640px]:px-[0.33vw]",
     active: "font-semibold text-ink hover:text-ink",
   },
   list: {

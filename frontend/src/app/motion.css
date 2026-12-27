@@ -8,6 +8,8 @@
  * - A part of the page opens when the reader gets to it: its white line goes from the seam to both sides, its title and
  *   its rows come up, and its bars grow from the line where they begin. src/lib/opening.ts says when. Every part
  *   opens once: nothing moves again on the way back up.
+ * - The side of a map changes (both, attack, defense): a ring of light runs over the map from the spawn of that side,
+ *   and the drawing changes where it passes (src/lib/map-change.ts). The rows next to the map follow (lib/soft-rows.ts).
  * - Lists and filters unfold from their button, the menu and the search slide in from their edge.
  * - Everything can be read and used after a moment. Readers who asked their system for less motion get none (see the
  *   rule in globals.css), and paper has none.

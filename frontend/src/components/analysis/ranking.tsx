@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { passes, SCANS } from "@/lib/analysis/script";
+import type { Work } from "@/lib/analysis/run";
+import { passes, scanned, SCANS } from "@/lib/analysis/script";
 import { cn } from "@/lib/utils";
-import type { Tone } from "./chart-parts";
+import { at, type Tone } from "./chart-parts";
 import { Count, useMoments } from "./clock";
 
 export type Row = { key: string; name: string; tone: Tone; /** One value for each measure. */ values: readonly (number | null)[] };
@@ -13,8 +14,20 @@ const STARTS = SCANS.players.map((_, i) => passes("players", 0, i));
 /** How long a stage with so many measures takes. */
 export const rankingMs = (measures: number) => (measures < STARTS.length ? STARTS[measures] : 5000);
 
-/** What is sorted at this moment. */
-export const sortingBy = (measures: readonly Measure[]) => (time: number) => `Sorting by ${measures[Math.max(0, STARTS.slice(0, measures.length).filter((ms) => time >= ms).length - 1)].label.toLowerCase()}`;
+/** Every name is read once for each measure, the best one first, as the line of light goes down the list. */
+export function ranking(rows: readonly Row[], measures: readonly Measure[]): Work | undefined {
+  if (!rows.length) return undefined;
+  const lists = measures.map((_, m) => [...rows].sort((x, y) => (y.values[m] ?? 0) - (x.values[m] ?? 0)));
+  return {
+    total: rows.length * measures.length,
+    passed: (time) => measures.reduce((sum, _, m) => sum + scanned("players", time, m), 0) * rows.length,
+    read(k) {
+      const m = Math.floor(k / rows.length);
+      const { name, values } = lists[m][k % rows.length];
+      return `Sorting by ${measures[m].label.toLowerCase()}: ${name}, ${values[m] === null ? "no data" : measures[m].show(values[m])}`;
+    },
+  };
+}
 
 /** A list, best first. It is sorted anew for each measure. */
 export function Ranking({ rows, measures, wide, children }: { rows: readonly Row[]; measures: readonly Measure[]; /** Long names. */ wide?: boolean; children: ReactNode }) {
@@ -42,7 +55,7 @@ export function Ranking({ rows, measures, wide, children }: { rows: readonly Row
               <span className={cn("type-figure tabular w-5 text-right text-base", place === 0 ? "text-foreground" : "text-faint")}>{place + 1}</span>
               <span className={cn("type-wide truncate text-sm", wide ? "w-[clamp(7.5rem,20vw,16rem)]" : "w-[clamp(5.5rem,11vw,9rem)]")}>{row.name}</span>
               <span className="player-bar">
-                <i data-tone={row.tone} style={{ width: `${(values[measure][i] / most) * 100}%`, animationDelay: `${Math.round((places[0][i] / rows.length) * 900 + 150)}ms` }} />
+                <i data-tone={row.tone} style={{ ...at((places[0][i] / rows.length) * 900 + 150), width: `${(values[measure][i] / most) * 100}%` }} />
               </span>
               <span className="type-figure w-14 text-right text-lg">
                 {row.values[measure] === null ? "–" : <Count key={measure} to={values[measure][i]} at={moment} ms={620} show={measures[measure].show} />}

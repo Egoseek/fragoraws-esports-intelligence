@@ -15,22 +15,13 @@ import type { S } from "@/lib/api";
 import { date, DASH, mapName, num, plural, points } from "@/lib/format";
 import { useOutlines, type Outline } from "@/lib/outlines";
 import { INK } from "@/lib/palette";
-import { currentMaps } from "@/lib/prep";
+import { currentMaps, isClearMap, mapRecord, mapVerdict, SITES_NOTE, sitesOf } from "@/lib/prep";
 import { cn } from "@/lib/utils";
 
 type Prep = S["PrepOut"];
 type PrepMap = S["PrepMap"];
 type Who = "us" | "them";
 
-const clear = (m: PrepMap): m is PrepMap & { edge: Who } => m.edge === "us" || m.edge === "them";
-const record = (t: S["PrepMapTeam"]) => `${t.maps_won}–${t.maps - t.maps_won}`;
-
-/** Where one team plants on a map, and how the other one retakes these sites. */
-function sitesOf(d: Prep, map: string, attacker: Who) {
-  const rows = d.sites.filter((s) => s.map === map).map((s) => ({ site: s.site, plants: attacker === "them" ? s.their_plants : s.our_plants, retakes: attacker === "them" ? s.our_retakes : s.their_retakes }));
-  const all = rows.reduce((n, r) => n + r.plants.n, 0);
-  return { all, rows: rows.map((r) => ({ ...r, share: all ? r.plants.n / all : 0 })) };
-}
 
 /** Bomb sites on the outline. The area of a dot is the site's share of the plants. */
 export function SiteDots({ outline, shares, color, box = [178, 150] }: { outline: Outline; shares: { site: string; share: number }[]; color: string; /** About the size of the drawing on the screen, in pixels. */ box?: [number, number] }) {
@@ -98,9 +89,7 @@ export function MapBoard({ d }: { d: Prep }) {
         {sites("us", 10)}
         {row(12, `${d.them.name}: most played composition`)}
       </div>
-      <Note>
-        Few rounds per site: use this to choose what to watch, not as proof. Plants without a logged site are left out. The match feed has no map picks and bans, so this page does not predict the veto. It shows what each team has played and how it went.
-      </Note>
+      <Note>{SITES_NOTE}</Note>
       {rest.length > 0 && <OtherMaps d={d} maps={rest} />}
     </Section>
   );
@@ -108,12 +97,12 @@ export function MapBoard({ d }: { d: Prep }) {
 
 function MapColumn({ d, m, column, attacker, outline, reach }: { d: Prep; m: PrepMap; column: number; attacker: Who; outline: Outline | undefined; reach: number }) {
   const agents = useAgents();
-  const [open, setOpen] = useState(clear(m)); // phones only: the other maps show their first numbers
+  const [open, setOpen] = useState(isClearMap(m)); // phones only: the other maps show their first numbers
   const comp = d.them.comps.find((c) => c.map === m.map);
-  const verdict = clear(m) ? `${d[m.edge].name} clearly stronger` : !m.us || !m.them ? `Only ${m.us ? d.us.name : d.them.name} played it` : m.edge === "even" ? "No clear difference" : `Fewer than ${d.min_maps} maps`;
+
   const name = mapName(m.map);
   return (
-    <article data-pieces className="map-column" data-edge={clear(m) ? m.edge : undefined} data-open={open ? "" : undefined} style={{ gridColumn: column }} aria-label={name}>
+    <article data-pieces className="map-column" data-edge={isClearMap(m) ? m.edge : undefined} data-open={open ? "" : undefined} style={{ gridColumn: column }} aria-label={name}>
       <div className="map-head" style={{ gridRow: 1 }}>
         <div className="map-drawing">
           {outline && (
@@ -125,7 +114,7 @@ function MapColumn({ d, m, column, attacker, outline, reach }: { d: Prep; m: Pre
         <h3 className="type-wide">
           <MapLink map={m.map} className="font-bold text-current hover:text-current" />
         </h3>
-        <p>{verdict}</p>
+        <p>{mapVerdict(m, d)}</p>
         <button type="button" className="map-toggle" aria-expanded={open} aria-label={`All numbers of ${name}`} onClick={() => setOpen(!open)}>
           <ChevronDown className={cn("size-5", open && "rotate-180")} aria-hidden />
         </button>
@@ -175,7 +164,7 @@ function Rounds({ team, name, tone, lit }: { team: S["PrepMapTeam"] | null; name
         <span>{team ? `of ${num(team.rounds_played)}` : "not played"}</span>
         {team && (
           <span className="ml-auto text-foreground">
-            {record(team)}
+            {mapRecord(team)}
             <span className="sr-only"> maps</span>
           </span>
         )}
@@ -192,7 +181,7 @@ function Gap({ d, m, gap, reach }: { d: Prep; m: PrepMap; gap: NonNullable<PrepM
   return (
     <>
       {/* Turned around, so that the bar moves towards the better team's side of the page. */}
-      <GapBar diff={-gap.diff} low={-gap.high} high={-gap.low} tone={m.edge === "them" ? "them" : "us"} lit={clear(m)} reach={reach} label={label} />
+      <GapBar diff={-gap.diff} low={-gap.high} high={-gap.low} tone={m.edge === "them" ? "them" : "us"} lit={isClearMap(m)} reach={reach} label={label} />
       <p className="mt-2">
         {level ? (
           <b>Level</b>
@@ -272,23 +261,23 @@ function OtherMaps({ d, maps }: { d: Prep; maps: PrepMap[] }) {
             },
           },
           { key: "last", header: "Last played", align: "right", cell: (m) => date(m.league_last_played) },
-          { key: "us_maps", header: `${d.us.name} maps`, align: "right", cell: (m) => (m.us ? record(m.us) : DASH) },
+          { key: "us_maps", header: `${d.us.name} maps`, align: "right", cell: (m) => (m.us ? mapRecord(m.us) : DASH) },
           { key: "us_rounds", header: "Rounds won", align: "right", cell: (m) => rounds(m.us) },
-          { key: "them_maps", header: `${d.them.name} maps`, align: "right", cell: (m) => (m.them ? record(m.them) : DASH) },
+          { key: "them_maps", header: `${d.them.name} maps`, align: "right", cell: (m) => (m.them ? mapRecord(m.them) : DASH) },
           { key: "them_rounds", header: "Rounds won", align: "right", cell: (m) => rounds(m.them) },
           {
             key: "gap",
             header: `${d.us.name} better | ${d.them.name} better`,
             align: "center",
             className: "min-w-52 print:min-w-24",
-            cell: (m) => (m.gap ? <GapBar diff={-m.gap.diff} low={-m.gap.high} high={-m.gap.low} tone={m.edge === "them" ? "them" : "us"} lit={clear(m)} /> : <span className="text-faint">one team only</span>),
+            cell: (m) => (m.gap ? <GapBar diff={-m.gap.diff} low={-m.gap.high} high={-m.gap.low} tone={m.edge === "them" ? "them" : "us"} lit={isClearMap(m)} /> : <span className="text-faint">one team only</span>),
           },
           {
             key: "edge",
             header: "Verdict",
             align: "right",
             className: "print:whitespace-normal",
-            cell: (m) => (clear(m) ? <b>{d[m.edge].name} clearly stronger</b> : <span className="text-muted-foreground">{m.edge === "even" ? "No clear difference" : `Fewer than ${d.min_maps} maps`}</span>),
+            cell: (m) => (isClearMap(m) ? <b>{d[m.edge].name} clearly stronger</b> : <span className="text-muted-foreground">{m.edge === "even" ? "No clear difference" : `Fewer than ${d.min_maps} maps`}</span>),
           },
           {
             key: "comp",

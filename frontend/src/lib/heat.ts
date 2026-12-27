@@ -56,10 +56,10 @@ const SIGMA = 2.6; // smoothing in cells
 const START = 0.06; // below this share of the peak nothing is drawn
 
 /**
- * The heat map as a picture (data URL) for a drawing of `width` x `height` units. The square root keeps quiet
- * areas visible next to the busiest one. Only for the browser: it needs a canvas.
+ * The heat map as a picture for a drawing of `width` x `height` units. The square root keeps quiet areas visible
+ * next to the busiest one. Only for the browser: it needs a canvas.
  */
-export function heatPicture(points: XY[], width: number, height: number, color: string): string | null {
+export function heatPicture(points: XY[], width: number, height: number, color: string): HTMLCanvasElement | null {
   if (!points.length || typeof document === "undefined") return null;
   const rows = Math.max(2, Math.round((GRID * height) / width));
   const cells = points.map((p) => ({ x: (p.x / width) * GRID, y: (p.y / height) * rows }));
@@ -88,5 +88,5 @@ export function heatPicture(points: XY[], width: number, height: number, color: 
     }
   }
   context.putImageData(picture, 0, 0);
-  return canvas.toDataURL();
+  return canvas;
 }

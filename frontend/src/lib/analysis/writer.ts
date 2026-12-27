@@ -5,10 +5,10 @@ const USUAL = 13_000;
 /** From this part on, the page fills ever more slowly, so that there is room for a longer report. */
 const SURE = 0.7;
 
-/** Milliseconds: how long a letter flies, how long an empty page takes when the report is there, and the check. */
-const FLIGHT = 900;
-const PAGE = 2000;
-const CHECK = 1300;
+/** Milliseconds on a watch: how long a letter flies, how long an empty page takes when the report is there, and the check. */
+const FLIGHT = 700;
+const PAGE = 1400;
+const CHECK = 900;
 
 const START: Writing = { written: 0, air: 0.02, check: 0 };
 
@@ -26,6 +26,8 @@ export function createWriter() {
     get: () => now,
     /** The page is full and checked. */
     over: () => now.check >= 1,
+    /** How far that is, from 0 to 1. As long as the report is not there, nobody knows how long it will be. */
+    part: () => (told.done ? (now.written + now.check) / 2 : undefined),
     tell(characters: number, done: boolean) {
       const part = characters / USUAL;
       told = { done, part: done ? 1 : part < SURE ? part : SURE + (1 - SURE) * 0.92 * (1 - Math.exp((SURE - part) / (1 - SURE))) };

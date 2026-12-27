@@ -349,7 +349,7 @@
   visibility: hidden;
 }
 
-/* The two wings in the menu bar (lib/brand.ts). They lift a little under the mouse. */
+/* The team wings in the menu bar (lib/brand.ts). Under the mouse their tips rise, and the small pair goes up with them. */
 .brand-mark {
   flex: none;
   width: 2.625rem;
@@ -360,14 +360,18 @@
   overflow: visible;
 }
 .brand-mark path {
-  transform-origin: 47% 100%;
-  transition: rotate 0.3s var(--land);
+  transform-origin: 50% 100%;
+  transition: transform 0.3s var(--land);
 }
+/* Measured from the middle, so the wings stay together there and only their tips rise. */
 .brand:hover .brand-mark path {
-  rotate: 5deg;
+  transform: skewY(6deg);
 }
 .brand:hover .brand-mark path + path {
-  rotate: -5deg;
+  transform: skewY(-6deg);
+}
+.brand:hover .brand-mark path + path + path {
+  transform: translateY(-5px);
 }
 
 /* Middle widths: the facts take two lines. */

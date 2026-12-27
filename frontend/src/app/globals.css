@@ -277,6 +277,8 @@
   *::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
+    /* An endless one would flicker. */
+    animation-iteration-count: 1 !important;
     /* None at all, not a very short one: a script that changes a style and then measures would get the old size. */
     transition: none !important;
   }

@@ -41,8 +41,8 @@ export function SearchButton({ className }: { className?: string }) {
       className={cn("flex h-8 shrink-0 items-center gap-2 bg-muted px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground max-xl:h-10 max-xl:px-3 phone:w-10 phone:justify-center phone:bg-transparent phone:px-0 phone:text-foreground", className)}
     >
       <SearchIcon className="size-4 phone:size-5" aria-hidden />
-      <span className="xl:max-[1339px]:sr-only phone:sr-only">Search</span>
-      <kbd className="hidden border-l border-line pl-2 font-sans text-xs text-faint min-[1600px]:inline" aria-hidden>
+      <span className="xl:max-[1359px]:sr-only phone:sr-only">Search</span>
+      <kbd className="hidden border-l border-line pl-2 font-sans text-xs text-faint min-[1800px]:inline" aria-hidden>
         {mac ? "⌘ K" : "Ctrl K"}
       </kbd>
     </button>

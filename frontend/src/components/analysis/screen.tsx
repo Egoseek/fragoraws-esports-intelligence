@@ -1,29 +1,34 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from "react";
 import type { Ends, LookName } from "@/lib/analysis/look";
-import type { Run } from "@/lib/analysis/run";
-import type { ChartProps, Plan } from "@/lib/analysis/show";
+import { sceneOf, type Instead, type Run } from "@/lib/analysis/run";
+import { cueFor, type ChartProps, type Plan } from "@/lib/analysis/show";
 import type { Writer } from "@/lib/analysis/writer";
 import { opening } from "@/lib/flight";
 import { loop, REST } from "@/lib/loop";
-import { useRunView } from "./clock";
+import type { Robot } from "@/lib/robot/robot";
+import type { Cue } from "@/lib/robot/scene";
+import { useFrame, useRunView } from "./clock";
 import { LookContext } from "./emblem";
 import { FieldCanvas, usePlace } from "./field-canvas";
 import { Checklist, Findings } from "./side-lists";
 import { StageChart, StageHead } from "./stage";
 
 /**
- * An analysis between its title and its progress: the emblems with the core, the checklist, the chart of the running
- * stage, what was found, and the light above all of it. It keeps the clock of the run going.
+ * An analysis between its title and its progress: the emblems, the checklist, the chart of the running stage, what was
+ * found, and the light above all of it. It keeps the clock of the run going, and tells the robot what happens.
  */
 export function Screen<D>({
   plan,
-  a,
+  a: numbers,
   run,
+  robot,
+  doing,
   ends,
   band,
-  look = "core",
+  look = "strong",
+  begun = true,
   stuck,
   writer,
 }: {
@@ -31,27 +36,38 @@ export function Screen<D>({
   /** Missing while the numbers are loading. */
   a: D | undefined;
   run: Run;
+  robot: Robot;
+  /** What the robot does in the last stage, when the plan cannot know it. Asked before every picture. */
+  doing?: () => Cue;
   ends: Ends;
-  /** The two emblems, with a free place for the core between them. */
+  /** The two emblems, with a free place for the robot between them. */
   band: ReactNode;
   look?: LookName;
-  /** There is nothing to analyze, or it went wrong: a headline, and what takes the place of the chart. "before": it has not begun yet. */
-  stuck?: { title: string; body: ReactNode; before?: boolean };
+  /** Whose numbers it is about is chosen. */
+  begun?: boolean;
+  /** There is nothing to analyze, or it went wrong: a headline, and what takes the place of the chart. "ready": it waits for the choice. */
+  stuck?: { title: string; body: ReactNode; why: Exclude<Instead, "loading"> };
   writer?: Writer;
 }) {
   const view = useRunView(run);
   const frame = useRef<HTMLDivElement>(null);
   const { place, rem } = usePlace(frame, ends);
   const { stages } = plan;
+  // Without motion nothing is shown before the result, and that needs the numbers of all stages.
+  const a = run.calm && !view.finished ? undefined : numbers;
 
   // The clock waits until the page stands, and until the numbers of a stage are there.
-  const isReady = useEffectEvent((stage: number) => !stuck && a !== undefined && !!place && (stages[stage].ready?.(a) ?? true) && !opening());
+  const tick = useEffectEvent((passed: number) => {
+    const needed = run.calm ? stages : [stages[run.get().stage]];
+    const ready = !stuck && numbers !== undefined && !!place && needed.every((s) => s.ready?.(numbers) ?? true) && !opening();
+    run.tick(passed, ready, !!stuck);
+  });
   useEffect(() => {
     let last = performance.now();
     return loop(
       (now) => {
         // Behind the sheets nobody sees it, and the browser can put the files together undisturbed.
-        if (document.documentElement.dataset.room !== "sheets") run.tick(now - last, isReady(run.get().stage));
+        if (document.documentElement.dataset.room !== "sheets") tick(now - last);
         last = now;
       },
       () => (run.get().state === "hold" ? REST : 0),
@@ -61,20 +77,30 @@ export function Screen<D>({
     if (a !== undefined) stages.forEach((s, i) => s.lasts && run.setLength(i, s.lasts(a)));
   }, [run, stages, a]);
 
-  const chart: ChartProps<D> | undefined = a !== undefined && place ? { a, w: place.chart.w, h: place.chart.h, rem } : undefined;
+  const chart = useMemo<ChartProps<D> | undefined>(() => (a !== undefined && place ? { a, w: place.chart.w, h: place.chart.h, rem } : undefined), [a, place, rem]);
+  // What there is to read in each stage. The clock, the bar and the words follow it.
+  const works = useMemo(() => stages.map((s) => (chart ? s.work?.(chart) : undefined)), [stages, chart]);
+  useEffect(() => works.forEach((work, i) => run.setWork(i, work)), [run, works]);
+
+  const running = Math.min(view.finished, stages.length - 1);
+  useFrame(({ dt }) => {
+    const cue = doing && running === stages.length - 1 ? doing() : cueFor(stages[running], a);
+    robot.show(dt, sceneOf(run, cue, stuck?.why ?? (chart ? undefined : "loading")));
+  });
+
   return (
     <div className="analysis-field" ref={frame} data-state={view.state} data-still={view.still || undefined} data-stuck={!!stuck || undefined} data-stage={stages[view.stage].timing}>
       <LookContext value={look}>{band}</LookContext>
-      <Checklist plan={plan} a={a} run={run} view={view} begun={!stuck?.before} />
+      <Checklist plan={plan} a={a} run={run} view={view} begun={begun} />
       <div className="analysis-stage">
-        <StageHead plan={plan} view={view} chart={chart} stuck={stuck?.title} />
+        <StageHead plan={plan} run={run} view={view} chart={chart} stuck={stuck?.title} works={!!works[view.stage]} />
         <div className="stage-chart" data-part="chart">
           {stuck ? stuck.body : chart && <StageChart plan={plan} view={view} chart={chart} />}
         </div>
       </div>
       <Findings plan={plan} a={a} finished={view.finished} />
       <div className="analysis-lights" data-part="light">
-        <FieldCanvas plan={plan} a={a} run={run} place={place} rem={rem} look={look} writer={writer} stuck={!!stuck} />
+        <FieldCanvas plan={plan} a={a} run={run} robot={robot} place={place} rem={rem} look={look} writer={writer} stuck={!!stuck} />
       </div>
     </div>
   );

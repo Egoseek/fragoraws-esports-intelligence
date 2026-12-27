@@ -29,9 +29,10 @@ import { useAgents } from "@/lib/agents";
 import type { S } from "@/lib/api";
 import { DASH, date, mapName, num, pct, plural, prettyId, shortDate, side as sideName } from "@/lib/format";
 import { HEAT, INK, SERIES, SIDE } from "@/lib/palette";
-import { useApi, useFilters, useOurs } from "@/lib/queries";
+import { useApi, useFilters, useOurs, useSettled } from "@/lib/queries";
 import { useScope } from "@/lib/scope";
 import { ZONE_NOTE } from "@/lib/sites";
+import { useSoftRows } from "@/lib/soft-rows";
 import { markTip, tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
 
@@ -631,6 +632,7 @@ function Positions({ choice, map, maps, ability, abilities }: { choice: Choice; 
     phase,
     precise_only: precise || undefined,
   });
+  const side = useSettled(choice.side, q);
 
   return (
     <Section
@@ -712,7 +714,7 @@ function Positions({ choice, map, maps, ability, abilities }: { choice: Choice; 
             </EmptyState>
           }
         >
-          {(d) => <PositionPlot d={d} mode={mode} side={choice.side} />}
+          {(d) => <PositionPlot d={d} mode={mode} side={side} />}
         </QueryView>
       )}
     </Section>
@@ -722,6 +724,7 @@ function Positions({ choice, map, maps, ability, abilities }: { choice: Choice; 
 function PositionPlot({ d, mode, side }: { d: S["UtilityPositions"]; mode: "points" | "density"; side?: Side }) {
   const agents = useAgents();
   const mark = useZoneMark(d.zones);
+  const rows = useSoftRows<HTMLDivElement>(d.zones);
   const geometry = useApi<S["MapGeometryOut"]>(`/maps/${encodeURIComponent(d.map)}/geometry`, undefined, { staleTime: 60 * 60_000 });
   const g = geometry.data?.map === d.map ? geometry.data : null;
   const heatColor = side ? SIDE[side] : HEAT;
@@ -797,6 +800,7 @@ function PositionPlot({ d, mode, side }: { d: S["UtilityPositions"]; mode: "poin
             className="[--map-height:clamp(22rem,43vw,40rem)] phone:[--map-height:min(96vw,40rem)]"
             ariaLabel={`${mapName(d.map)} from above, with the positions of ${num(d.count)} ability uses. The zones next to it have the same uses in numbers.`}
             points={points}
+            side={side ?? "all"}
             mode={mode}
             showLines={mode === "points"}
             densityColor={heatColor}
@@ -828,7 +832,7 @@ function PositionPlot({ d, mode, side }: { d: S["UtilityPositions"]; mode: "poin
           </Flag>
         )}
       </div>
-      <div className="min-w-0">
+      <div ref={rows} className="min-w-0">
         <h3 className="text-lg leading-tight font-bold">Uses by zone</h3>
         <p className="mt-1 mb-3 text-sm text-muted-foreground">
           {d.zones.length === MAX_ZONES && `The ${MAX_ZONES} zones with the most uses. `}

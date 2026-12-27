@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCalm } from "@/lib/calm";
 import { heatColors, heatPicture } from "@/lib/heat";
+import { DOT_OPACITY, LINE_OPACITY, mapChange, warmUp, type MapChange } from "@/lib/map-change";
 import type { Outline } from "@/lib/outlines";
-import { INK, MAP, SERIES } from "@/lib/palette";
+import { INK, MAP, SERIES, SIDE } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 /** `cross` marks the second position, for example the place where the victim died. `id` is for choosing the point from outside. */
@@ -22,6 +24,13 @@ const REACH = 24; // screen pixels: how far from a point the pointer still picks
 const order = (i: number, part = "") => ({ "data-duel": part, style: { "--i": i } as CSSProperties });
 
 type Frame = { minX: number; maxX: number; minY: number; maxY: number };
+
+function scaleOf(frame: Frame, H: number, width: number, height: number): Scale & { /** World units per drawing unit. */ unit: number } {
+  const unit = (frame.maxX - frame.minX) / W;
+  return { unit, sx: (x) => (x - frame.minX) / unit, sy: (y) => (frame.maxY - y) / unit, px: 1 / (width && height ? Math.min(width / W, height / H) : 0.7) };
+}
+
+const SPAWN = { attacker: "Attacker Side Spawn", defender: "Defender Side Spawn" } as const;
 
 /** Size of the drawing on the screen, so that text keeps a readable size on phones. */
 function useSize(ref: RefObject<Element | null>, ready: boolean) {
@@ -44,6 +53,8 @@ function useSize(ref: RefObject<Element | null>, ready: boolean) {
  * Modes: points (each event, optional line to a second position) or density (a smooth heat map).
  * It is as wide as its box and at most 80% of the window high; `[--map-height:…]` in `className` changes that. A
  * `bare` one is exactly that high, so that the page does not jump when another map is chosen.
+ * With `side`, another choice does not just replace the drawing: a ring of light starts at the spawn of each side that
+ * is shown now, and the marks change where it passes (lib/map-change.ts).
  */
 export function MapPlot({
   points,
@@ -57,6 +68,8 @@ export function MapPlot({
   showLines = false,
   overlay,
   bare,
+  side,
+  ring,
   active,
   onActive,
   className,
@@ -75,6 +88,10 @@ export function MapPlot({
   overlay?: (scale: Scale) => ReactNode;
   /** On the page itself: no ground around the map. */
   bare?: boolean;
+  /** Whose marks are drawn. */
+  side?: "all" | "attacker" | "defender";
+  /** The color of the rings when the marks do not have the colors of the sides. */
+  ring?: string;
   /** The `id` of a point that is chosen outside, for example in a list next to the map. */
   active?: string | number | null;
   /** The point under the pointer, or null. */
@@ -122,31 +139,67 @@ export function MapPlot({
   const { width, height } = useSize(svg, frame !== null);
   const labels = choice ?? width >= 480;
   const H = frame ? Math.round((W * (frame.maxY - frame.minY)) / (frame.maxX - frame.minX)) : 0;
+  const scale = useMemo(() => frame && scaleOf(frame, H, width, height), [frame, H, width, height]);
   const heat = useMemo(() => {
     if (mode !== "density" || !frame) return null;
-    const unit = (frame.maxX - frame.minX) / W;
-    return heatPicture(
-      points.map((p) => ({ x: (p.x - frame.minX) / unit, y: (frame.maxY - p.y) / unit })),
-      W,
-      H,
-      densityColor,
-    );
+    const { sx, sy } = scaleOf(frame, H, 0, 0);
+    const places = points.map((p) => ({ x: sx(p.x), y: sy(p.y) }));
+    const canvas = heatPicture(places, W, H, densityColor);
+    return canvas && { canvas, href: canvas.toDataURL(), id: [densityColor, places.length, places.reduce((sum, p) => sum + p.x * p.y, 0)].join() };
   }, [mode, points, frame, H, densityColor]);
 
-  if (!frame) return <div className={cn("grid h-64 place-items-center bg-card text-sm text-muted-foreground", className)}>No positions</div>;
+  // The next drawing, its size, and the places where the rings start.
+  const calm = useCalm();
+  const next = useMemo(() => {
+    if (!side || !scale || !width || !height) return null;
+    const { sx, sy, unit } = scale;
+    const from = (s: keyof typeof SPAWN) => {
+      const spawn = callouts?.find((c) => c.zone === SPAWN[s]);
+      return { x: spawn ? sx(spawn.x) : W / 2, y: spawn ? sy(spawn.y) : H / 2, color: ring ?? SIDE[s] };
+    };
+    return {
+      picture: {
+        marks: mode === "points" ? points.map((p) => ({ x: sx(p.x), y: sy(p.y), r: radius(p, scale.px), color: p.color, end: showLines ? endOf(p, scale) : undefined })) : [],
+        heat,
+      },
+      view: { width, height, W, H, floor: outline ? { d: outline.path, x: sx(outline.min_x), y: sy(outline.max_y), scale: outline.unit / unit } : null },
+      waves: calm ? [] : side === "all" ? [from("attacker"), from("defender")] : [from(side)],
+    };
+  }, [side, ring, scale, width, height, H, callouts, mode, points, showLines, heat, outline, calm]);
+  const change = useRef<MapChange | null>(null);
+  const marks = useRef<SVGGElement>(null);
+  const heatImage = useRef<SVGImageElement>(null);
+  const stage = useCallback((canvas: HTMLCanvasElement) => {
+    // As long as it moves, it stands in the place of the drawing of the page.
+    const own = mapChange(canvas, (moving) => {
+      for (const e of [marks.current, heatImage.current]) if (e) e.style.visibility = moving ? "hidden" : "";
+    });
+    change.current = own;
+    const cool = warmUp(canvas);
+    return () => {
+      cool();
+      own.stop();
+      change.current = null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (next) change.current?.show(next.picture, next.view, next.waves);
+  }, [next]);
 
-  const unit = (frame.maxX - frame.minX) / W; // world units per drawing unit
-  const sx = (x: number) => (x - frame.minX) / unit;
-  const sy = (y: number) => (frame.maxY - y) / unit;
-  const px = 1 / (width && height ? Math.min(width / W, height / H) : 0.7); // drawing units per screen pixel
+  if (!frame || !scale) return <div className={cn("grid h-64 place-items-center bg-card text-sm text-muted-foreground", className)}>No positions</div>;
+
+  const { unit, sx, sy, px } = scale;
   const names = labels || highlightZone ? placeLabels(calloutMarks, sites ?? [], labels, highlightZone, 12 * px, sx, sy, H) : [];
   const shape = outline && {
     d: outline.path,
     fillRule: "evenodd" as const,
     transform: `translate(${sx(outline.min_x)} ${sy(outline.max_y)}) scale(${outline.unit / unit})`,
   };
-  const dot = (p: PlotPoint) => (p.r ?? 4) * Math.max(px, 1.1);
-  const line = (p: PlotPoint) => p.x2 !== null && p.x2 !== undefined && p.y2 !== null && p.y2 !== undefined && { x1: sx(p.x), y1: sy(p.y), x2: sx(p.x2), y2: sy(p.y2) };
+  const dot = (p: PlotPoint) => radius(p, px);
+  const line = (p: PlotPoint) => {
+    const end = endOf(p, scale);
+    return end && { x1: sx(p.x), y1: sy(p.y), x2: end.x, y2: end.y };
+  };
 
   const onMove = (e: MouseEvent<SVGSVGElement>) => {
     const matrix = mode === "points" ? svg.current?.getScreenCTM() : null;
@@ -231,51 +284,55 @@ export function MapPlot({
 
   return (
     <div ref={box} className={cn("relative w-full phone:flex phone:flex-col", className)}>
-      <svg
-        ref={svg}
-        viewBox={`0 0 ${W} ${H}`}
-        className={cn("w-full", bare ? "h-(--map-height,32rem)" : "h-auto max-h-(--map-height,max(24rem,80vh))")}
-        style={bare ? undefined : { background: ground }}
-        role="img"
-        aria-label={ariaLabel}
-        onMouseMove={onMove}
-        onMouseLeave={leave}
-      >
-        {shape && (
-          <>
-            <clipPath id={clip}>
-              <path {...shape} clipRule="evenodd" />
-            </clipPath>
-            <path {...shape} fill={MAP.floor} />
-          </>
-        )}
-        {heat && <image href={heat} width={W} height={H} preserveAspectRatio="none" clipPath={shape ? `url(#${clip})` : undefined} />}
-        {shape && <path {...shape} fill="none" stroke={MAP.wall} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-        {overlay && labelLayer}
-        {mode === "points" && (
-          <g opacity={chosenLine ? (chosen.cross ? 0.22 : 0.45) : 1} className="transition-opacity duration-150">
-            {showLines &&
-              points.map((p, i) => {
-                const ends = line(p);
-                return ends && <line key={`l${i}`} {...ends} {...(p.cross ? order(i) : {})} pathLength={1} stroke={p.color} strokeOpacity={p.cross ? 0.8 : 0.38} strokeWidth={(p.cross ? 1.5 : 1.2) * px} />;
-              })}
-            {points.map((p, i) => p.cross && <g key={`x${i}`} {...order(i, "end")}>{cross(p)}</g>)}
-            {points.map((p, i) => (
-              <circle key={i} {...(p.cross ? order(i) : {})} cx={sx(p.x)} cy={sy(p.y)} r={dot(p)} fill={p.color} fillOpacity={p.cross ? 1 : 0.88} stroke={INK.surface} strokeWidth={px} />
-            ))}
-          </g>
-        )}
-        {overlay?.({ sx, sy, px })}
-        {!overlay && labelLayer}
-        {chosen && (
-          <g pointerEvents="none">
-            {chosenLine && <line {...chosenLine} stroke={chosen.cross ? chosen.color : INK.primary} strokeWidth={(chosen.cross ? 3 : 2) * px} strokeLinecap="round" />}
-            {cross(chosen, true)}
-            {chosen.cross && <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen)} fill={chosen.color} />}
-            <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen) + 4 * px} fill="none" stroke={INK.primary} strokeWidth={2 * px} />
-          </g>
-        )}
-      </svg>
+      <div className="relative">
+        <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 size-full" style={bare ? undefined : { background: ground }} aria-hidden>
+          {shape && (
+            <>
+              <clipPath id={clip}>
+                <path {...shape} clipRule="evenodd" />
+              </clipPath>
+              <path {...shape} fill={MAP.floor} />
+            </>
+          )}
+          {heat && <image ref={heatImage} href={heat.href} width={W} height={H} preserveAspectRatio="none" clipPath={shape ? `url(#${clip})` : undefined} />}
+          {shape && <path {...shape} fill="none" stroke={MAP.wall} strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {side && <canvas ref={stage} className="pointer-events-none absolute inset-0 size-full" aria-hidden />}
+        <svg
+          ref={svg}
+          viewBox={`0 0 ${W} ${H}`}
+          className={cn("relative w-full", bare ? "h-(--map-height,32rem)" : "h-auto max-h-(--map-height,max(24rem,80vh))")}
+          role="img"
+          aria-label={ariaLabel}
+          onMouseMove={onMove}
+          onMouseLeave={leave}
+        >
+          {overlay && labelLayer}
+          {mode === "points" && (
+            <g ref={marks} opacity={chosenLine ? (chosen.cross ? 0.22 : 0.45) : 1} className="transition-opacity duration-150">
+              {showLines &&
+                points.map((p, i) => {
+                  const ends = line(p);
+                  return ends && <line key={`l${i}`} {...ends} {...(p.cross ? order(i) : {})} pathLength={1} stroke={p.color} strokeOpacity={p.cross ? 0.8 : LINE_OPACITY} strokeWidth={(p.cross ? 1.5 : 1.2) * px} />;
+                })}
+              {points.map((p, i) => p.cross && <g key={`x${i}`} {...order(i, "end")}>{cross(p)}</g>)}
+              {points.map((p, i) => (
+                <circle key={i} {...(p.cross ? order(i) : {})} cx={sx(p.x)} cy={sy(p.y)} r={dot(p)} fill={p.color} fillOpacity={p.cross ? 1 : DOT_OPACITY} stroke={INK.surface} strokeWidth={px} />
+              ))}
+            </g>
+          )}
+          {overlay?.({ sx, sy, px })}
+          {!overlay && labelLayer}
+          {chosen && (
+            <g pointerEvents="none">
+              {chosenLine && <line {...chosenLine} stroke={chosen.cross ? chosen.color : INK.primary} strokeWidth={(chosen.cross ? 3 : 2) * px} strokeLinecap="round" />}
+              {cross(chosen, true)}
+              {chosen.cross && <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen)} fill={chosen.color} />}
+              <circle cx={sx(chosen.x)} cy={sy(chosen.y)} r={dot(chosen) + 4 * px} fill="none" stroke={INK.primary} strokeWidth={2 * px} />
+            </g>
+          )}
+        </svg>
+      </div>
       {calloutMarks.length > 0 && (
         <button
           type="button"
@@ -297,6 +354,12 @@ export function MapPlot({
     </div>
   );
 }
+
+/** The size of a dot in drawing units: a little larger on small screens. */
+const radius = (p: PlotPoint, px: number) => (p.r ?? 4) * Math.max(px, 1.1);
+
+/** The other end of the line of a point, if it has one. */
+const endOf = (p: PlotPoint, { sx, sy }: Scale) => (p.x2 !== null && p.x2 !== undefined && p.y2 !== null && p.y2 !== undefined ? { x: sx(p.x2), y: sy(p.y2) } : undefined);
 
 /** The steps of the heat map from few to many. `what` names the counted things, e.g. "deaths". */
 export function HeatLegend({ color, what }: { color: string; what: string }) {

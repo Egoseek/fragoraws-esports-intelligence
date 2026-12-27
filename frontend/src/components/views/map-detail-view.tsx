@@ -250,6 +250,7 @@ function Fights({ d }: { d: Detail }) {
               className="[--map-height:clamp(22rem,43vw,40rem)] phone:[--map-height:min(96vw,40rem)]"
               ariaLabel={`${mapName(d.map)} from above. ${text}`}
               points={points}
+              side={layer === "plants" ? "all" : killSide}
               mode={layer === "deaths" ? "density" : "points"}
               densityColor={densityColor}
               showLines={layer === "first_kills"}

@@ -1,19 +1,12 @@
-import { WHO, type Analysis } from "../analysis/data";
+import { WHO, type Analysis } from "../../analysis/data";
+import { BLUE, brand, INK, LIME, mix, mono, NIGHT, ORANGE, percent, PICTURE, sign, trail } from "../parts";
+import { canvasPen, fit, fitName, widthOf, wrap, type Ink, type Pen } from "../pen";
+import { legend, row, type RowLook } from "../rows";
 import type { Content } from "./content";
 import { drawLight, scoreColors } from "./light";
-import { BLUE, brand, INK, legend, mix, ORANGE, percent, plate, plateWidth, row, sign, trail, type RowLook } from "./parts";
-import { canvasPen, fit, fitName, widthOf, wrap, type Ink, type Pen } from "./pen";
+import { plate, plateWidth } from "./parts";
 
-/** The analysis as a picture for a chat or a phone: 4 to 5, dark like the screen it comes from. */
-export const PICTURE = { w: 1080, h: 1350 } as const;
-
-const GROUND = "#08090b";
-const LINE = "#262a31";
-const TEXT = "#f3f4f2";
-const SOFT = "#b9bec6";
-const FAINT = "#8b929c";
-const TRACK = "#22262d";
-const LIME = "#c8ff2e";
+const { ground: GROUND, text: TEXT, soft: SOFT, faint: FAINT, line: LINE, track: TRACK } = NIGHT;
 const TEAM = { us: BLUE, them: ORANGE } as const;
 
 const [LEFT, RIGHT, MIDDLE] = [48, PICTURE.w - 48, PICTURE.w / 2];
@@ -21,8 +14,7 @@ const HERO = { x: 0, y: 76, w: PICTURE.w, h: 362 };
 const BALL = { x: MIDDLE, y: 238, r: 112 };
 const STRIP = { y: HERO.y + HERO.h, h: 62 };
 
-const mono = (size: number, color: string): Ink => ({ face: "mono", size, color, track: 0.06 });
-
+/** The analysis as a picture, dark like the screen it comes from. */
 export function drawPicture(c: CanvasRenderingContext2D, a: Analysis, content: Content) {
   const pen = canvasPen(c);
   const sharp = c.getTransform().a;

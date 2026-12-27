@@ -1,8 +1,10 @@
-"""Makes the typefaces of the saved analysis (picture and PDF): frontend/public/fonts/*.ttf.
+"""Makes the typefaces of saved results (picture and PDF): frontend/public/fonts/*.ttf.
 
 The website itself gets its typeface from next/font. A PDF needs ordinary font files that can be put into it, so this
-script takes fixed widths and weights out of the two variable typefaces and keeps only Latin letters. Both are
-published under the SIL Open Font License 1.1, which stands next to the results.
+script takes fixed widths and weights out of the two variable typefaces and keeps only Latin letters. JetBrains Mono
+also keeps Greek and Cyrillic, because a question to the assistant can be in any language: the other typefaces borrow
+the letters that they do not have from it. Both are published under the SIL Open Font License 1.1, which stands next
+to the results.
 
 The results are in the repository. Run this only to change them:
 
@@ -32,6 +34,7 @@ STYLES = {
 }
 
 LETTERS = [*range(0x20, 0x7F), *range(0xA0, 0x180), *map(ord, "–—‘’“”•…−×→≥≤€")]
+MORE_IN_MONO = [*range(0x370, 0x530), *map(ord, "ʻʼ←↑↓≈≠№")]
 
 
 def fetch(folder: str, name: str) -> bytes:
@@ -52,7 +55,7 @@ def main() -> None:
         options.notdef_outline = True
         options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
         subsetter = Subsetter(options)
-        subsetter.populate(unicodes=LETTERS)
+        subsetter.populate(unicodes=LETTERS + (MORE_IN_MONO if folder == MONO[0] else []))
         subsetter.subset(font)
         for table in ("STAT", "MVAR", "DSIG", "gasp"):
             if table in font:

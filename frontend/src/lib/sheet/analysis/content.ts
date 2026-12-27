@@ -1,16 +1,14 @@
-import { bestMap, latest, mapRows, offAverage, profileAxes, roundsOf, roundsWon, sharesOf, verdict, WHO, type Analysis, type Who } from "../analysis/data";
-import { mapName, num, pct, plural } from "../format";
-import { monogram } from "../monogram";
-import type { Outline } from "../outlines";
-import { edgesOf, record } from "../prep";
-import { circuitName } from "../teams";
+import { bestMap, latest, mapRows, offAverage, profileAxes, roundsOf, roundsWon, sharesOf, verdict, WHO, type Analysis, type Who } from "../../analysis/data";
+import { localDate, mapName, num, pct, plural } from "../../format";
+import { monogram } from "../../monogram";
+import type { Outline } from "../../outlines";
+import { edgesOf, record } from "../../prep";
+import { circuitName } from "../../teams";
+import { markOf, type Sign } from "../parts";
+import type { Row, Value } from "../rows";
 
-export type Value = { share: number | null; text: string };
-/** One line with a bar for each team. With `parts` the bars count something and have that many pieces. */
-export type Row = { label: string; us: Value; them: Value; parts?: Record<Who, number> };
-export type Sign = "player" | "attack" | "defense" | "round";
 export type Fact = { who: Who; sign: Sign; head: string; more: string };
-export type BestMap = { who: Who; team: string; name: string; rate: string; outline?: Outline };
+type BestMap = { who: Who; team: string; name: string; rate: string; outline?: Outline };
 export type Score = { who: Who; text: string; share: number };
 
 /** Everything that stands on the saved analysis, in words. Both sheets show the same. */
@@ -33,7 +31,6 @@ export type Content = {
   learned: string[];
   /** Which matches the numbers come from. */
   data: string;
-  /** Who may see it: the license of the real data allows only the team. */
   mark: string;
   date: string;
 };
@@ -143,7 +140,7 @@ export function contentOf(a: Analysis, outlines: Map<string, Outline>, data: str
         : undefined,
     learned: s?.trained_on ? [`${num(s.trained_on.rounds)} rounds`, plural(s.trained_on.teams, "team")] : [`${num(roundsOf(logs[0]) + roundsOf(logs[1]))} rounds`, plural(logs[0].maps.length + logs[1].maps.length, "map")],
     data: sample ? `${data}. Teams, players and results are invented` : data,
-    mark: sample ? "Fictional sample" : "Team use only",
-    date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+    mark: markOf(sample),
+    date: localDate(new Date().toISOString()),
   };
 }

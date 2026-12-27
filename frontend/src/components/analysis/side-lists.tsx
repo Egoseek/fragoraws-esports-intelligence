@@ -11,8 +11,8 @@ import { useFrame } from "./clock";
 export function Checklist<D>({ plan: { stages }, a, run, view, begun }: { plan: Plan<D>; a: D | undefined; run: Run; view: RunView; /** Before it begins, every stage is still to come. */ begun: boolean }) {
   const list = useRef<HTMLOListElement>(null);
   useFrame(({ stage }) => {
-    if (view.looking || view.finished >= stages.length) return;
-    list.current?.children[stage]?.querySelector<HTMLElement>(".check-way")?.style.setProperty("--stage", run.progress().stages[stage].toFixed(4));
+    const part = run.part();
+    if (part !== undefined) list.current?.children[stage]?.querySelector<HTMLElement>(".check-way")?.style.setProperty("--stage", part.toFixed(4));
   });
   return (
     <nav aria-label="Stages of the analysis" className="analysis-list">

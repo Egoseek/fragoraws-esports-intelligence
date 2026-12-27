@@ -14,6 +14,7 @@ import "./globals.css";
 import "./board.css";
 import "./kit.css";
 import "./motion.css";
+import "./work.css";
 import "./analysis.css";
 import "./save.css";
 import "./season.css";

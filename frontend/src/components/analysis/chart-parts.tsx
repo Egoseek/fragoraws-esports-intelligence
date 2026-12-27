@@ -1,9 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Who } from "@/lib/analysis/data";
+import { PACE } from "@/lib/analysis/script";
 import { cn } from "@/lib/utils";
 
-/** The moment (in milliseconds from the start of the stage) at which a part appears. */
-export const at = (ms: number): CSSProperties => ({ "--at": `${Math.round(ms)}ms` }) as CSSProperties;
+/** The moment of the stage at which a part appears. The page animates it by itself, with the time of a watch. */
+export const at = (ms: number): CSSProperties => ({ "--at": `${Math.round(ms / PACE)}ms` }) as CSSProperties;
 
 /** What a color stands for: a team, a side, or nothing special. */
 export type Tone = Who | "attack" | "defense" | "none";

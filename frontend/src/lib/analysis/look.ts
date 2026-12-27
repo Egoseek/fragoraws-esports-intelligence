@@ -1,15 +1,28 @@
-import { LIME, type Box, type Cloud, type Rgb, type Tip } from "./layouts";
+import { FILM, STREAM, WRITTEN, type Held, type Point } from "../robot/film";
+import { chance, LIME, type Box, type Cloud, type Rgb, type Tip } from "./layouts";
 
 /**
- * How the light of the analysis screen looks. While an AI works, streams of data run into a turning cube, and the points
- * fly through it: look-core.ts. The fixed rules have a calm look, a few thin lines that run through a ring:
- * look-ribbon.ts. Here is what both need. The canvas that they are drawn on is in field.ts.
+ * How the light of the analysis screen looks. The robot in the middle is a film (lib/robot), and this light joins it with
+ * the page: the data runs from the emblems into its hands, and from there into the chart. While an AI works, the points
+ * fly: look-strong.ts. For the fixed rules they appear quietly in their places: look-calm.ts. Here is what both need. The
+ * canvas that they are drawn on is in field.ts.
  */
-export type LookName = "core" | "ribbon";
+export type LookName = "strong" | "calm";
 
-export type Place = { w: number; h: number; core: Tip & { r: number }; tips: readonly [Tip, Tip]; /** Half the height of an emblem. */ tip: number; chart: Box; ends: Ends };
+export type Place = {
+  w: number;
+  h: number;
+  /** The upper left corner of the film, and how large one of its pixels is here. */
+  film: Tip & { scale: number };
+  /** Where the light leaves the emblems, or arrives. */
+  tips: readonly [Tip, Tip];
+  /** Half the height of an emblem. */
+  tip: number;
+  chart: Box;
+  ends: Ends;
+};
 
-/** The emblems on the left and on the right. `takes`: the light runs out of the core into it, like into the report. */
+/** The emblems on the left and on the right. `takes`: the light runs from the robot into it, like into the report. */
 export type End = { color: Rgb; takes?: boolean };
 export type Ends = readonly [End, End];
 
@@ -25,26 +38,28 @@ export type Scan = {
 };
 
 export type Light = {
-  /** From the emblems to the core, 0 to 1. */
-  flow: number;
-  /** From the core to an emblem that takes it, 0 to 1. */
+  /** From the robot into an emblem that takes it, 0 to 1. */
   out: number;
-  /** Streaks from the core to the chart, 0 to 1. Only the cube has them. */
+  /** Streaks from the hands to the chart, 0 to 1. Only the strong look has them. */
   rain: number;
-  /** One light on its way down to the chart, from 0 to 1. Only the ring has it. */
+  /** One light on its way from the hands to the chart, from 0 to 1. Only the calm look has it. */
   drop?: number;
-  /** How hard the core works, 0 to 1. */
-  work: number;
-  /** The part of the ring that is lit. */
-  ring: number;
   scan?: Scan;
 };
+
+/** The hands of the robot on this screen. Points in a hand are not farther away from its middle than `grip`. */
+export type Hands = { at: readonly [Tip, Tip]; grip: number };
+/** The spheres above the hands have this size in the film. */
+const GRIP = 46;
+
+export const onScreen = ({ film }: Place, [x, y]: Point): Tip => ({ x: film.x + x * film.scale, y: film.y + y * film.scale });
+export const handsOf = (place: Place, { hands: [left, right] }: Held): Hands => ({ at: [onScreen(place, left), onScreen(place, right)], grip: GRIP * place.film.scale });
 
 export type Look = {
   /** A program for the graphics card: where a point is now, and what it looks like. What it can use stands in field.ts. */
   points: string;
   /** The same for a flat canvas: x, y, red, green, blue, strength and size of a point. */
-  pointAt: (m: Move, i: number, place: Place, turn: number, out: number[]) => void;
+  pointAt: (m: Move, i: number, hands: Hands, out: number[]) => void;
   /** So strong is a point that was not read yet. */
   unread: (strength: number) => number;
   /** The points of a chart fly to the next one. Otherwise they go out where they are, and new ones appear. */
@@ -55,10 +70,10 @@ export type Look = {
   ease: number;
   /** How much of the narrow and of the wide glow is added to the picture. */
   glow: readonly [near: number, far: number];
-  /** The light around the core, for the graphics card. `d` is the square of the distance to it. */
-  halo: string;
-  /** Everything that is made of lines, with its own clock. `dt`: milliseconds since the last picture. */
-  start: () => (l: Lines, place: Place, light: Light, dt: number, still: boolean) => { /** The angle of the cube. */ turn: number; /** The strength of the light around the core. */ halo: number };
+  /** So quickly do the lights run, in ways per second. */
+  speed: number;
+  /** Everything that is made of lines. `flow` goes on as long as there is no pause. */
+  lines: (l: Lines, place: Place, hands: Hands, light: Light, flow: number) => void;
 };
 
 /** Points on their way from one cloud to the next one. */
@@ -68,7 +83,7 @@ export type Move = {
   ms: number;
   /** The part of the time in which the points leave one after another. */
   spread: number;
-  /** All points pass through the core. */
+  /** All points pass through the hand of their side. */
   via: boolean;
   /** The clock does not move them, but the report that they write. See `drive` in field.ts. */
   driven: boolean;
@@ -111,4 +126,66 @@ export class Lines {
       [x, y, s] = [x1, y1, s1];
     }
   }
+}
+
+/* ───────────── from the emblems into the film ───────────── */
+
+/** So many thin lines run on each side, as in the film. */
+const THREADS = 24;
+/** The lights on them: a bright head and a tail, in pixels of the film. */
+const TAIL = 46;
+
+/**
+ * The streams of data in the film begin at its sides, where it still has the color of the page. These lines continue them
+ * outwards to the emblems, and they fade out as the ones of the film appear. An emblem that takes the light gets it from
+ * the robot, in the other direction.
+ */
+export function drawStreams(l: Lines, place: Place, { streams }: Held, { out }: Light, flow: number) {
+  const { film, tips, tip: half, ends } = place;
+  tips.forEach((tip, side) => {
+    const { color, takes } = ends[side];
+    const [power, into] = takes ? [out, WRITTEN] : [streams[side], STREAM];
+    const dir = side ? -1 : 1;
+    const inFilm = (x: number) => film.x + (side ? FILM.w - x : x) * film.scale;
+    const [start, end] = [tip.x + dir * 2, inFilm(into.to)];
+    const long = (end - start) * dir;
+    // On a phone the emblems stand above the robot.
+    if (power < 0.02 || long < 12 || tip.y < film.y || tip.y > film.y + FILM.h * film.scale) return;
+    const fades = clamp((inFilm(into.from) - start) / (end - start));
+    const middle = film.y + STREAM.y * film.scale;
+    const tail = Math.min(0.5, (TAIL * Math.max(0.6, film.scale)) / long);
+    for (let i = 0; i < THREADS; i++) {
+      const id = side * 50 + i;
+      const v = ((i + 0.5) / THREADS - 0.5) * 2;
+      // They leave the emblem along its tip, and in the film they are a narrow band in another order.
+      const [first, last] = [v * half * 0.92, (chance(id + 7) - 0.5) * 2 * STREAM.wide * 0.8 * film.scale];
+      const bend = (chance(id + 30) - 0.5) * half * 0.5;
+      const back = Math.abs(v) * half * 0.5;
+      const part = (flow * (0.32 + 0.2 * chance(id + 60)) + chance(id + 90)) % 1.35;
+      const head = takes ? 1 - part : part;
+      l.curve(
+        Math.min(30, Math.max(10, Math.round(long / 12))),
+        1,
+        () => color,
+        (t) => {
+          const wave = Math.sin(t * 5 - flow * 0.9 + i) * 3 * film.scale;
+          const seen = clamp((t * long) / 18) * (1 - smooth(clamp((t - fades) / (1 - fades))));
+          // The tail follows the head.
+          const behind = takes ? t - head : head - t;
+          const lit = behind < -0.012 || behind > tail ? 0 : behind < 0 ? 1 : (1 - behind / tail) ** 2;
+          return [mix(start - dir * back * (1 - t), end, t), mix(tip.y + first, middle + last, smooth(t)) + bend * Math.sin(Math.PI * t) + wave * t, seen * power * (0.16 + 0.12 * chance(id) + 0.75 * lit)];
+        },
+      );
+    }
+  });
+}
+
+/** At its end, the robot sends the comparison down: one light falls to the chart. */
+export function drawSent(l: Lines, place: Place, sent: number) {
+  const from = onScreen(place, [FILM.w / 2, 500]);
+  const to = place.chart.y + 4;
+  const wide = Math.max(12, (to - from.y) * 0.2);
+  const head = mix(from.y - wide, to + wide * 2, sent);
+  const there = Math.sin(Math.PI * sent);
+  l.curve(20, 2, (t) => between(LIME, WHITE, t * 0.4), (t) => [from.x, mix(from.y, to, t), there * Math.exp(-(((mix(from.y, to, t) - head) / wide) ** 2) / 2)]);
 }

@@ -15,12 +15,6 @@ export type Read = { up: Pile; down: Pile };
 /** How many of the columns the line has passed at this moment. */
 const readAt = (time: number, columns: number) => Math.min(columns, Math.floor(scanned("skyline", time) * columns + 1e-6));
 
-/** The name of the column that is read now. */
-export const nowReading = (names: readonly string[], loading: (part: number) => string, end: string) => (time: number) => {
-  const at = scanned("skyline", time);
-  return at <= 0 ? loading(Math.min(1, Math.max(0, (time - 700) / 1800))) : at >= 1 ? end : (names[Math.min(names.length - 1, Math.floor(at * names.length))] ?? "");
-};
-
 /**
  * One narrow column for each map or match, the oldest on the left. The points above the line and below it are different
  * things, like attack and defense. The figures add up while one line of light reads all columns.

@@ -9,7 +9,7 @@ export function SplitScore({ name, left, right, winner, className }: { name?: Re
   const a = left ?? 0;
   const b = right ?? 0;
   const share = a + b > 0 ? (a / (a + b)) * 100 : 50;
-  const part = "flex h-full min-w-7 items-center px-2.5 font-semibold tabular";
+  const part = "flex h-full min-w-7 items-center px-2.5 font-semibold tabular transition-colors duration-300";
   return (
     <div className={cn("grid h-8.5 items-center bg-card text-sm", name !== undefined && "grid-cols-[6.25rem_1fr] gap-2 pl-3.5", className)}>
       {name !== undefined && <span className="truncate">{name}</span>}

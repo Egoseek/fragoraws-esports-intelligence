@@ -8,6 +8,7 @@ import type { Plan, Size, Stage } from "@/lib/analysis/show";
 import type { Writer } from "@/lib/analysis/writer";
 import { doingNow, type AssistantRun } from "@/lib/assistant-run";
 import { num, plural } from "@/lib/format";
+import { CUES } from "@/lib/robot/scene";
 import { cn } from "@/lib/utils";
 import { at } from "../chart-parts";
 import { useFrame } from "../clock";
@@ -208,6 +209,8 @@ function reportStage<D>(word: Word, seeds: (a: D) => number, colors: (a: D) => r
     ms: 14_000,
     Head: ReportHead,
     Chart: ReportChart,
+    // What happens in it depends on the run of the report (components/analysis/report-run.tsx).
+    cue: CUES.reading,
     cloud: (a, { n, rem, chart }) => writtenOn(n, seeds(a), sheetOf(chart, rem), rem, colors(a)),
   };
 }

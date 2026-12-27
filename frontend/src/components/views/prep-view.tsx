@@ -4,7 +4,7 @@ import { MapBoard } from "@/components/domain/map-board";
 import { PrepBoard } from "@/components/domain/prep-board";
 import { Lineups, Meetings, ShortVersion, Situations } from "@/components/domain/prep-sections";
 import { Sections } from "@/components/kit/sections";
-import { EmptyState, LoadingBlock, QueryView } from "@/components/kit/states";
+import { EmptyState, ErrorState, LoadingBlock, QueryView } from "@/components/kit/states";
 import { Desk, PageBody } from "@/components/shell/desk";
 import type { S } from "@/lib/api";
 import { useMatchup } from "@/lib/matchup";
@@ -14,7 +14,7 @@ import { describeScope, useScope } from "@/lib/scope";
 
 export function PrepView() {
   const { scope, params } = useScope();
-  const { us, them, teams, homes, opponents, ready, waiting, pickUs, pickThem } = useMatchup();
+  const { us, them, teams, homes, opponents, ready, waiting, failed, pickUs, pickThem } = useMatchup();
   const prep = useApi<S["PrepOut"]>(ready ? "/prep" : null, { ...params, us, them });
   const reliability = useApi<S["ReliabilityOut"]>("/reliability", undefined, { staleTime: 60 * 60_000 });
   usePageTitle(ready && prep.data ? `${prep.data.us.name} vs ${prep.data.them.name}` : null);
@@ -39,6 +39,8 @@ export function PrepView() {
           </QueryView>
         ) : waiting ? (
           <LoadingBlock rows={14} className="mt-10" />
+        ) : failed ? (
+          <ErrorState error={failed.error!} onRetry={() => void failed.refetch()} className="mt-10" />
         ) : us && us === them ? (
           <EmptyState title="Pick two different teams" className="mt-10">
             Our team and the opponent are the same.
@@ -63,7 +65,7 @@ function Prep({ d, filters, reliability }: { d: S["PrepOut"]; filters: string; r
     );
   return (
     <>
-      <ShortVersion d={d} filters={filters} />
+      <ShortVersion d={d} filters={filters} reliability={reliability} />
       <Situations d={d} reliability={reliability} />
       <MapBoard d={d} />
       <Lineups d={d} />

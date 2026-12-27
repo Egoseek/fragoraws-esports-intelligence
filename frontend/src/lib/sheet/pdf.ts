@@ -1,9 +1,9 @@
 import { FACES, type Face, type FaceFiles } from "./faces";
-import { lengthOf, widthOf, type Pen, type Spot } from "./pen";
+import { lengthOf, startOf, type Pen, type Spot } from "./pen";
 
 /**
- * Writes a PDF with one page: real text in our typefaces (it can be selected and searched, and stays sharp on paper),
- * rectangles and paths. Only what our sheet needs, so the app does not carry a library for it.
+ * Writes a PDF: real text in our typefaces (it can be selected and searched, and stays sharp on paper), rectangles and
+ * paths. Only what our sheets need, so the app does not carry a library for it.
  * The format is ISO 32000-1 (PDF 1.7).
  */
 
@@ -65,8 +65,9 @@ function readFont(file: ArrayBuffer) {
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 const hex = (v: number) => v.toString(16).padStart(4, "0").toUpperCase();
 const color = (c: string) => [1, 3, 5].map((i) => n(parseInt(c.slice(i, i + 2), 16) / 255)).join(" ");
+const utf16 = (s: string) => Array.from({ length: s.length }, (_, i) => hex(s.charCodeAt(i))).join("");
 /** A text for the properties of the document. */
-const words = (s: string) => `<FEFF${[...Array(s.length).keys()].map((i) => hex(s.charCodeAt(i))).join("")}>`;
+const words = (s: string) => `<FEFF${utf16(s)}>`;
 
 async function pack(data: Uint8Array<ArrayBuffer>): Promise<{ data: Uint8Array<ArrayBuffer>; filter: string }> {
   if (typeof CompressionStream === "undefined") return { data, filter: "" };
@@ -76,12 +77,24 @@ async function pack(data: Uint8Array<ArrayBuffer>): Promise<{ data: Uint8Array<A
 
 /* ───────────── the document ───────────── */
 
-export function createPdf(files: FaceFiles, w: number, h: number): Pen & { finish(info: { title: string; subject: string }): Promise<Blob> } {
+/** `next` starts a page. All of them have the same size. */
+export function createPdf(files: FaceFiles, w: number, h: number): Pen & { next(): void; finish(info: { title: string; subject: string }): Promise<Blob> } {
   const fonts = Object.fromEntries(FACES.map((face) => [face, readFont(files[face])])) as Record<Face, ReturnType<typeof readFont>>;
-  /** The signs of each typeface that the page uses, and their letters. */
+  /** The signs of each typeface that the pages use, and their letters. */
   const used = Object.fromEntries(FACES.map((face) => [face, new Map<number, string>()])) as Record<Face, Map<number, string>>;
-  // The page counts from its upper left corner, a PDF from the lower left one.
-  const page: string[] = [`1 0 0 -1 0 ${n(h)} cm`];
+  const pages: string[][] = [];
+  let page: string[];
+
+  /** A letter that a typeface does not have comes from "mono", which also knows Greek and Cyrillic, or without its accent. */
+  const signOf = (letter: string, face: Face): [Face, number] => {
+    for (const code of [letter, letter.normalize("NFD")].map((l) => l.codePointAt(0)!)) {
+      for (const from of [face, "mono"] as const) {
+        const sign = fonts[from].signOf(code);
+        if (sign) return [from, sign];
+      }
+    }
+    return [face, 0];
+  };
 
   const path = (d: string) =>
     d.replace(/([MLCZ])([^MLCZ]*)/g, (_, letter: string, rest: string) => {
@@ -99,22 +112,30 @@ export function createPdf(files: FaceFiles, w: number, h: number): Pen & { finis
     fill: (d, c, spot = { x: 0, y: 0 }) => void page.push(`q ${place(spot)} ${color(c)} rg ${path(d)}f* Q`),
     stroke: (d, c, width, spot = { x: 0, y: 0 }) => void page.push(`q ${place(spot)} ${color(c)} RG ${n(width / (spot.scale ?? 1))} w ${path(d)}S Q`),
     text(text, x, y, ink) {
-      const font = fonts[ink.face];
       const letters = [...text];
-      const signs = letters.map((letter) => font.signOf(letter.codePointAt(0)!));
-      signs.forEach((sign, i) => used[ink.face].set(sign, letters[i]));
+      let list = "";
+      let last: Face | undefined;
+      let end = 0;
       // Each letter goes exactly to its place on the canvas, so the kerning is the same. A number moves the next letter back.
-      let list = `<${hex(signs[0] ?? 0)}>`;
-      let end = signs.length ? font.widthOf(signs[0]) : 0;
-      for (let i = 1; i < signs.length; i++) {
-        const wide = font.widthOf(signs[i]);
-        const start = (lengthOf(letters.slice(0, i + 1).join(""), ink.face) + i * (ink.track ?? 0)) * 1000 - wide;
-        if (Math.abs(end - start) >= 1) list += ` ${Math.round(end - start)} `;
-        list += `<${hex(signs[i])}>`;
-        end = Math.abs(end - start) >= 1 ? start + wide : end + wide;
-      }
-      const left = x - (ink.align === "right" ? 1 : ink.align === "center" ? 0.5 : 0) * widthOf(text, ink);
-      page.push(`BT /${ink.face} ${n(ink.size)} Tf ${color(ink.color)} rg 1 0 0 -1 ${n(left)} ${n(y)} Tm [${list.replaceAll("><", "")}] TJ ET`);
+      letters.forEach((letter, i) => {
+        const [face, sign] = signOf(letter, ink.face);
+        used[face].set(sign, sign ? letter : "\uFFFD");
+        const wide = fonts[face].widthOf(sign);
+        const start = i ? (lengthOf(letters.slice(0, i + 1).join(""), ink.face) + i * (ink.track ?? 0)) * 1000 - wide : 0;
+        if (face !== last) list += `${last ? "] TJ " : ""}/${face} ${n(ink.size)} Tf [`;
+        last = face;
+        if (Math.abs(end - start) >= 1) {
+          list += ` ${Math.round(end - start)} `;
+          end = start;
+        }
+        list += `<${hex(sign)}>`;
+        end += wide;
+      });
+      if (last) page.push(`BT ${color(ink.color)} rg 1 0 0 -1 ${n(startOf(text, x, ink))} ${n(y)} Tm ${list.replaceAll("><", "")}] TJ ET`);
+    },
+    next() {
+      // The page counts from its upper left corner, a PDF from the lower left one.
+      pages.push((page = [`1 0 0 -1 0 ${n(h)} cm`]));
     },
 
     async finish({ title, subject }) {
@@ -146,13 +167,17 @@ export function createPdf(files: FaceFiles, w: number, h: number): Pen & { finis
       add("%PDF-1.7\n%");
       add(new Uint8Array([0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
       const faces = FACES.filter((face) => used[face].size);
-      const idOf = (face: Face) => 6 + faces.indexOf(face) * 5;
-      object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> >>");
-      object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-      object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(w)} ${n(h)}] /Contents 4 0 R /Resources << /Font << ${faces.map((face) => `/${face} ${idOf(face)} 0 R`).join(" ")} >> >> >>`);
-      await stream(4, code.encode(page.join("\n")));
+      const idOf = (face: Face) => 4 + faces.indexOf(face) * 5;
+      /** Each page has two objects: the page itself, and what is drawn on it. */
+      const pageId = (i: number) => 4 + faces.length * 5 + i * 2;
       const now = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
-      object(5, `<< /Title ${words(title)} /Subject ${words(subject)} /Creator (Cloud9 Esports Intelligence) /CreationDate (D:${now}Z) >>`);
+      object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> >>");
+      object(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} /MediaBox [0 0 ${n(w)} ${n(h)}] /Resources << /Font << ${faces.map((face) => `/${face} ${idOf(face)} 0 R`).join(" ")} >> >> >>`);
+      object(3, `<< /Title ${words(title)} /Subject ${words(subject)} /Creator (Cloud9 Esports Intelligence) /CreationDate (D:${now}Z) >>`);
+      for (const [i, drawn] of pages.entries()) {
+        object(pageId(i), `<< /Type /Page /Parent 2 0 R /Contents ${pageId(i) + 1} 0 R >>`);
+        await stream(pageId(i) + 1, code.encode(drawn.join("\n")));
+      }
       for (const face of faces) {
         const [id, font, name] = [idOf(face), fonts[face], NAMES[face]];
         const signs = [...used[face]].sort((a, b) => a[0] - b[0]);
@@ -164,13 +189,13 @@ export function createPdf(files: FaceFiles, w: number, h: number): Pen & { finis
         const blocks: string[] = [];
         for (let i = 0; i < signs.length; i += 100) {
           const some = signs.slice(i, i + 100);
-          blocks.push(`${some.length} beginbfchar\n${some.map(([sign, letter]) => `<${hex(sign)}> <${hex(letter.charCodeAt(0))}>`).join("\n")}\nendbfchar`);
+          blocks.push(`${some.length} beginbfchar\n${some.map(([sign, letter]) => `<${hex(sign)}> <${utf16(letter)}>`).join("\n")}\nendbfchar`);
         }
         await stream(id + 4, code.encode(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /${name} def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n${blocks.join("\n")}\nendcmap CMapName currentdict /CMap defineresource pop end end`));
       }
       const start = length;
-      const count = 6 + faces.length * 5;
-      add(`xref\n0 ${count}\n0000000000 65535 f \n${Array.from({ length: count - 1 }, (_, i) => `${String(offsets[i + 1]).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${count} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+      const count = pageId(pages.length);
+      add(`xref\n0 ${count}\n0000000000 65535 f \n${Array.from({ length: count - 1 }, (_, i) => `${String(offsets[i + 1]).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${count} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${start}\n%%EOF\n`);
       return new Blob(parts, { type: "application/pdf" });
     },
   };

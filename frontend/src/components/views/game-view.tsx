@@ -26,10 +26,12 @@ import { onPage } from "@/lib/on-page";
 import { goTo } from "@/lib/opening";
 import type { Outline } from "@/lib/outlines";
 import { usePageTitle } from "@/lib/page-title";
+import { INK } from "@/lib/palette";
 import { useApi, useOurs } from "@/lib/queries";
 import { buyOf, killNotes, pairOf, type Pair } from "@/lib/rounds";
 import { useScope } from "@/lib/scope";
 import { ZONE_NOTE } from "@/lib/sites";
+import { useSoftRows } from "@/lib/soft-rows";
 
 type Game = S["GameDetail"];
 type Team = S["GameTeamOut"];
@@ -338,6 +340,7 @@ function Kills({ game, teams, names, outline }: Scene) {
     return [...found].sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]);
   }, [kills, left.team_id]);
   const points = useMemo(() => kills.flatMap((k) => killPoint(k, teams, names)), [kills, teams, names]);
+  const rows = useSoftRows<HTMLUListElement>(zones);
   if (!game.kills.length) return null;
   const by = (t: Team) => kills.filter((k) => k.killer_team_id === t.team_id).length;
   const rest = zones.slice(ZONES);
@@ -371,6 +374,8 @@ function Kills({ game, teams, names, outline }: Scene) {
             className="[--map-height:clamp(22rem,43vw,40rem)] phone:[--map-height:min(96vw,40rem)]"
             ariaLabel={`Map of the kills on ${mapName(game.map)}. The places next to it have the same kills in numbers.`}
             points={points}
+            side={killSide}
+            ring={INK.primary}
             bounds={boundsOf(game)}
             outline={outline}
             sites={sitesOf(game)}
@@ -389,7 +394,7 @@ function Kills({ game, teams, names, outline }: Scene) {
           </p>
           {zones.length ? (
             <>
-              <ul className="grid gap-[3px]" onMouseLeave={() => setZone(null)}>
+              <ul ref={rows} className="grid gap-[3px]" onMouseLeave={() => setZone(null)}>
                 {zones.slice(0, ZONES).map(([name, [a, b]]) => (
                   <li key={name} onMouseEnter={() => setZone(name)}>
                     <SplitScore name={name} left={a} right={b} winner={a === b ? null : a > b ? "left" : "right"} className="h-10 grid-cols-[minmax(0,10.5rem)_1fr] hover:bg-popover phone:grid-cols-[minmax(0,8rem)_1fr]" />

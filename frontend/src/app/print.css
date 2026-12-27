@@ -1,3 +1,29 @@
+/* The pages of a saved result (lib/sheet) are in the document only while its print window is open. Then nothing else is printed. */
+.print-sheets {
+  display: none;
+}
+@media print {
+  .print-sheets {
+    display: block;
+  }
+  body:has(> .print-sheets) {
+    padding: 0 !important;
+  }
+  body:has(> .print-sheets) > :not(.print-sheets) {
+    display: none !important;
+  }
+  .print-sheets > svg {
+    display: block;
+    width: 210mm;
+    /* A little less than the page, or an empty one would follow. */
+    height: 296.9mm;
+    break-after: page;
+  }
+  .print-sheets > svg:last-child {
+    break-after: auto;
+  }
+}
+
 /* Paper: black ink and light colors, no navigation, and rows that are not cut in half. */
 @media print {
   :root,

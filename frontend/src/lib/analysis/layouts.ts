@@ -29,7 +29,7 @@ export const AREAS = {
   form: [3, 1.75, 5, 1.75],
   hill: [6.5, 2, 7.5, 2],
   piles: [8.75, 2, 10, 2],
-  board: [8.75, 11.75, 6.75, 25, 6.25, 10.75],
+  board: [8.75, 8.25, 6.75, 25, 6.25, 7.25],
 } as const;
 export type Area = keyof typeof AREAS;
 
@@ -44,11 +44,11 @@ export function inside(box: Box, key: Area, rem: number): Box {
   return { ...box, y: box.y + top, h: Math.max(1, box.h - top - bottom) };
 }
 
-/** Four numbers for each point: x, y, z and 1 when the place is in the turning cube of the core (then x, y, z go from -1 to 1). */
+/** Four numbers for each point: x, y, the hand of the robot to which it belongs (0 is the left one), and 1 when it is in this hand. There, x and y go from -1 to 1. */
 export type Cloud = { n: number; place: Numbers; /** Red, green, blue and strength. */ look: Numbers; size: Numbers; /** From 0, leaves first, to 1, leaves last. */ delay: Numbers };
 type Numbers = Float32Array<ArrayBuffer>;
 
-/** Every point waits invisibly in the core. */
+/** Every point waits invisibly in a hand of the robot. */
 export function cloud(n: number): Cloud {
   const place = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) place[i * 4 + 3] = 1;
@@ -80,19 +80,6 @@ function put(c: Cloud, i: number, x: number, y: number, size: number, color: Rgb
   c.delay[i] = delay;
 }
 
-/** The points as a cube inside the core, in layers from left to right. */
-function fillCore(c: Cloud, points: number, size: number, look: (i: number) => readonly [Rgb, number]) {
-  const side = Math.ceil(Math.cbrt(points));
-  const at = (v: number) => ((v + 0.5) / side - 0.5) * 1.5;
-  for (let i = 0; i < points; i++) {
-    const [color, strength] = look(i);
-    put(c, i, at(Math.floor(i / (side * side))), at(Math.floor(i / side) % side), size, color, strength, chance(i));
-    c.place[i * 4 + 2] = at(i % side);
-    c.place[i * 4 + 3] = 1;
-  }
-  return c;
-}
-
 /** The largest distance between points with which a pile of `most` points is at most `room` high. */
 function pitchFor(most: number, width: number, room: number, largest: number): { pitch: number; across: number } {
   let pitch = largest;
@@ -100,7 +87,7 @@ function pitchFor(most: number, width: number, room: number, largest: number): {
   return { pitch, across: Math.max(1, Math.floor(width / pitch)) };
 }
 
-/* ───────────── before the start, and inside the core ───────────── */
+/* ───────────── before the start, and in the hands of the robot ───────────── */
 
 /** A point at the start: at which of the two emblems it waits, and its color. */
 export type Seed = { side: 0 | 1; color: Rgb };
@@ -108,16 +95,26 @@ export type Seed = { side: 0 | 1; color: Rgb };
 /** Every point waits at its emblem. */
 export function atEmblems(n: number, seeds: readonly Seed[], tips: readonly [Tip, Tip]): Cloud {
   const c = cloud(n);
-  seeds.forEach(({ side, color }, i) => put(c, i, tips[side].x, tips[side].y, 2, color, 0, chance(i)));
+  seeds.forEach(({ side, color }, i) => {
+    put(c, i, tips[side].x, tips[side].y, 2, color, 0, chance(i));
+    c.place[i * 4 + 2] = side;
+  });
   return c;
 }
 export type Tip = { x: number; y: number };
 
-/** The points in the core, together never brighter than its frame. With two teams, each has one half of the cube. */
-export const inCore = (n: number, seeds: readonly Seed[]) => fillCore(cloud(n), seeds.length, 2, (i) => [seeds[i].color, 0.36 * Math.min(1, 2200 / seeds.length)]);
-
-/** The matches in the core, before they are simulated. */
-export const waiting = (n: number, matches: number) => fillCore(cloud(n), matches, 1.4, () => [LIME, 0.13]);
+/** The points in the hands of the robot, spread over its spheres. They are a part of their light there, so nobody sees them. What belongs to no emblem is in both hands. */
+export function inHands(n: number, seeds: readonly Seed[]): Cloud {
+  const c = cloud(n);
+  for (let i = 0; i < n; i++) {
+    const { side, color } = seeds[i] ?? { side: i % 2, color: LIME };
+    const [away, angle] = [Math.sqrt(chance(i)), chance(i + 0.5) * Math.PI * 2];
+    put(c, i, Math.cos(angle) * away, Math.sin(angle) * away, 1.6, color, 0, chance(i));
+    c.place[i * 4 + 2] = side;
+    c.place[i * 4 + 3] = 1;
+  }
+  return c;
+}
 
 /* ───────────── 1: every round, one column for each map ───────────── */
 
@@ -161,7 +158,7 @@ const sizeOf = (p: Pile) => p.bright + p.dim;
 /** What the columns leave free, in pixels. */
 export type Stand = { /** The middle part, with the names. */ middle: number; /** For the figures at the end of a pile. */ ends: number; /** Between the middle and the points. */ gap: number; /** The part of a column that its points may use. */ fill: number; /** The largest distance between two points. */ pitch: number };
 
-/** Points without a seat stay in the core. */
+/** Points without a seat stay in the hands of the robot. */
 export type Seats = { columns: number; of: readonly (Seat | undefined)[] };
 
 /** So many of these points take the same seat. */
@@ -395,8 +392,8 @@ function lettersOf(w: number, h: number, pitch: number): Letter[] {
 }
 
 /**
- * The points become the letters of the report. They leave the core in the order in which one reads. The first `seeds`
- * points stand for data, so they are spread over the whole page: when it is full, the core is empty.
+ * The points become the letters of the report. They leave the hands in the order in which one reads. The first `seeds`
+ * points stand for data, so they are spread over the whole page.
  */
 export function writtenOn(n: number, seeds: number, box: Box, rem: number, colors: readonly Rgb[]): Cloud {
   const c = cloud(n);

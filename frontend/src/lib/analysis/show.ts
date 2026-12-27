@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
+import type { Cue } from "../robot/scene";
 import type { Finding } from "./data";
 import type { Area, Box, Cloud, Seed } from "./layouts";
+import type { Work } from "./run";
 import type { Layout, Timing } from "./script";
 
 /**
@@ -31,13 +33,15 @@ export type Stage<D> = {
   done: Words<D>;
   ms: number;
   Chart: ComponentType<ChartProps<D>>;
-  /** Where the points stand. Without it they are in the core. */
+  /** What the robot does and says meanwhile. */
+  cue: Cue | ((a: D) => Cue);
+  /** Where the points stand. Without it they are in the hands of the robot. */
   cloud?: (a: D, room: Room, layout: Layout) => Cloud;
-  /** What is being worked on at this moment, with its real numbers. Written anew for every picture. */
-  live?: (props: ChartProps<D>) => ((time: number) => string) | undefined;
+  /** What is read in this stage, piece by piece, with its real numbers. Without it, nobody can say how far the stage is. */
+  work?: (props: ChartProps<D>) => Work | undefined;
   /** What the numbers show, in sentences. The chart of a stage with findings is a picture for screen readers. */
   found?: (a: D) => Finding[];
-  /** Takes the place of the headline and the live text. */
+  /** Takes the place of the headline and the words about the work. */
   Head?: ComponentType;
   /** The headline when the stage is over. */
   verdict?: (a: D) => string;
@@ -49,3 +53,4 @@ export type Stage<D> = {
 
 type Words<D> = string | ((a: D) => string);
 export const say = <D>(words: Words<D>, a: D): string => (typeof words === "function" ? words(a) : words);
+export const cueFor = <D>({ cue }: Stage<D>, a: D | undefined): Cue | undefined => (typeof cue !== "function" ? cue : a === undefined ? undefined : cue(a));

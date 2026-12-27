@@ -1,32 +1,37 @@
 "use client";
 
-import { Pause, Play, RotateCcw, SkipForward, Undo2 } from "lucide-react";
-import { useRef } from "react";
+import { Pause, Play, RotateCcw, Undo2 } from "lucide-react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Run, RunView } from "@/lib/analysis/run";
-import { cn } from "@/lib/utils";
-import { useFrame, write } from "./clock";
+import { duration } from "@/lib/format";
+import { useFrame, useRunView, write } from "./clock";
 
-/** The way through the whole analysis: one part of the bar for each stage, as long as the stage takes. */
-export function ProgressBar({ run, label, onProgress }: { run: Run; label: string; onProgress?: (p: ReturnType<Run["progress"]>) => void }) {
+/**
+ * The way through the whole analysis: one part of the bar for each stage. The part of the running stage grows with every
+ * piece that is read. When nobody can count the pieces, it only shows that something is going on.
+ */
+export function ProgressBar({ run, label, begun }: { run: Run; label: string; begun?: boolean }) {
+  const { finished, looking, state } = useRunView(run);
   const bar = useRef<HTMLDivElement>(null);
   // Only what is different from the last picture is written.
   const shown = useRef<string[]>([]);
   useFrame(() => {
-    const progress = run.progress();
-    progress.stages.forEach((part, i) => {
-      const p = part.toFixed(4);
-      if (shown.current[i] !== p) (bar.current?.children[i].firstElementChild as HTMLElement | null)?.style.setProperty("--p", p);
-      shown.current[i] = p;
-    });
-    const percent = String(Math.floor(progress.all * 100));
-    if (bar.current?.getAttribute("aria-valuenow") !== percent) bar.current?.setAttribute("aria-valuenow", percent);
-    onProgress?.(progress);
+    for (let i = 0; i < run.stages; i++) {
+      // While the reader looks back, the running stage waits. After that it begins anew.
+      const part = i < finished ? 1 : i > finished || looking ? 0 : run.part();
+      const next = part === undefined ? "" : part.toFixed(4);
+      if (shown.current[i] === next) continue;
+      shown.current[i] = next;
+      const place = bar.current?.children[i] as HTMLElement | undefined;
+      place?.toggleAttribute("data-working", !next);
+      place?.style.setProperty("--p", next || "0");
+    }
   });
   return (
-    <div ref={bar} className="analysis-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}>
-      {run.lengths().map((ms, i) => (
-        <span key={i} style={{ flexGrow: ms }}>
+    <div ref={bar} className="analysis-bar" data-state={state} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={run.stages} aria-valuenow={finished} aria-valuetext={stageText(run, finished, begun)}>
+      {Array.from({ length: run.stages }, (_, i) => (
+        <span key={i}>
           <i />
         </span>
       ))}
@@ -34,57 +39,55 @@ export function ProgressBar({ run, label, onProgress }: { run: Run; label: strin
   );
 }
 
-export function PauseButton({ run, view, disabled }: { run: Run; view: RunView; disabled: boolean }) {
-  const paused = view.state === "paused";
+const stageText = (run: Run, finished: number, begun = true) => (!begun ? `${run.stages} stages` : finished < run.stages ? `Stage ${finished + 1} of ${run.stages}` : "Finished");
+
+export function PauseButton({ paused, onPause, disabled }: { paused: boolean; onPause: (paused: boolean) => void; disabled: boolean }) {
   return (
-    <Button variant="outline" size="sm" onClick={run.toggle} disabled={disabled || view.state === "hold"} className="w-24">
+    <Button variant="outline" size="sm" onClick={() => onPause(!paused)} disabled={disabled} className="w-24">
       {paused ? <Play /> : <Pause />} {paused ? "Go on" : "Pause"}
     </Button>
   );
 }
 
 /** Back from an earlier stage. */
-export function BackButton({ run, children }: { run: Run; children: string }) {
+export function BackButton({ onClick, children }: { onClick: () => void; children: string }) {
   return (
-    <Button variant="outline" size="sm" onClick={run.goOn} className="w-32">
+    <Button variant="outline" size="sm" onClick={onClick} className="w-24">
       <Undo2 /> {children}
     </Button>
   );
 }
 
+/** How long it takes already. `seconds` is asked before every picture. */
+export function Elapsed({ seconds }: { seconds: () => number }) {
+  const text = useRef<HTMLSpanElement>(null);
+  useFrame(() => {
+    const s = seconds();
+    write(text.current, s > 0 ? duration(Math.max(1, Math.round(s))) : "0:00");
+  });
+  return <span ref={text} className="run-time type-figure tabular w-13 text-right text-2xl" aria-hidden />;
+}
+
 /** The bar below an analysis that ends with a result. */
-export function Progress({ run, view, started }: { run: Run; view: RunView; started: boolean }) {
-  const figure = useRef<HTMLSpanElement>(null);
-  const left = useRef<HTMLSpanElement>(null);
-  const stages = run.lengths().length;
-  const done = view.finished >= stages;
+export function Progress({ run, view, begun, started, children }: { run: Run; view: RunView; /** The teams are chosen. */ begun: boolean; /** Their numbers are there. */ started: boolean; /** What can be done with the result. */ children: ReactNode }) {
+  const done = view.finished >= run.stages;
   return (
     <footer className="analysis-foot">
-      {done ? (
+      {view.looking ? (
+        <BackButton onClick={run.goOn}>{done ? "Result" : "Go on"}</BackButton>
+      ) : done ? (
         <Button variant="outline" size="sm" onClick={run.restart} disabled={run.calm} className="w-24">
           <RotateCcw /> Again
         </Button>
       ) : (
-        <PauseButton run={run} view={view} disabled={!started} />
+        <PauseButton paused={view.state === "paused"} onPause={run.pause} disabled={!started || view.state === "hold"} />
       )}
-      <span ref={figure} className="type-figure tabular w-15 text-right text-2xl" aria-hidden />
-      <ProgressBar
-        run={run}
-        label="Progress of the analysis"
-        onProgress={({ all, left: rest }) => {
-          write(figure.current, `${Math.floor(all * 100)}%`);
-          write(left.current, all < 1 ? `${Math.max(1, Math.ceil(rest / 1000))} s left` : "Finished");
-        }}
-      />
-      <span ref={left} className="tabular w-17 text-sm text-muted-foreground phone:hidden" aria-hidden />
-      {view.looking ? (
-        <BackButton run={run}>{done ? "Result" : "Go on"}</BackButton>
-      ) : (
-        <Button variant="outline" size="sm" onClick={run.skip} disabled={!started || view.stage === stages - 1} className={cn("w-32", done && "invisible")}>
-          <SkipForward /> <span className="phone:hidden">To the result</span>
-          <span className="wide:hidden">Result</span>
-        </Button>
-      )}
+      {!run.calm && <Elapsed seconds={() => run.spent() / 1000} />}
+      <ProgressBar run={run} label="Progress of the analysis" begun={begun} />
+      <span className="tabular text-sm whitespace-nowrap text-muted-foreground" aria-hidden>
+        {stageText(run, view.finished, begun)}
+      </span>
+      {done && !view.looking && children}
     </footer>
   );
 }

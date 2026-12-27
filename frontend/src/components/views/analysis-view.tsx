@@ -8,9 +8,11 @@ import { RunProvider, useRunView } from "@/components/analysis/clock";
 import { Emblem, Monogram, TeamName } from "@/components/analysis/emblem";
 import { MATCH, MATCH_ENDS } from "@/components/analysis/plans/match";
 import { Progress } from "@/components/analysis/progress";
+import { Next } from "@/components/analysis/result";
+import { RobotFilm } from "@/components/analysis/robot";
 import { Screen } from "@/components/analysis/screen";
+import { SoundSwitch } from "@/components/analysis/sound-switch";
 import { ScopedLink } from "@/components/domain/links";
-
 import { EmptyState, ErrorState } from "@/components/kit/states";
 import { Button } from "@/components/ui/button";
 import { WHO, type Analysis } from "@/lib/analysis/data";
@@ -21,6 +23,7 @@ import { land } from "@/lib/flight";
 import { plural } from "@/lib/format";
 import { useChosenTeams } from "@/lib/matchup";
 import { usePageTitle } from "@/lib/page-title";
+import { createRobot, type Robot } from "@/lib/robot/robot";
 import { describeScope, useScope } from "@/lib/scope";
 import { circuitName } from "@/lib/teams";
 
@@ -32,12 +35,16 @@ export function AnalysisView() {
   const calm = useCalm();
   const { us, them, teams, ready } = match;
   const { a, failed } = useMatchNumbers(us, them, ready);
+  // The next analysis takes over the same robot, also when the teams change quickly.
+  const [robot] = useState(createRobot);
   const [ours, theirs] = [us, them].map((id) => teams.find((t) => t.id === id));
   usePageTitle(ours && theirs ? `AI match analysis: ${ours.name} vs ${theirs.name}` : null);
   const empty = a ? [a.prep.us, a.prep.them].filter((t) => !t.maps) : [];
+  const broken = ready ? failed : match.failed;
 
   return (
     <section className="analysis">
+      <RobotFilm robot={robot} />
       <header className="analysis-top">
         <h1 className="flex min-w-0 items-center gap-2.5 text-sm font-bold [font-stretch:118%]">
           <i className="analysis-mark" aria-hidden />
@@ -47,7 +54,8 @@ export function AnalysisView() {
           </span>
         </h1>
         <p className="ml-auto truncate text-sm text-faint phone:hidden">Data: {describeScope(scope)}</p>
-        <Button asChild variant="ghost" size="sm" className="phone:ml-auto">
+        <SoundSwitch />
+        <Button asChild variant="ghost" size="sm">
           <ScopedLink href={ready ? `/prep?us=${encodeURIComponent(us!)}&them=${encodeURIComponent(them!)}` : "/"}>
             <X /> Close
           </ScopedLink>
@@ -56,19 +64,21 @@ export function AnalysisView() {
       <MatchScreen
         key={ready ? `${bfcacheId} ${us} ${them} ${searchParams} ${calm}` : "choose"}
         calm={calm}
+        robot={robot}
         match={match}
         a={empty.length ? undefined : a}
         names={[ours?.name, theirs?.name]}
         circuits={[ours?.circuit, theirs?.circuit]}
         stuck={
-          !ready
-            ? { title: us && us === them ? "Choose two different teams" : "Choose two teams", body: <ChooseTeams match={match} />, before: true }
-            : failed
-              ? { title: NOTHING, body: <ErrorState error={failed.error!} onRetry={() => void failed.refetch()} /> }
+          broken
+            ? { title: NOTHING, body: <ErrorState error={broken.error!} onRetry={() => void broken.refetch()} />, why: "failed" }
+            : !ready
+              ? { title: us && us === them ? "Choose two different teams" : "Choose two teams", body: <ChooseTeams match={match} />, why: "ready" }
               : empty.length
                 ? {
                     title: NOTHING,
                     body: <EmptyState title={`No maps for ${empty.map((t) => t.name).join(" and ")}`}>The current filters leave nothing to analyze. Close this page and widen the filters, or pick another team.</EmptyState>,
+                    why: "empty",
                   }
                 : undefined
         }
@@ -82,7 +92,7 @@ const NOTHING = "Nothing to analyze yet";
 type Pair = (string | null | undefined)[];
 
 /** One analysis of two teams, from the first round to the result. */
-function MatchScreen({ calm, match, a, names, circuits, stuck }: { calm: boolean; match: ReturnType<typeof useChosenTeams>; a: Analysis | undefined; names: Pair; circuits: Pair; stuck: ComponentProps<typeof Screen>["stuck"] }) {
+function MatchScreen({ calm, robot, match, a, names, circuits, stuck }: { calm: boolean; robot: Robot; match: ReturnType<typeof useChosenTeams>; a: Analysis | undefined; names: Pair; circuits: Pair; stuck: ComponentProps<typeof Screen>["stuck"] }) {
   const [run] = useState(() => createRun({ calm, lengths: MATCH.stages.map((s) => s.ms) }));
   const view = useRunView(run);
   const band = useRef<HTMLDivElement>(null);
@@ -112,17 +122,24 @@ function MatchScreen({ calm, match, a, names, circuits, stuck }: { calm: boolean
         plan={MATCH}
         a={a}
         run={run}
+        robot={robot}
         ends={MATCH_ENDS}
+        begun={match.ready}
         stuck={stuck}
         band={
           <div className="analysis-band" ref={band}>
             {emblem(0)}
-            <div data-part="core" />
             {emblem(1)}
           </div>
         }
       />
-      <Progress run={run} view={view} started={!!a && !stuck} />
+      <Progress run={run} view={view} begun={match.ready} started={!!a && !stuck}>
+        {a && !stuck && (
+          <div className="flex gap-2 phone:hidden">
+            <Next a={a} size="sm" />
+          </div>
+        )}
+      </Progress>
       <p className="sr-only" role="status">
         {!a ? "" : view.finished >= stages.length ? "The analysis is finished." : `Stage ${view.stage + 1} of ${stages.length}: ${stages[view.stage].title}`}
       </p>

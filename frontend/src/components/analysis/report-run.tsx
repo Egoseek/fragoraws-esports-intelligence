@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, FileText, MessageSquareText, SkipForward, Square, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, FileText, MessageSquareText, Square, UserRound, X, type LucideIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { WHO, type Analysis, type Who } from "@/lib/analysis/data";
 import type { Ends } from "@/lib/analysis/look";
@@ -13,16 +13,20 @@ import { WRITES_FROM } from "@/lib/analysis/script";
 import type { Plan } from "@/lib/analysis/show";
 import { createWriter, type Writer } from "@/lib/analysis/writer";
 import type { ReportKind } from "@/lib/assistant";
-import { doingNow, type AssistantRun } from "@/lib/assistant-run";
-import { duration, plural } from "@/lib/format";
+import { doingNow, elapsed, type AssistantRun } from "@/lib/assistant-run";
+import { plural } from "@/lib/format";
 import { useOnRoot } from "@/lib/on-root";
+import { createRobot } from "@/lib/robot/robot";
+import { CUES, type Cue } from "@/lib/robot/scene";
 import { circuitName } from "@/lib/teams";
-import { RunProvider, useFrame, useRunView, write } from "./clock";
+import { RunProvider, useFrame, useRunView } from "./clock";
 import { Emblem, EmblemName, Monogram } from "./emblem";
 import { ANSWERS, ReportContext, REPORTS } from "./plans/report";
 import { MATCH_ENDS } from "./plans/match";
-import { BackButton, PauseButton, ProgressBar } from "./progress";
+import { BackButton, Elapsed, PauseButton, ProgressBar } from "./progress";
+import { RobotFilm } from "./robot";
 import { Screen } from "./screen";
+import { SoundSwitch } from "./sound-switch";
 
 type Named = { id: string; name: string };
 /** What a report is about, with the names that the page already knows. */
@@ -46,6 +50,7 @@ type Props = {
   onClose: () => void;
   /** It is gone, and something on the page must have the focus. */
   onClosed: () => void;
+  onPause: (paused: boolean) => void;
   onStop: () => void;
   onRetry: () => void;
   /** The report is there, and the reader wants to see it. */
@@ -54,8 +59,8 @@ type Props = {
 
 /**
  * While a report is made: the analysis of the same team, player, match or league, with the real numbers of the report.
- * Its last stage is the report itself, which fills its page as fast as the AI writes it. The fixed rules have a calmer
- * look than the AI.
+ * Its last stage is the report itself, which fills its page as fast as the AI writes it. The same robot works for the AI
+ * and for the fixed rules, but the rules have a calmer light around it.
  */
 export default function ReportRun(props: Props) {
   const { kind, team, opponent, player } = props.subject;
@@ -74,7 +79,7 @@ function MatchRun({ us, them, ...props }: Props & { us: NonNullable<Subject["tea
   const emblem = (i: 0 | 1) => (
     <Emblem side={WHO[i]} mark={<Monogram name={teams[i].name} />} name={<EmblemName>{teams[i].name}</EmblemName>} note={[teams[i].circuit && circuitName(teams[i].circuit), a && plural(a.logs[i].maps.length, "map")].filter(Boolean).join(", ")} />
   );
-  return <Numbers<Analysis> {...props} plan={REPORTS.match} only={REPORTS.only} a={a} missing={!!failed || empty} ends={MATCH_ENDS} left={emblem(0)} right={emblem(1)} />;
+  return <Numbers<Analysis> {...props} plan={REPORTS.match} only={REPORTS.only} a={a} missing={!!failed || empty} ends={MATCH_ENDS} us={emblem(0)} them={emblem(1)} />;
 }
 
 const Icon = ({ of: Mark }: { of: LucideIcon }) => (
@@ -83,9 +88,9 @@ const Icon = ({ of: Mark }: { of: LucideIcon }) => (
   </span>
 );
 
-/** On the right stands the report: the streams flow into it. */
-const endsOf = (color: (typeof TONE)[Who]): Ends => [{ color }, { color: PAPER, takes: true }];
-const ENDS: Record<Who | "none", Ends> = { us: endsOf(TONE.us), them: endsOf(TONE.them), none: endsOf(DEFENSE) };
+/** On the other side stands the report: the streams flow into it. The robot has blue light on its left side and orange light on its right side, so a team stands where its color is. */
+const REPORT = { color: PAPER, takes: true };
+const ENDS: Record<Who | "none", Ends> = { us: [{ color: TONE.us }, REPORT], them: [REPORT, { color: TONE.them }], none: [{ color: DEFENSE }, REPORT] };
 
 function TeamRun({ team, ...props }: Props & { team: NonNullable<Subject["team"]> }) {
   const { a, failed, empty } = useTeamNumbers(team.id, team.who);
@@ -98,7 +103,7 @@ function TeamRun({ team, ...props }: Props & { team: NonNullable<Subject["team"]
       a={a}
       missing={failed || empty}
       ends={ENDS[team.who]}
-      left={<Emblem side="us" tone={team.who} mark={<Monogram name={team.name} />} name={<EmblemName>{team.name}</EmblemName>} note={[team.circuit && circuitName(team.circuit), a && plural(a.log.maps.length, "map")].filter(Boolean).join(", ")} />}
+      {...{ [team.who]: <Emblem side={team.who} mark={<Monogram name={team.name} />} name={<EmblemName>{team.name}</EmblemName>} note={[team.circuit && circuitName(team.circuit), a && plural(a.log.maps.length, "map")].filter(Boolean).join(", ")} /> }}
     />
   );
 }
@@ -114,7 +119,7 @@ function PlayerRun({ player, ...props }: Props & { player: NonNullable<Subject["
       a={a}
       missing={failed || empty}
       ends={ENDS[player.who]}
-      left={<Emblem side="us" tone={player.who} mark={<Icon of={UserRound} />} name={<EmblemName>{player.name}</EmblemName>} note={[a?.profile.player.latest_team_name ?? player.team, a && plural(a.profile.totals.maps, "map")].filter(Boolean).join(", ")} />}
+      {...{ [player.who]: <Emblem side={player.who} mark={<Icon of={UserRound} />} name={<EmblemName>{player.name}</EmblemName>} note={[a?.profile.player.latest_team_name ?? player.team, a && plural(a.profile.totals.maps, "map")].filter(Boolean).join(", ")} /> }}
     />
   );
 }
@@ -129,7 +134,7 @@ function LeagueRun(props: Props) {
       a={a}
       missing={failed || empty}
       ends={ENDS.none}
-      left={<Emblem side="us" tone="none" mark={<Icon of={MessageSquareText} />} name={<EmblemName>{props.subject.question ?? "Your question"}</EmblemName>} note={a ? `Read from ${plural(a.kpis.games, "map")}` : ""} />}
+      us={<Emblem side="us" tone="none" mark={<Icon of={MessageSquareText} />} name={<EmblemName>{props.subject.question ?? "Your question"}</EmblemName>} note={a ? `Read from ${plural(a.kpis.games, "map")}` : ""} />}
     />
   );
 }
@@ -141,36 +146,61 @@ function Numbers<D>({ plan, only, a, missing, ...props }: Props & Bands & { plan
 
 /* ───────────── the room ───────────── */
 
-type Bands = { ends: Ends; left: ReactNode; /** The second team. Without it, the report has this place. */ right?: ReactNode };
+/** The emblems on the left and on the right. Where one is missing, the report has its place. */
+type Bands = { ends: Ends; us?: ReactNode; them?: ReactNode };
 
 const TITLE: Record<ReportKind, string> = { team: "team report", player: "player report", compare: "matchup report", question: "answer to your question" };
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** After the check, the report stays closed for this moment. */
-const OPENS_AFTER = 1300;
+const OPENS_AFTER = 1000;
 
-function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onRetry, onRead, plan, a, ends, left, right }: Props & Bands & { plan: Plan<D>; a: D | undefined }) {
+/** With so many new characters of the report, the work of the AI is one beat further. */
+const BEAT = 250;
+
+/** What the robot does in the last stage. When the report is there, its hands let the result go, and the page fills up meanwhile. */
+function doingOf(run: AssistantRun, word: "report" | "answer", checked: number): Cue {
+  return { ...whatOf(run, word, checked), beat: run.steps.length + Math.floor((run.draft?.characters ?? 0) / BEAT) };
+}
+function whatOf({ result, draft, steps }: AssistantRun, word: "report" | "answer", checked: number): Cue {
+  const writing = word === "answer" ? CUES.answering : CUES.writing;
+  if (result) return { ...(checked > 0 ? CUES.checking : writing), act: "release" };
+  if (!draft) return CUES.reading;
+  return steps.findLast((s) => s.kind === "status")?.label.startsWith("Checking") ? CUES.checking : writing;
+}
+
+function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onPause, onStop, onRetry, onRead, plan, a, ends, us, them }: Props & Bands & { plan: Plan<D>; a: D | undefined }) {
   const last = plan.stages.length - 1;
   const [writer] = useState(createWriter);
+  const [robot] = useState(createRobot);
   const ai = run.engine === "claude";
-  const look = ai ? "core" : "ribbon";
+  const look = ai ? "strong" : "calm";
   // Nobody knows how long the AI writes. The rules are ready at once.
-  const [clock] = useState(() => createRun({ lengths: plan.stages.map((s, i) => (i < last ? s.ms : ai ? s.ms : 4600)), open: () => writer.get().written }));
+  const [clock] = useState(() => createRun({ lengths: plan.stages.map((s, i) => (i < last ? s.ms : ai ? s.ms : 4600)), open: writer.part }));
   const view = useRunView(clock);
   const over = view.finished > last;
   const word = subject.kind === "question" ? "answer" : "report";
 
   useEffect(() => writer.tell(run.draft?.characters ?? 0, !!run.result), [writer, run.draft, run.result]);
 
+  // The robot asks before every picture. The function stays the same, so that the charts are not worked out again with every new word.
+  const newest = useRef(run);
+  useEffect(() => void (newest.current = run), [run]);
+  const doing = useCallback(() => doingOf(newest.current, word, writer.get().check), [word, writer]);
+
+  // The pictures rest with the run. It can also be paused on the page behind them.
+  const paused = run.pausedAt !== undefined;
+  useEffect(() => clock.pause(paused), [clock, paused]);
+
   // The report opens by itself, but not while the reader looks at an earlier stage.
-  const waits = open && over && !view.looking;
+  const opens = open && over && !view.looking;
   const read = useRef(onRead);
   useEffect(() => void (read.current = onRead));
   useEffect(() => {
-    if (!waits) return;
+    if (!opens) return;
     const timer = window.setTimeout(() => read.current(), OPENS_AFTER);
     return () => window.clearTimeout(timer);
-  }, [waits]);
+  }, [opens]);
 
   // What moves on the page behind it can rest.
   useOnRoot("room", open ? "report" : undefined);
@@ -192,7 +222,9 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onR
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             body.current?.focus({ preventScroll: true });
-            if (seen.current) clock.again();
+            // In a pause, the drawing comes back, but nothing follows it.
+            if (seen.current && paused) clock.look(view.stage);
+            else if (seen.current) clock.again();
             seen.current = true;
           }}
           onCloseAutoFocus={(e) => {
@@ -201,13 +233,15 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onR
           }}
         >
           <section className="analysis" data-look={look}>
+            <RobotFilm robot={robot} />
             <header className="analysis-top">
               <DialogPrimitive.Title className="flex min-w-0 items-center gap-2.5 text-sm font-bold [font-stretch:118%]">
                 <i className="analysis-mark" aria-hidden />
                 <span className="truncate">{upper(title)}</span>
               </DialogPrimitive.Title>
               <p className="ml-auto truncate text-sm text-faint phone:hidden">Data: {scope}</p>
-              <Button variant="ghost" size="sm" className="phone:ml-auto" onClick={onClose}>
+              <SoundSwitch />
+              <Button variant="ghost" size="sm" onClick={onClose}>
                 <X /> Close
               </Button>
             </header>
@@ -218,6 +252,8 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onR
                   plan={plan}
                   a={a}
                   run={clock}
+                  robot={robot}
+                  doing={doing}
                   ends={ends}
                   look={look}
                   writer={writer}
@@ -225,16 +261,27 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onR
                   onRetry={onRetry}
                   band={
                     <div className="analysis-band">
-                      {left}
-                      <div data-part="core" />
-                      {right ?? <PageEmblem writer={writer} name={upper(word)} by={by} />}
+                      {us ?? <PageEmblem side="us" writer={writer} name={upper(word)} by={by} />}
+                      {them ?? <PageEmblem side="them" writer={writer} name={upper(word)} by={by} />}
                     </div>
                   }
                 />
               </ReportContext>
               <footer className="analysis-foot run-foot">
-                {view.looking ? <BackButton run={clock}>{over ? upper(word) : "Go on"}</BackButton> : <PauseButton run={clock} view={view} disabled={failed} />}
-                <Elapsed run={run} />
+                {view.looking ? (
+                  <BackButton
+                    onClick={() => {
+                      clock.goOn();
+                      onPause(false);
+                    }}
+                  >
+                    {over ? upper(word) : "Go on"}
+                  </BackButton>
+                ) : (
+                  <PauseButton paused={paused} onPause={onPause} disabled={failed || view.state === "hold"} />
+                )}
+                {/* The rules have their report at once, but the numbers are still being read. */}
+                <Elapsed seconds={() => Math.max(elapsed(run), clock.spent() / 1000)} />
                 <ProgressBar run={clock} label={`Progress of the ${word}`} />
                 <p className="run-now" data-state={run.phase} aria-hidden>
                   <span className="truncate">{doingNow(run, word)}</span>
@@ -245,15 +292,9 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onStop, onR
                   </Button>
                 ) : (
                   !failed && (
-                    <>
-                      <Button variant="outline" size="sm" onClick={clock.skip} disabled={view.stage === last || a === undefined}>
-                        <SkipForward /> <span className="phone:hidden">To the {word}</span>
-                        <span className="wide:hidden">{upper(word)}</span>
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={onStop}>
-                        <Square /> Stop
-                      </Button>
-                    </>
+                    <Button variant="outline" size="sm" onClick={onStop}>
+                      <Square /> Stop
+                    </Button>
                   )
                 )}
               </footer>
@@ -277,6 +318,7 @@ function FieldOf<D>({ failed, onRetry, ...props }: Omit<Parameters<typeof Screen
       stuck={
         failed
           ? {
+              why: "failed",
               title: "It did not work",
               body: (
                 <div role="alert" className="flex max-w-xl flex-col items-start gap-4 pt-2">
@@ -304,13 +346,13 @@ function Pace({ clock, writer, last }: { clock: Run; writer: Writer; last: numbe
   return null;
 }
 
-/** The empty plate on the right. It fills up as the report is written. */
-function PageEmblem({ writer, name, by }: { writer: Writer; name: string; by: string }) {
+/** The empty plate. It fills up as the report is written. */
+function PageEmblem({ side, writer, name, by }: { side: Who; writer: Writer; name: string; by: string }) {
   const mark = useRef<HTMLSpanElement>(null);
   useFrame(() => mark.current?.parentElement?.style.setProperty("--p", writer.get().written.toFixed(3)));
   return (
     <Emblem
-      side="them"
+      side={side}
       tone="report"
       mark={
         <span ref={mark}>
@@ -327,11 +369,4 @@ function PageEmblem({ writer, name, by }: { writer: Writer; name: string; by: st
       }
     />
   );
-}
-
-/** How long the run takes already. */
-function Elapsed({ run: { startedAt, finishedAt } }: { run: AssistantRun }) {
-  const text = useRef<HTMLSpanElement>(null);
-  useFrame(() => write(text.current, duration(Math.max(1, Math.round(((finishedAt ?? Date.now()) - startedAt) / 1000)))));
-  return <span ref={text} className="run-time type-figure tabular w-13 text-right text-2xl" aria-hidden />;
 }

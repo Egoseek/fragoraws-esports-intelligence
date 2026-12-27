@@ -5,7 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api";
+import { ApiError, isUnreachable } from "@/lib/api";
 import { useOpening } from "@/lib/opening";
 import { cn } from "@/lib/utils";
 import { Flag } from "./badges";
@@ -21,9 +21,8 @@ export function EmptyState({ title = "Nothing to show", children, className }: {
 }
 
 export function ErrorState({ error, onRetry, className }: { error: Error; onRetry?: () => void; className?: string }) {
-  const api = error instanceof ApiError ? error : null;
-  const offline = api?.status === 0 || api?.code === "database_unavailable";
-  const notFound = api?.status === 404;
+  const offline = isUnreachable(error);
+  const notFound = error instanceof ApiError && error.status === 404;
   return (
     <div role="alert" className={cn("flex flex-col items-start justify-center gap-2 bg-card px-5 py-6", className)}>
       <Flag tone="bad" sign={offline ? "caution" : "cross"}>

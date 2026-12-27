@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ScopedLink } from "@/components/domain/links";
-import { BLUE_WING, MARK, WHITE_WING, WING_BLUE } from "@/lib/brand";
+import { BLUE_WING, GREEN_WINGS, MARK, WHITE_WING } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 /** The mark and the name of the app. */
@@ -11,8 +11,9 @@ export function Logo({ onNavigate, className }: { onNavigate?: () => void; class
     <>
       <span className="brand-mark" aria-hidden>
         <svg viewBox={`0 0 ${MARK.w} ${MARK.h}`}>
-          <path d={BLUE_WING} fill={WING_BLUE} />
+          <path d={BLUE_WING} fill="var(--us)" />
           <path d={WHITE_WING} fill="currentcolor" />
+          <path d={GREEN_WINGS} fill="var(--lime)" />
         </svg>
       </span>
       <span className={cn("leading-none", className)}>

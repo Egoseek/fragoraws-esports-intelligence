@@ -1,7 +1,7 @@
 /*
- * Saving the result of the AI match analysis: a dark half with the picture and a light half with the sheet of paper.
+ * Saving something as a file, or printing it: a dark half with the picture and a light half with the pages of paper.
  * They close over the screen like the halves of a board. A line of light then uncovers both sheets.
- * The parts are in src/components/analysis/save-sheets.tsx, the sheets themselves in src/lib/sheet.
+ * The parts are in src/components/save/save-window.tsx, the sheets themselves in src/lib/sheet.
  */
 .save {
   position: fixed;
@@ -15,6 +15,7 @@
 }
 .save-half {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   min-width: 0;
   padding: 1.125rem var(--m) 1.75rem;
@@ -28,6 +29,7 @@
 .save-half[data-kind="paper"] {
   --save-main: var(--ink);
   --save-on: var(--foreground);
+  --save-done: var(--lime);
   background: #dfe3e7;
   color: var(--ink);
 }
@@ -43,10 +45,68 @@
   font-family: "Sheet mono", ui-monospace, monospace;
   font-size: 0.75rem;
   letter-spacing: 0.06em;
-  opacity: 0.75;
+  color: color-mix(in srgb, currentcolor 75%, transparent);
+}
+.save-pager {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+.save-pager > span {
+  min-width: 3.25rem;
+  text-align: center;
+}
+.save-pager > button {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.save-pager > button:hover {
+  background: rgb(11 12 15 / 0.1);
+}
+.save-pager > button:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.save-pager svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* The buttons, and a note below or next to them. A longer note does not move the sheet: it always has the same room. */
+.save-foot {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.save-about {
+  flex: 1 1 100%;
+  height: 2.8em;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: color-mix(in srgb, currentcolor 78%, transparent);
+}
+.save-about > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  animation: arrive 0.4s var(--land) backwards;
+}
+@container (min-width: 27.5rem) {
+  .save-about {
+    flex-basis: 10rem;
+    display: grid;
+    align-items: center;
+    height: 2.5rem;
+  }
 }
 .save-sheet {
   position: relative;
+  isolation: isolate;
   display: grid;
   width: 100%;
   aspect-ratio: 4 / 5;
@@ -60,30 +120,66 @@
   background: #fff;
   box-shadow: 0 1.25rem 3rem rgb(11 12 15 / 0.22);
 }
-.save-reveal {
-  position: relative;
-  grid-area: 1 / 1;
-  overflow: hidden;
+/* The pages that follow lie below the one on top. */
+.save-sheet[data-kind="paper"]::before,
+.save-sheet[data-kind="paper"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #fafbfb;
+  box-shadow:
+    inset 0 0 0 1px #c3c9d0,
+    0 0.5rem 1rem rgb(11 12 15 / 0.1);
+  transition: transform 0.4s var(--land);
 }
-.save-reveal > canvas {
+.save-sheet[data-behind="2"]::before {
+  transform: translate(9px, 9px);
+}
+.save-sheet:is([data-behind="1"], [data-behind="2"])::after {
+  transform: translate(4.5px, 4.5px);
+}
+.save-faces {
+  display: grid;
+  grid-area: 1 / 1;
+  /* A page is turned like in a book, and comes a little towards the reader. */
+  perspective: 150rem;
+  animation: save-uncover 1.05s 0.32s cubic-bezier(0.5, 0, 0.3, 1) backwards;
+}
+.save-face {
+  grid-area: 1 / 1;
   display: block;
   width: 100%;
   height: 100%;
-  animation: save-uncover 1.05s 0.32s cubic-bezier(0.5, 0, 0.3, 1) backwards;
 }
-.save-reveal::after {
+.save-face[data-turn] {
+  z-index: 1;
+  transform-origin: left;
+  backface-visibility: hidden;
+  box-shadow: 0 1rem 2.5rem rgb(11 12 15 / 0.25);
+}
+/* The line of light. When the window opens it uncovers the sheet, and it reads the sheet for a file. */
+.save-line {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.save-line::after {
   content: "";
   position: absolute;
   inset: 0;
   border-top: 2px solid var(--lime);
   background: linear-gradient(to bottom, color-mix(in srgb, var(--lime) 26%, transparent), transparent 7rem);
-  pointer-events: none;
   animation: save-line 1.05s 0.32s cubic-bezier(0.5, 0, 0.3, 1) both;
 }
-.save-half[data-kind="paper"] :is(.save-reveal > canvas, .save-reveal::after) {
+.save-half[data-kind="paper"] .save-faces,
+.save-half[data-kind="paper"] .save-line:not([data-act])::after {
   animation-delay: 0.46s;
 }
 .save-button {
+  --work-fill: var(--save-done, var(--foreground));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -106,6 +202,8 @@
   min-width: 9.75rem;
   background: var(--save-main);
   box-shadow: none;
+}
+.save-main:not([data-state="done"]) {
   color: var(--save-on);
 }
 .save-main:hover {
@@ -147,14 +245,22 @@
     padding-block: 0.25rem;
   }
   .save-fit {
-    /* 11rem: the heading, the buttons and all the room between and around them. */
-    --high: calc(max(100dvh, 34rem) - 11rem);
+    /* The heading, the buttons and all the room between and around them. */
+    --rest: 11rem;
+    /* Both sheets are as high as the window allows, but no wider than their half. */
+    --high: min(max(100dvh, 34rem) - var(--rest), (50vw - 2 * var(--m)) / 0.8);
     grid-row: 2 / 5;
     grid-template-rows: subgrid;
-    width: min(100%, var(--high) * 0.8);
+    width: calc(var(--high) * 0.8);
   }
   .save-half[data-kind="paper"] .save-fit {
-    width: min(100%, var(--high) * 0.70708);
+    width: calc(var(--high) * 0.70708);
+  }
+}
+/* In a low window the sheets are so narrow that the notes stand below the buttons. */
+@media (min-width: 1000px) and (max-height: 49.8rem) {
+  .save-fit {
+    --rest: 14.25rem;
   }
 }
 
@@ -180,6 +286,108 @@
 }
 .save-close {
   animation: fade-in 0.3s 0.35s backwards;
+}
+
+/* ── Saving, copying, printing ── */
+@media (prefers-reduced-motion: no-preference) {
+  .save-line[data-act]::after {
+    animation: save-line 0.44s cubic-bezier(0.4, 0, 0.4, 1) infinite;
+  }
+  /* The sheet is white again, and a printer writes it line by line. */
+  .save-line[data-act="print"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    animation: save-print 0.68s steps(17) forwards;
+  }
+  .save-line[data-act="print"]::after {
+    border-top: 3px solid var(--ink);
+    background: none;
+    animation: save-print 0.68s steps(17) forwards;
+  }
+  .save-face[data-turn="away"] {
+    animation: save-page 0.5s cubic-bezier(0.45, 0, 0.75, 0.6) forwards;
+  }
+  .save-face[data-turn="back"] {
+    animation: save-page 0.5s cubic-bezier(0.45, 0, 0.75, 0.6) reverse backwards;
+  }
+}
+/* A copy of the sheet leaves it, and falls into the button while it gets smaller. Two movements make its way a curve. */
+.save-flight {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  pointer-events: none;
+}
+.save-ghost {
+  grid-area: 1 / 1;
+  animation: save-fall var(--fly) var(--late) cubic-bezier(0.6, 0, 0.9, 0.7) both;
+}
+.save-ghost > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 0.4);
+  animation: save-shrink var(--fly) var(--late) both;
+}
+/* A dark sheet above a dark sheet needs an edge. */
+.save-sheet[data-kind="picture"] .save-ghost > canvas {
+  box-shadow:
+    0 0 0 1.5px #4b515b,
+    0 1.5rem 3.5rem #000;
+}
+/* The first page flies on top of the others. */
+.save-ghost:nth-child(1) {
+  z-index: 2;
+}
+.save-ghost:nth-child(2) {
+  z-index: 1;
+}
+/* A second sheet comes out from below the first one, like the two sheets on the button. */
+.save-flight[data-act="copy"] > .save-ghost > canvas {
+  animation-name: save-shrink-copy;
+}
+@keyframes save-fall {
+  to {
+    transform: translateY(var(--y));
+  }
+}
+@keyframes save-shrink {
+  0% {
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  24% {
+    transform: translateY(-2.5%) scale(0.92);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    transform: translateX(var(--x)) scale(var(--small));
+  }
+}
+@keyframes save-shrink-copy {
+  0% {
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  32% {
+    transform: translate(8%, 0) scale(0.94);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    transform: translateX(var(--x)) scale(var(--small));
+  }
+}
+@keyframes save-print {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes save-page {
+  to {
+    transform: rotateY(-93deg);
+    filter: brightness(0.8);
+  }
 }
 .save[data-state="closed"] > .save-close {
   display: none;

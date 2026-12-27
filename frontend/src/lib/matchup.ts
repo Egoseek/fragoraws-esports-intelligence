@@ -9,7 +9,8 @@ import { homeTeams, opponentsOf } from "./teams";
 /** The two teams that the reader chose for an analysis ("us" and "them" in the address). Nobody is filled in. */
 export function useChosenTeams() {
   const { searchParams, setParams } = useScope();
-  const { data, isPending } = useFilters();
+  const filters = useFilters();
+  const { data, isPending } = filters;
   const us = searchParams.get("us") ?? undefined;
   const them = searchParams.get("them") ?? undefined;
   return {
@@ -20,6 +21,8 @@ export function useChosenTeams() {
     ready: !!us && !!them && us !== them,
     /** The names are not known yet. */
     waiting: isPending,
+    /** The request that failed, so that no team can be chosen. */
+    failed: filters.error && !data ? filters : undefined,
     pickUs: (id: string | null) => setParams({ us: id }),
     pickThem: (id: string | null) => setParams({ them: id }),
   };
@@ -52,6 +55,8 @@ export function useMatchup() {
     ready: !!us && !!them && us !== them,
     /** The teams are not known yet. */
     waiting: filters.isPending || (!!us && !them && played.isFetching),
+    /** The request that failed, so that the teams stay unknown. */
+    failed: [filters, played].find((q) => q.error && !q.data),
     pickUs(id: string) {
       // An opponent from the other circuit makes no sense for the new team.
       const same = teams.find((t) => t.id === id)?.circuit === teams.find((t) => t.id === them)?.circuit;

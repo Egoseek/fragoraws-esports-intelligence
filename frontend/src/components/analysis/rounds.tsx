@@ -4,13 +4,15 @@ import { useMemo } from "react";
 import type { S } from "@/lib/api";
 import { WHO, type Analysis } from "@/lib/analysis/data";
 import { inside, wallOf } from "@/lib/analysis/layouts";
-import { scanned } from "@/lib/analysis/script";
-import type { ChartProps } from "@/lib/analysis/show";
+import type { Work } from "@/lib/analysis/run";
+import { scanned, sorted } from "@/lib/analysis/script";
+import type { ChartProps, Size } from "@/lib/analysis/show";
 import { mapName, num, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Live } from "./clock";
+import { addingUp } from "./plans/work";
 
-type Read = { /** Pixels from the middle. */ away: number; rounds: number; won: number; text: string };
+type Read = { /** Pixels from the middle. */ away: number; /** The rounds of this map. */ own: number; /** The sums up to this map. */ rounds: number; won: number; text: string };
 
 /** The maps in the order in which the two lines of light read them: from the edge to the middle. The numbers add up. */
 function inOrder(log: S["RoundLog"], g: ReturnType<typeof wallOf>): Read[] {
@@ -21,8 +23,27 @@ function inOrder(log: S["RoundLog"], g: ReturnType<typeof wallOf>): Read[] {
     .map(({ m, away }) => {
       rounds += m.rounds.length;
       won += m.own;
-      return { away, rounds, won, text: `${mapName(m.map)} ${m.own}–${m.other} against ${m.opponent_name}` };
+      return { away, own: m.rounds.length, rounds, won, text: `${mapName(m.map)} ${m.own}–${m.other} against ${m.opponent_name}` };
     });
+}
+
+/** First the rounds of every map are taken out of both logs, then the two lines read who won them. `after`: what stands there at the end. */
+export function readingRounds(logs: Analysis["logs"], { w, h, rem }: Size, after: string): Work | undefined {
+  const box = inside({ x: 0, y: 0, w, h }, "wall", rem);
+  const g = wallOf(logs, box.w, box.h);
+  const maps = logs.flatMap((log) => inOrder(log, g)).sort((x, y) => y.away - x.away);
+  const n = maps.length;
+  if (!n) return undefined;
+  const taken = addingUp(maps, (m) => m.own, "rounds");
+  return {
+    total: n * 2,
+    passed(time) {
+      const part = scanned("rounds", time);
+      return sorted("rounds", time) * n + (part >= 1 ? n : part > 0 ? maps.filter((m) => m.away >= ((1 - part) * box.w) / 2).length : 0);
+    },
+    read: (k) => (k < n ? taken(maps[k], k) : "Reading who won them"),
+    after,
+  };
 }
 
 /** Every round of both teams is one point. Two lines of light read them from the outside to the middle. */

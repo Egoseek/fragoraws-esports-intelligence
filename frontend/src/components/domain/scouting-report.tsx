@@ -1,42 +1,28 @@
 "use client";
 
-import { Check, CircleAlert, Copy, Download, Printer } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Copy, Download, FileDown, Printer } from "lucide-react";
+import { lazy, useMemo, type ReactNode } from "react";
 import { EvidenceBadge, Flag } from "@/components/kit/badges";
 import { InfoTip } from "@/components/kit/info-tip";
 import { Section } from "@/components/kit/sections";
-import { Button } from "@/components/ui/button";
-import type { S } from "@/lib/api";
+import { WorkButton } from "@/components/kit/work-button";
+import { SaveDialog } from "@/components/save/save-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { downloadText, slugify } from "@/lib/assistant";
-import { localDate, num, plural } from "@/lib/format";
+import { localDate, num } from "@/lib/format";
 import { useStatus } from "@/lib/queries";
+import { checkOf, countText, lineOf, originOf, writerOf, type Finding, type Grounding, type Report, type ReportMeta } from "@/lib/report";
 import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
+import type { FinishedReport } from "./report-sheets";
 
-type Report = S["ScoutingReport"];
-type Finding = S["Finding"];
-type Evidence = S["Evidence"];
-type Grounding = S["Grounding"];
+const loadSheets = () => import("./report-sheets");
+const ReportSheets = lazy(loadSheets);
 
-/** The engine that works without AI, by the same name everywhere. */
-export const OFFLINE_RULES = "Offline rules (no AI)";
-
-export type ReportMeta = {
-  source: "ai" | "template" | string;
-  createdAt?: string | null;
-  scopeText?: string | null;
-  /** The coach's question, or the focus given for a team, player or matchup report. */
-  question?: string | null;
-};
-
-/** Says whether AI wrote the report. The README names the service, the app does not. */
+/** Says whether AI wrote the report. */
 export function SourceBadge({ source }: Pick<ReportMeta, "source">) {
-  const ai = source === "ai";
-  return <span className={cn("inline-flex h-5 items-center px-1.5 text-xs leading-none font-semibold whitespace-nowrap", ai ? "bg-foreground text-ink" : "text-muted-foreground ring-1 ring-line ring-inset")}>{ai ? "AI" : OFFLINE_RULES}</span>;
+  return <span className={cn("inline-flex h-5 items-center px-1.5 text-xs leading-none font-semibold whitespace-nowrap", source === "ai" ? "bg-foreground text-ink" : "text-muted-foreground ring-1 ring-line ring-inset")}>{writerOf(source)}</span>;
 }
-
-/** The same words as in the list of the figure check, see `check_evidence` in the backend. */
-const lineOf = (e: Evidence) => `${e.label}: ${e.value} (${e.sample})`;
 
 /**
  * A scouting report as the parts of a page. Every finding is marked as an observation or a hypothesis, and its
@@ -117,12 +103,6 @@ export function ScoutingReportView({ report, meta, grounding, actions }: { repor
   );
 }
 
-function countText(items: Finding[]): string {
-  const seen = items.filter((f) => f.kind === "observation").length;
-  const open = items.length - seen;
-  return [seen && plural(seen, "observation"), open && plural(open, "hypothesis", "hypotheses")].filter(Boolean).join(", ");
-}
-
 /** The claim on the left, the figures behind it on the right. A hypothesis has a dashed line, like everything that is not proven. */
 function FindingRow({ f, doubtful }: { f: Finding; doubtful: Set<string> }) {
   return (
@@ -170,67 +150,52 @@ function Value({ text }: { text: string }) {
 
 /** Who wrote the report and what it may be used for. It belongs to the report, so it is printed with it. */
 function Origin({ meta }: { meta: ReportMeta }) {
-  const status = useStatus().data;
+  const sample = useStatus().data?.sample_data;
   return (
     <div className="avoid-break mt-8 max-w-[92ch] text-xs leading-relaxed text-pretty text-faint">
-      <p>{meta.source === "ai" ? "Written by AI from the statistics in this app." : "Put together by fixed rules from the statistics in this app. No AI was used."} A hypothesis is an interpretation to check on video.</p>
-      {status && <p>{status.sample_data ? "Teams, players and results are fictional sample data." : "Contains figures from GRID match data, licensed for the hackathon only. Keep this report inside the team."}</p>}
+      {originOf(meta.source, sample).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
     </div>
   );
 }
 
-/* ───────────── copy, download, print ───────────── */
+/* ───────────── save, print, copy ───────────── */
 
-/** What can be done with a finished report. `children` are the buttons that only one page has. */
-export function ReportActions({ title, markdown, children }: { title: string; markdown: string; children?: ReactNode }) {
+/**
+ * What can be done with a finished report. `sheets` is the report for the window that saves it as a picture or a PDF, or
+ * prints it. Very old reports are only text, so only their page can be printed. `children` are the buttons that only
+ * one page has.
+ */
+export function ReportActions({ title, markdown, sheets, children }: { title: string; markdown: string; sheets?: FinishedReport; children?: ReactNode }) {
+  const small = buttonVariants({ variant: "outline", size: "sm" });
   return (
     <div className="no-print mt-1 flex flex-wrap items-center gap-2 text-foreground">
       {children}
-      <Button variant="outline" size="sm" onClick={() => window.print()}>
-        <Printer /> Print or save as PDF
-      </Button>
-      <CopyButton text={markdown} />
-      <Button variant="outline" size="sm" onClick={() => downloadText(`${slugify(title)}.md`, markdown)} title="Download the report as a Markdown text file">
-        <Download /> Download .md
-      </Button>
+      {sheets ? (
+        <SaveDialog
+          load={loadSheets}
+          button={
+            <Button variant="outline" size="sm" title="Save as an image or a PDF, or print">
+              <FileDown /> Save or print
+            </Button>
+          }
+        >
+          <ReportSheets {...sheets} />
+        </SaveDialog>
+      ) : (
+        <Button variant="outline" size="sm" onClick={() => window.print()}>
+          <Printer /> Print
+        </Button>
+      )}
+      {/* The clipboard is missing on plain http addresses other than localhost, so this can fail before it starts. */}
+      <WorkButton className={small} icon={<Copy />} done="Copied" work={async () => navigator.clipboard.writeText(markdown)} title="Copy the report as text">
+        Copy text
+      </WorkButton>
+      <WorkButton className={small} icon={<Download />} done="Saved" work={async () => downloadText(`${slugify(title)}.md`, markdown)} title="Download the report as a Markdown text file">
+        Download .md
+      </WorkButton>
     </div>
-  );
-}
-
-const COPY = {
-  idle: { icon: Copy, text: "Copy", spoken: "" },
-  copied: { icon: Check, text: "Copied", spoken: "Report copied" },
-  failed: { icon: CircleAlert, text: "Could not copy", spoken: "The report could not be copied" },
-};
-
-function CopyButton({ text }: { text: string }) {
-  const [state, setState] = useState<keyof typeof COPY>("idle");
-  useEffect(() => {
-    if (state === "idle") return;
-    const timer = setTimeout(() => setState("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [state]);
-
-  async function copy() {
-    try {
-      // Missing on plain http addresses other than localhost, so this can throw before it starts.
-      await navigator.clipboard.writeText(text);
-      setState("copied");
-    } catch {
-      setState("failed");
-    }
-  }
-
-  const { icon: Icon, text: label, spoken } = COPY[state];
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={copy} title="Copy the report as text">
-        <Icon /> {label}
-      </Button>
-      <span role="status" className="sr-only">
-        {spoken}
-      </span>
-    </>
   );
 }
 
@@ -242,45 +207,39 @@ export const GROUNDING_INFO =
 /** What the check found: figures that exist in the data, and evidence values that stand next to their sample. */
 function FigureCheck({ g }: { g: Grounding }) {
   const small = "text-sm text-muted-foreground";
+  const { counts, warnings, sum } = checkOf(g);
   return (
     <section aria-labelledby="figure-check" className="avoid-break flex min-w-0 flex-col gap-4">
       <h3 id="figure-check" className="flex items-center gap-1 text-lg leading-tight font-bold">
         Figure check <InfoTip>{GROUNDING_INFO}</InfoTip>
       </h3>
       <div className="grid grid-cols-2 items-start gap-x-(--g) gap-y-5">
-        {g.figures_checked > 0 ? <CheckMeter label="figures were found in the data" found={g.figures_matched} of={g.figures_checked} /> : <p className={small}>This report has no figures to compare.</p>}
-        {g.evidence_checked > 0 ? (
-          <CheckMeter label="evidence lines have the right sample" found={g.evidence_confirmed} of={g.evidence_checked} />
-        ) : (
-          g.evidence_items > 0 && <p className={small}>The evidence lines of this report were not checked.</p>
+        {counts.map((c) =>
+          "note" in c ? (
+            <p key={c.note} className={small}>
+              {c.note}
+            </p>
+          ) : (
+            <CheckMeter key={c.label} {...c} />
+          ),
         )}
       </div>
 
-      {g.unmatched.length > 0 && (
-        <Flag tone="warn" sign="caution" className="items-start">
-          Not found in the data: <span className="tabular">{g.unmatched.join(", ")}</span>. Check these figures before you use the report.
-        </Flag>
-      )}
-      {g.evidence_unconfirmed.length > 0 && (
-        <div>
-          <Flag tone="warn" sign="caution" className="items-start">
-            Value and sample do not stand together in the data. Marked with “!” below:
+      {warnings.map((w) => (
+        <div key={w.text}>
+          <Flag tone="warn" sign="caution" className="tabular items-start">
+            {w.text}
           </Flag>
-          <ul className="tabular mt-1 ml-7 text-sm break-words text-muted-foreground">
-            {g.evidence_unconfirmed.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
+          {w.lines && (
+            <ul className="tabular mt-1 ml-7 text-sm break-words text-muted-foreground">
+              {w.lines.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          )}
         </div>
-      )}
-      {g.observations_without_evidence > 0 && (
-        <Flag tone="warn" sign="caution" className="items-start">
-          {plural(g.observations_without_evidence, "observation")} without evidence
-        </Flag>
-      )}
-      <p className={cn(small, "max-w-172 text-pretty")}>
-        {plural(g.observations, "observation")}, {plural(g.hypotheses, "hypothesis", "hypotheses")}, {plural(g.evidence_items, "evidence line")}. The check compares numbers. Whether a sentence draws the right conclusion is for you to judge.
-      </p>
+      ))}
+      <p className={cn(small, "max-w-172 text-pretty")}>{sum}</p>
     </section>
   );
 }

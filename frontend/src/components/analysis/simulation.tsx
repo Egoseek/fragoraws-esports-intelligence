@@ -1,22 +1,42 @@
 "use client";
 
-import { useMemo } from "react";
 import type { S } from "@/lib/api";
 import { WHO, type Analysis } from "@/lib/analysis/data";
 import { hillOf, inside, pilesOf } from "@/lib/analysis/layouts";
+import type { Work } from "@/lib/analysis/run";
 import { PILES, simulated } from "@/lib/analysis/script";
 import type { ChartProps } from "@/lib/analysis/show";
-import { num, pct } from "@/lib/format";
+import { mapName, num, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { at } from "./chart-parts";
 import { Count, Live } from "./clock";
 
-/** Our wins after each match, in the order of the simulation. */
-function winsSoFar(s: S["SimulationOut"]): Uint16Array {
-  const wins = new Uint16Array(s.matches + 1);
-  const ours = s.results.map((r) => (r.us > r.them ? 1 : 0));
-  for (let i = 0; i < s.matches; i++) wins[i + 1] = wins[i] + ours[Number(s.outcomes[i])];
-  return wins;
+const tallies = new WeakMap<S["SimulationOut"], { wins: Uint16Array; counted: number }>();
+
+/** Our wins in the first `n` simulated matches. Each match is counted once, when its turn comes. */
+function winsIn(s: S["SimulationOut"], n: number): number {
+  let tally = tallies.get(s);
+  if (!tally) tallies.set(s, (tally = { wins: new Uint16Array(s.matches + 1), counted: 0 }));
+  for (; tally.counted < n; tally.counted++) {
+    const { us, them } = s.results[Number(s.outcomes[tally.counted])];
+    tally.wins[tally.counted + 1] = tally.wins[tally.counted] + (us > them ? 1 : 0);
+  }
+  return tally.wins[n];
+}
+
+/** The API plays all matches, and sends the result of each one. Here they are counted one after another. */
+export function countingMatches(s: S["SimulationOut"]): Work {
+  const samples = s.samples.map((maps) => `One of them: ${maps.map((m) => `${mapName(m.map)} ${m.us}–${m.them}`).join(", ")}`);
+  return {
+    total: s.matches,
+    passed: (time) => simulated(time) * s.matches,
+    read(k) {
+      winsIn(s, k + 1);
+      return samples[Math.min(samples.length - 1, Math.floor((k / s.matches) * samples.length))] ?? "";
+    },
+    before: "Every match is played map by map",
+    after: "Sorting the matches by result",
+  };
 }
 
 /** Marks below the hill: how many rounds a team won more than the other one. */
@@ -30,9 +50,8 @@ export function SimulationChart(props: ChartProps<Analysis>) {
 }
 
 function Matches({ a, s, w, h, rem }: ChartProps<Analysis> & { s: S["SimulationOut"] }) {
-  const wins = useMemo(() => winsSoFar(s), [s]);
-  const done = (time: number) => Math.round(simulated(time) * s.matches);
-  const won = (side: number, time: number) => (side ? done(time) - wins[done(time)] : wins[done(time)]);
+  const done = (time: number) => Math.floor(simulated(time) * s.matches + 1e-6);
+  const won = (side: number, time: number) => (side ? done(time) - winsIn(s, done(time)) : winsIn(s, done(time)));
   const hill = hillOf(s.margins, w, inside({ x: 0, y: 0, w, h }, "hill", rem).h);
   const piles = pilesOf(s, w, inside({ x: 0, y: 0, w, h }, "piles", rem).h);
   return (
@@ -75,10 +94,4 @@ function Matches({ a, s, w, h, rem }: ChartProps<Analysis> & { s: S["SimulationO
       })}
     </>
   );
-}
-
-/** One of the first simulated matches, map by map: "Haven 13–9, Lotus 7–13, Split 13–11". */
-export function sampleAt(a: Analysis, time: number): S["SimulatedScore"][] | undefined {
-  const s = a.simulation;
-  return s?.available ? s.samples[Math.min(s.samples.length - 1, Math.floor(simulated(time) * s.samples.length))] : undefined;
 }

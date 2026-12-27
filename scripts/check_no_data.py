@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", ".next", "__pycache__", ".pytest_cache", ".ruff_cache",
              ".local", "out", ".idea"}
 MAX_BYTES = 5 * 1024 * 1024
+# The robot of the analysis: rendered films without any data, and the only large files that belong here.
+ROBOT_FILMS = re.compile(r"frontend/public/robot/(performance|observe|compare)\.mp4")
+MAX_FILM_BYTES = 16 * 1024 * 1024
 
 # .pdf: reports and match plans saved from the app hold figures and names from the data.
 DATA_EXT = (".zst", ".jsonl", ".parquet", ".sqlite", ".sqlite3", ".duckdb", ".dump", ".sql", ".sql.gz", ".backup",
@@ -101,7 +104,7 @@ def check(rel: str) -> tuple[str, str] | None:
     if not p.is_file():
         return None
     size = p.stat().st_size
-    if size > MAX_BYTES:
+    if size > (MAX_FILM_BYTES if ROBOT_FILMS.fullmatch(rel) else MAX_BYTES):
         return "FAIL", f"large file ({size / 1e6:.1f} MB): data extracts do not belong in the repository"
     if p.suffix.lower() in TEXT_SNIFF_EXT:
         try:

@@ -6,10 +6,11 @@ import type { ChartProps, Plan, Size } from "@/lib/analysis/show";
 import { leagueFound, leagueMaps, leaguePoints, leagueSeats, roundsPerPoint, type LeagueNumbers } from "@/lib/analysis/subjects";
 import { mapName, num, pct, plural } from "@/lib/format";
 import { useOurs } from "@/lib/queries";
-import { Legend, type Named } from "../chart-parts";
+import { CUES } from "@/lib/robot/scene";
+import { Legend, type Named, type Tone } from "../chart-parts";
 import { Columns } from "../columns";
-import { Ranking, rankingMs, sortingBy, type Measure } from "../ranking";
-import { reading } from "./live";
+import { Ranking, ranking, rankingMs, type Measure, type Row } from "../ranking";
+import { addingUp, sortingAndReading } from "./work";
 
 type Props = ChartProps<LeagueNumbers>;
 const SIDES: Named[] = [
@@ -60,15 +61,21 @@ const AGENT_MEASURES: Measure[] = [
 ];
 
 /** Our own teams and players are blue, also between all others. */
-const useTone = () => {
+const useTone = (): ToneOf => {
   const ours = useOurs();
-  return (teamId: string | null | undefined) => (ours.has(teamId ?? "") ? "us" : "them");
+  return (teamId) => (ours.has(teamId ?? "") ? "us" : "them");
 };
+type ToneOf = (teamId: string | null | undefined) => Tone;
+const noTone: ToneOf = () => "none";
+
+const teams = (a: LeagueNumbers, toneOf = noTone): Row[] => a.team_comparison.map((t) => ({ key: t.team_id, name: t.name, tone: toneOf(t.team_id), values: [t.round_win_rate, t.atk_round_win_rate, t.def_round_win_rate] }));
+const players = (a: LeagueNumbers, toneOf = noTone): Row[] => a.top_players.map((p) => ({ key: p.player_id, name: p.name, tone: toneOf(p.team_id), values: [p.adr, p.kd, p.fkpr === null ? null : p.fkpr * 100] }));
+const agents = (a: LeagueNumbers): Row[] => a.agent_meta.slice(0, 10).map((x) => ({ key: x.agent, name: x.name, tone: "none", values: [x.pick_rate, x.win_rate] }));
 
 function TeamsChart({ a }: Props) {
   const toneOf = useTone();
   return (
-    <Ranking wide measures={TEAM_MEASURES} rows={a.team_comparison.map((t) => ({ key: t.team_id, name: t.name, tone: toneOf(t.team_id), values: [t.round_win_rate, t.atk_round_win_rate, t.def_round_win_rate] }))}>
+    <Ranking wide measures={TEAM_MEASURES} rows={teams(a, toneOf)}>
       <p className="text-xs text-faint">The {a.team_comparison.length} teams with the most maps</p>
     </Ranking>
   );
@@ -77,17 +84,15 @@ function TeamsChart({ a }: Props) {
 function PlayersChart({ a }: Props) {
   const toneOf = useTone();
   return (
-    <Ranking measures={PLAYER_MEASURES} rows={a.top_players.map((p) => ({ key: p.player_id, name: p.name, tone: toneOf(p.team_id), values: [p.adr, p.kd, p.fkpr === null ? null : p.fkpr * 100] }))}>
+    <Ranking measures={PLAYER_MEASURES} rows={players(a, toneOf)}>
       <p className="text-xs text-faint">The {a.top_players.length} players with the most damage per round, of those with {num(a.top_players_min_rounds)} rounds or more</p>
     </Ranking>
   );
 }
 
-const agents = (a: LeagueNumbers) => a.agent_meta.slice(0, 10);
-
 function AgentsChart({ a }: Props) {
   return (
-    <Ranking measures={AGENT_MEASURES} rows={agents(a).map((x) => ({ key: x.agent, name: x.name, tone: "none", values: [x.pick_rate, x.win_rate] }))}>
+    <Ranking measures={AGENT_MEASURES} rows={agents(a)}>
       <p className="text-xs text-faint">The {agents(a).length} agents that are picked most</p>
     </Ranking>
   );
@@ -110,19 +115,21 @@ export const LEAGUE: Plan<LeagueNumbers> = {
       done: (a) => `${plural(a.kpis.games, "map")}, ${plural(a.kpis.rounds, "round")}`,
       ms: 4900,
       Chart: MapsChart,
+      // The hands gather here, because it is the first stage.
+      cue: { ...CUES.maps, act: "gather" },
       found: leagueFound.maps,
       cloud(a, room) {
         const [seats, place] = [leagueSeats(a, mapsIn({ w: room.chart.w, rem: room.rem })), room.box("columns")];
         return inColumns(room, seats, place, namedColumns(seats.columns, true, place.w, place.h, room.rem));
       },
-      live({ a, w, rem }) {
-        const read = reading("opening", leagueMaps(a, mapsIn({ w, rem })), (m) => `${mapName(m.map)}: ${plural(m.rounds, "round")}`);
-        return (t) => (t < 2700 ? `Loading ${num(a.kpis.rounds * Math.min(1, Math.max(0, (t - 700) / 1800)))} rounds` : read(t));
+      work({ a, w, rem }) {
+        const maps = leagueMaps(a, mapsIn({ w, rem }));
+        return sortingAndReading("opening", maps, addingUp(maps, (m) => m.rounds, "rounds"), (m) => `${mapName(m.map)}: ${plural(m.rounds, "round")}`);
       },
     },
-    { key: "teams", timing: "players", title: "Teams", doing: "Comparing the teams", soon: "Rounds won by each team", done: (a) => `${plural(a.kpis.teams, "team")} in the data`, ms: rankingMs(3), Chart: TeamsChart, found: leagueFound.teams, live: () => sortingBy(TEAM_MEASURES) },
-    { key: "players", timing: "players", title: "Players", doing: "Measuring the players", soon: "The most damage", done: (a) => `${plural(a.kpis.players, "player")} in the data`, ms: rankingMs(3), Chart: PlayersChart, found: leagueFound.players, live: () => sortingBy(PLAYER_MEASURES) },
-    { key: "agents", timing: "players", title: "Agents", doing: "Counting the agents", soon: "Who is picked most", done: (a) => plural(a.agent_meta.length, "agent"), ms: rankingMs(2), Chart: AgentsChart, found: leagueFound.agents, live: () => sortingBy(AGENT_MEASURES) },
+    { key: "teams", timing: "players", title: "Teams", doing: "Comparing the teams", soon: "Rounds won by each team", done: (a) => `${plural(a.kpis.teams, "team")} in the data`, ms: rankingMs(3), Chart: TeamsChart, cue: CUES.teams, found: leagueFound.teams, work: ({ a }) => ranking(teams(a), TEAM_MEASURES) },
+    { key: "players", timing: "players", title: "Players", doing: "Measuring the players", soon: "The most damage", done: (a) => `${plural(a.kpis.players, "player")} in the data`, ms: rankingMs(3), Chart: PlayersChart, cue: CUES.players, found: leagueFound.players, work: ({ a }) => ranking(players(a), PLAYER_MEASURES) },
+    { key: "agents", timing: "players", title: "Agents", doing: "Counting the agents", soon: "Who is picked most", done: (a) => plural(a.agent_meta.length, "agent"), ms: rankingMs(2), Chart: AgentsChart, cue: { ...CUES.agents, act: "compare" }, found: leagueFound.agents, work: ({ a }) => ranking(agents(a), AGENT_MEASURES) },
   ],
 };
 export const leagueColors = () => [ATTACK, DEFENSE];

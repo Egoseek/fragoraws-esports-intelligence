@@ -10,14 +10,17 @@ export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:80
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-  ) {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
     super(message);
+    this.status = status;
+    this.code = code;
   }
 }
+
+/** The data service or its database does not answer. Every other error is an answer. */
+export const isUnreachable = (error: unknown): boolean => error instanceof ApiError && (error.status === 0 || error.code === "database_unavailable");
 
 export function qs(params?: Params): string {
   const sp = new URLSearchParams();

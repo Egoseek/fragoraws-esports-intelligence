@@ -1,14 +1,13 @@
 "use client";
 
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Check, Loader2, Maximize2, Save, Square, X } from "lucide-react";
+import { Check, Loader2, Maximize2, Pause, Play, Save, Square, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Subject } from "@/components/analysis/report-run";
 import { ScopedLink } from "@/components/domain/links";
 import { BoardPlayerField, PlayerPicker } from "@/components/domain/player-picker";
 import { REPORT_KINDS } from "@/components/domain/report-kinds";
-
-import { OFFLINE_RULES, ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
+import { ReportActions, ScoutingReportView } from "@/components/domain/scouting-report";
 import { BoardTeamField, TeamPicker } from "@/components/domain/team-picker";
 import { Flag, type FlagSign, type FlagTone } from "@/components/kit/badges";
 import { TitleBoard } from "@/components/kit/board";
@@ -16,18 +15,20 @@ import { Panel } from "@/components/kit/panel";
 import { Section, Sections } from "@/components/kit/sections";
 import { Segmented } from "@/components/kit/segmented";
 import { ErrorState } from "@/components/kit/states";
+import { CheckMark, WorkButton } from "@/components/kit/work-button";
 import { Desk, PageBody } from "@/components/shell/desk";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Who } from "@/lib/analysis/data";
 import { api, ApiError, type Params, type S } from "@/lib/api";
-import { runAssistant, useAssistantStatus, type ReportKind, type RunBody } from "@/lib/assistant";
-import { finish, reduce, type AssistantRun, type Engine, type Saving, type Step } from "@/lib/assistant-run";
+import { pauseRun, runAssistant, useAssistantStatus, type ReportKind, type RunBody } from "@/lib/assistant";
+import { doingNow, elapsed, finish, pause, reduce, type AssistantRun, type Engine, type Saving, type Step } from "@/lib/assistant-run";
 import { useCalm } from "@/lib/calm";
 import { date, mapName, num } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useFilters, useOurs } from "@/lib/queries";
+import { writerOf } from "@/lib/report";
 import { useScope, type Scope } from "@/lib/scope";
 import { circuitName } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ const SUGGESTED = [
   "Which players win the most opening duels relative to their role?",
 ];
 
-const ENGINE: Record<Engine, string> = { claude: "AI", template: OFFLINE_RULES };
+const ENGINE: Record<Engine, string> = { claude: writerOf("ai"), template: writerOf("template") };
 
 /** The current filters in words. A finished report carries the server's own version. */
 function describeFilters(scope: Scope): string {
@@ -53,13 +54,11 @@ function describeFilters(scope: Scope): string {
   return [circuitName(scope.circuit), scope.event, scope.map && `${mapName(scope.map)} only`, dates, scope.include_invalid ? "including invalid games" : "valid games only"].filter(Boolean).join(", ");
 }
 
-
 /** What a report still needs before it can be made, or null. */
-function whatIsMissing(kind: ReportKind, engine: Engine, c: { team?: string; opponent?: string; player?: string; question: string }): string | null {
+function whatIsMissing(kind: ReportKind, c: { team?: string; opponent?: string; player?: string; question: string }): string | null {
   if (kind === "team") return c.team ? null : "Choose a team.";
   if (kind === "player") return c.player ? null : "Choose a player.";
   if (kind === "compare") return !c.team && !c.opponent ? "Choose two teams." : !c.team ? "Choose our team." : !c.opponent ? "Choose the opponent." : c.team === c.opponent ? "Choose two different teams." : null;
-  if (engine !== "claude") return "Questions need the AI.";
   return c.question.trim().length < MIN_QUESTION ? `Write at least ${MIN_QUESTION} characters.` : null;
 }
 
@@ -83,7 +82,8 @@ export function AssistantView() {
   const [focus, setFocus] = useState("");
   const [preferred, setPreferred] = useState<Engine>("claude");
   const claudeAvailable = status.data?.mode === "claude";
-  const engine: Engine = claudeAvailable ? preferred : "template";
+  // The rules cannot answer a question, so there is nothing to choose: only the AI can.
+  const engine: Engine = !claudeAvailable ? "template" : kind === "question" ? "claude" : preferred;
 
   const choice: Params = {
     ...params,
@@ -104,7 +104,7 @@ export function AssistantView() {
   // A report is only shown next to the choice and the filters it was made for.
   const current = run?.key === key ? run : null;
   const running = current?.phase === "running";
-  const hint = status.data ? whatIsMissing(kind, engine, { team, opponent, player, question }) : null;
+  const hint = status.data ? whatIsMissing(kind, { team, opponent, player, question }) : null;
   usePageTitle(current?.result?.report.title ?? "AI Scouting Assistant");
 
   // Another choice, or leaving the page, ends the run.
@@ -112,6 +112,22 @@ export function AssistantView() {
 
   /** Changes a run only while it is the latest one: a run that was stopped can still report something. */
   const change = (id: number, f: (r: AssistantRun) => AssistantRun) => setRun((r) => (r?.id === id ? f(r) : r));
+
+  const stop = () => abort.current?.abort();
+  const setPaused = (on: boolean) => current && change(current.id, (r) => pause(r, on));
+  const paused = current?.pausedAt !== undefined;
+  /** An AI run that goes on at the API. The rules are ready at once, so with them only the pictures rest. */
+  const remote = running && current.engine === "claude" ? current.remote : undefined;
+  const told = useRef(false);
+  useEffect(() => {
+    if (!remote || told.current === paused) return;
+    told.current = paused;
+    pauseRun(remote, paused).catch(() => {
+      // The page must not say that the AI rests while it goes on, or the other way round.
+      told.current = !paused;
+      setRun((r) => (r?.remote === remote && r.phase === "running" ? pause(r, !paused) : r));
+    });
+  }, [remote, paused]);
 
   /** The team of a team report is usually the opponent, so it takes that place in a matchup, and back. */
   const toneOf = (teamId: string | null | undefined): Who => (ours.has(teamId ?? "") ? "us" : "them");
@@ -201,14 +217,20 @@ export function AssistantView() {
 
   const go = (
     <div className="flex min-w-0 flex-col gap-4">
-      <Engines query={status} engine={engine} onChange={setPreferred} />
+      <Engines query={status} engine={engine} onChange={kind === "question" ? undefined : setPreferred} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button size="lg" onClick={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
-          {running && <Loader2 className="animate-spin" />}
-          {running ? "Generating…" : "Generate report"}
-        </Button>
+        {current && rests(current) ? (
+          <Button size="lg" onClick={() => setPaused(false)}>
+            <Play /> Go on
+          </Button>
+        ) : (
+          <Button size="lg" onClick={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
+            {running && <Loader2 className="animate-spin" />}
+            {running ? "Generating…" : "Generate report"}
+          </Button>
+        )}
         {running && (
-          <Button size="lg" variant="outline" onClick={() => abort.current?.abort()}>
+          <Button size="lg" variant="outline" onClick={stop}>
             <Square /> Stop
           </Button>
         )}
@@ -234,7 +256,8 @@ export function AssistantView() {
             open={screen.open}
             onClose={hide}
             onClosed={() => page.current?.focus({ preventScroll: true })}
-            onStop={() => abort.current?.abort()}
+            onPause={setPaused}
+            onStop={stop}
             onRetry={start}
             onRead={() => {
               hide();
@@ -322,18 +345,18 @@ export function AssistantView() {
                   </div>
                 </>
               )}
-              {kind === "question" && engine !== "claude" && status.data && (
-                <p className="border-[1.5px] border-dashed border-line px-5 py-4 text-pretty text-muted-foreground">Your own questions need the AI. The offline rules can only put together team, player and matchup reports.</p>
+              {kind === "question" && status.data && engine !== "claude" && (
+                <p className="border-[1.5px] border-dashed border-line px-5 py-4 text-pretty text-muted-foreground">Only an AI can answer your own questions, and none is connected. The README explains how to connect one. Team, player and matchup reports also work without it.</p>
               )}
               {kind !== "question" && engine === "claude" && (
                 <TextField label="Focus (optional)" value={focus} onChange={setFocus} rows={3} placeholder="For example: We expect Haven and Lotus. Focus on their defensive setups and Operator use." />
               )}
-              {!(kind === "question" && engine === "claude") && <div className={cn("min-w-0 wide:col-start-2", kind !== "compare" && "wide:row-span-2 wide:row-start-1")}>{go}</div>}
+              {(kind !== "question" || !status.data) && <div className={cn("min-w-0 wide:col-start-2", kind !== "compare" && "wide:row-span-2 wide:row-start-1")}>{go}</div>}
             </div>
           </Section>
 
           {current ? (
-            <RunView key={current.id} top={page} run={current} onRetry={start} onSave={() => save(current)} onShow={screen?.id === current.id ? () => setScreen({ ...screen, open: true }) : undefined} />
+            <RunView key={current.id} top={page} run={current} onPause={setPaused} onStop={stop} onRetry={start} onSave={() => save(current)} onShow={screen?.id === current.id ? () => setScreen({ ...screen, open: true }) : undefined} />
           ) : (
             <>
               {run?.result && (
@@ -399,14 +422,14 @@ function TextField({ label, value, onChange, rows, placeholder, describedBy }: {
   );
 }
 
-/** Who writes the report, and what leaves this computer when it is the AI. */
-function Engines({ query, engine, onChange }: { query: UseQueryResult<S["AssistantStatus"], Error>; engine: Engine; onChange: (engine: Engine) => void }) {
+/** Who writes the report, and what leaves this computer when it is the AI. Without `onChange` there is nothing to choose. */
+function Engines({ query, engine, onChange }: { query: UseQueryResult<S["AssistantStatus"], Error>; engine: Engine; onChange: ((engine: Engine) => void) | undefined }) {
   const status = query.data;
   if (!status) return query.error ? <ErrorState error={query.error} onRetry={() => query.refetch()} /> : <p className="min-h-24 text-sm text-muted-foreground">Checking the assistant…</p>;
   const connected = status.mode === "claude";
   return (
     <div className="flex flex-col gap-3">
-      {connected ? (
+      {connected && onChange ? (
         <Field label="Written by">
           <Segmented
             label="Written by"
@@ -421,7 +444,7 @@ function Engines({ query, engine, onChange }: { query: UseQueryResult<S["Assista
         </Field>
       ) : (
         <Flag tone="plain" sign="check">
-          Written by: {ENGINE.template}
+          Written by: {ENGINE[engine]}
         </Flag>
       )}
       <p className="max-w-xl text-sm text-pretty text-muted-foreground">
@@ -484,9 +507,12 @@ function HowItWorks() {
 
 /* ───────────── a run and its report ───────────── */
 
-function RunView({ run, top, onRetry, onSave, onShow }: { run: AssistantRun; top: RefObject<HTMLDivElement | null>; onRetry: () => void; onSave: () => void; /** Opens the analysis again. */ onShow: (() => void) | undefined }) {
+type Controls = { onPause: (paused: boolean) => void; onStop: () => void; onRetry: () => void; /** Opens the analysis again. */ onShow: (() => void) | undefined };
+
+function RunView({ run, top, onSave, ...controls }: { run: AssistantRun; top: RefObject<HTMLDivElement | null>; onSave: () => Promise<void> } & Controls) {
   const r = run.result;
   const finished = !!r;
+  const meta = r && { source: r.source, createdAt: r.created_at, scopeText: r.scope_text, question: r.params.question as string | null };
   // The button is above, so the log and then the finished report would stay out of sight.
   useEffect(() => {
     top.current?.scrollIntoView({ block: "start" });
@@ -498,10 +524,10 @@ function RunView({ run, top, onRetry, onSave, onShow }: { run: AssistantRun; top
           <ScoutingReportView
             report={r.report}
             grounding={r.grounding}
-            meta={{ source: r.source, createdAt: r.created_at, scopeText: r.scope_text, question: r.params.question as string | null }}
+            meta={meta!}
             actions={
               <>
-                <ReportActions title={r.report.title} markdown={r.markdown}>
+                <ReportActions title={r.report.title} markdown={r.markdown} sheets={{ report: r.report, meta: meta!, grounding: r.grounding, kind: r.kind, subjectId: r.subject_id }}>
                   <SaveButton saving={run.saving} onSave={onSave} />
                 </ReportActions>
                 {run.saving?.state === "failed" && (
@@ -522,7 +548,7 @@ function RunView({ run, top, onRetry, onSave, onShow }: { run: AssistantRun; top
           </Section>
         </>
       ) : (
-        <Section id="run" label="Progress" title={RUN_TITLE[run.phase]} className="no-print" aside={<RunText run={run} onRetry={onRetry} onShow={onShow} />}>
+        <Section id="run" label="Progress" title={rests(run) ? "The report is paused" : RUN_TITLE[run.phase]} className="no-print" aside={<RunText run={run} {...controls} />}>
           <RunLog run={run} />
         </Section>
       )}
@@ -532,27 +558,52 @@ function RunView({ run, top, onRetry, onSave, onShow }: { run: AssistantRun; top
 
 const RUN_TITLE: Record<AssistantRun["phase"], string> = { running: "Working on the report", done: "Report finished", error: "The report could not be generated", cancelled: "The run was stopped" };
 
-function RunText({ run, onRetry, onShow }: { run: AssistantRun; onRetry: () => void; onShow: (() => void) | undefined }) {
+/** The reader has paused the AI. */
+const rests = (run: AssistantRun) => run.phase === "running" && run.engine === "claude" && run.pausedAt !== undefined;
+
+function RunText({ run, onPause, onStop, onRetry, onShow }: { run: AssistantRun } & Controls) {
+  const ai = run.engine === "claude";
+  const paused = rests(run);
   if (run.phase === "running")
     return (
       <>
         <p>
-          {run.engine === "claude"
-            ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
-            : "The rules are putting the report together. This takes a few seconds."}
+          {!ai
+            ? "The rules are putting the report together. This takes a few seconds."
+            : !paused
+              ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
+              : run.waits
+                ? "The AI waits. It uses no credit until you go on."
+                : "The AI finishes the step that it is doing, so that it is not lost. Then it waits."}
         </p>
-        {onShow && (
-          <Button size="sm" variant="outline" onClick={onShow} className="mt-1 self-start text-foreground">
-            <Maximize2 /> Show the analysis
-          </Button>
-        )}
+        <div className="mt-1 flex flex-wrap gap-2 text-foreground">
+          {ai && (
+            <Button size="sm" variant={paused ? "default" : "outline"} onClick={() => onPause(!paused)}>
+              {paused ? <Play /> : <Pause />} {paused ? "Go on" : "Pause"}
+            </Button>
+          )}
+          {ai && (
+            <Button size="sm" variant="outline" onClick={onStop}>
+              <Square /> Stop
+            </Button>
+          )}
+          {onShow && (
+            <Button size="sm" variant="outline" onClick={onShow}>
+              <Maximize2 /> Show the analysis
+            </Button>
+          )}
+        </div>
       </>
     );
   const stopped = run.phase === "cancelled";
   return (
     <div role={stopped ? undefined : "alert"} className="flex flex-col items-start gap-3">
       {stopped ? (
-        <p>The run was stopped before the report was finished.</p>
+        <p>
+          The run was stopped before the report was finished.
+          {ai && " The AI was stopped with it, so it uses no more credit."}
+          {ai && run.steps.some((s) => s.kind === "tool") && " Run it again, and it goes on from the finished steps."}
+        </p>
       ) : (
         <Flag tone="bad" sign="cross" className="items-start text-base text-foreground">
           {run.error}
@@ -565,20 +616,20 @@ function RunText({ run, onRetry, onShow }: { run: AssistantRun; onRetry: () => v
   );
 }
 
-function SaveButton({ saving, onSave }: { saving: Saving | undefined; onSave: () => void }) {
-  const busy = saving?.state === "saving";
+/** Puts the report into the list of saved reports. After that it is the link to it. */
+function SaveButton({ saving, onSave }: { saving: Saving | undefined; onSave: () => Promise<void> }) {
   return (
     <>
       {saving?.state === "saved" ? (
         <Button asChild size="sm" variant="secondary">
-          <ScopedLink href={`/reports?id=${saving.id}`}>
-            <Check /> Saved: open it
+          <ScopedLink href={`/reports?id=${saving.id}`} className="work work-arrived">
+            <CheckMark /> Saved: open it
           </ScopedLink>
         </Button>
       ) : (
-        <Button size="sm" onClick={onSave} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <Save />} Save to reports
-        </Button>
+        <WorkButton className={buttonVariants({ size: "sm" })} icon={<Save />} work={onSave}>
+          Save to reports
+        </WorkButton>
       )}
       <span role="status" className="sr-only">
         {saving?.state === "saved" ? "Report saved" : ""}
@@ -587,9 +638,10 @@ function SaveButton({ saving, onSave }: { saving: Saving | undefined; onSave: ()
   );
 }
 
-type StepState = "running" | "done" | "failed" | "stopped";
+type StepState = "running" | "paused" | "done" | "failed" | "stopped";
 const STEP: Record<StepState, { mark: ReactNode; className: string; text: string }> = {
   running: { mark: <Loader2 className="size-3.5 animate-spin" strokeWidth={2.6} />, className: "bg-foreground text-ink", text: "Running" },
+  paused: { mark: <Pause className="size-3" strokeWidth={2.6} />, className: "bg-foreground text-ink", text: "Paused" },
   done: { mark: <Check className="size-3.5" strokeWidth={2.6} />, className: "bg-muted text-foreground", text: "Done" },
   failed: { mark: <X className="size-3.5" strokeWidth={2.6} />, className: "bg-bad text-ink", text: "Failed" },
   stopped: { mark: <Square className="size-3" strokeWidth={2.6} />, className: "ring-1 ring-line ring-inset text-muted-foreground", text: "Stopped" },
@@ -597,10 +649,10 @@ const STEP: Record<StepState, { mark: ReactNode; className: string; text: string
 const OPEN_STEP: Record<AssistantRun["phase"], StepState> = { running: "running", done: "done", error: "failed", cancelled: "stopped" };
 
 /** A step that was still open when the run ended shares the fate of the run. */
-function stepState(s: Step, last: boolean, phase: AssistantRun["phase"]): StepState {
+function stepState(s: Step, last: boolean, run: AssistantRun): StepState {
   if (s.status === "error") return "failed";
   const open = s.kind === "tool" ? s.status === "running" : last;
-  return open ? OPEN_STEP[phase] : "done";
+  return !open ? "done" : run.waits ? "paused" : OPEN_STEP[run.phase];
 }
 
 const PHASE: Record<AssistantRun["phase"], string> = { running: "Working on it…", done: "Report finished.", error: "The run failed.", cancelled: "The run was stopped." };
@@ -613,14 +665,13 @@ function RunLog({ run }: { run: AssistantRun }) {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [run.phase]);
-  const elapsed = Math.max(0, (run.finishedAt ?? now) - run.startedAt) / 1000;
   // The AI repeats a message when it starts another round of reading.
   const steps = run.steps.filter((s, i, all) => s.kind === "tool" || s.label !== all[i + 1]?.label);
   return (
-    <Panel title="Run log" description={`Written by: ${ENGINE[run.engine]}`} action={<span className="type-figure text-[2.25rem] tabular">{elapsed.toFixed(1)} s</span>}>
+    <Panel title="Run log" description={`Written by: ${ENGINE[run.engine]}`} action={<span className="type-figure text-[2.25rem] tabular">{elapsed(run, now).toFixed(1)} s</span>}>
       <ol>
         {steps.map((s, i) => {
-          const { mark, className, text } = STEP[stepState(s, i === steps.length - 1, run.phase)];
+          const { mark, className, text } = STEP[stepState(s, i === steps.length - 1, run)];
           return (
             <li key={s.key} className="grid min-h-10 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-border py-2 text-sm first:border-t-0">
               <span className={cn("grid size-5 place-items-center", className)} aria-hidden>
@@ -637,7 +688,7 @@ function RunLog({ run }: { run: AssistantRun }) {
         })}
       </ol>
       <p role="status" className="border-t border-border pt-2.5 text-sm text-muted-foreground">
-        {PHASE[run.phase]}
+        {rests(run) ? doingNow(run, "report") + "." : PHASE[run.phase]}
       </p>
     </Panel>
   );
@@ -647,7 +698,7 @@ function Usage({ usage, turns, toolCalls }: { usage: S["TokenUsage"]; turns: num
   const { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: output } = usage;
   const row = "flex items-baseline justify-between gap-4 border-t border-border py-2 first:border-t-0";
   return (
-    <Panel title="AI usage" description="For this report, all steps together">
+    <Panel title="AI usage" description="For this report, all finished steps together">
       <dl className="text-sm">
         <div className={row}>
           <dt>Steps / data requests</dt>

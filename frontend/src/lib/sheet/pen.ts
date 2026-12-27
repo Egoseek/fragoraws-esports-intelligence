@@ -14,8 +14,8 @@ export type Ink = {
 export type Spot = { x: number; y: number; scale?: number; mirror?: boolean };
 
 /**
- * Draws a sheet: on a canvas for the picture and the preview, or into a PDF. Both count from the upper left corner, a
- * text stands on its line `y`, and a path has the letters of SVG, but only M, L, C and Z.
+ * Draws a sheet: on a canvas for the picture and the preview, into a PDF, or as SVG for the printer. All of them count
+ * from the upper left corner, a text stands on its line `y`, and a path has the letters of SVG, but only M, L, C and Z.
  */
 export type Pen = {
   rect(x: number, y: number, w: number, h: number, color: string): void;
@@ -32,7 +32,7 @@ let ruler: CanvasRenderingContext2D | undefined;
 /** The width of a text of the size 1, with the kerning of its typeface. */
 export function lengthOf(text: string, face: Face): number {
   ruler ??= document.createElement("canvas").getContext("2d")!;
-  ruler.font = `${BIG}px "${familyOf(face)}"`;
+  ruler.font = `${BIG}px ${familyOf(face)}`;
   ruler.fontKerning = "normal";
   return ruler.measureText(text).width / BIG;
 }
@@ -45,6 +45,13 @@ export function fit(text: string, faces: readonly Face[], size: number, room: nu
   if (face) return { face, size };
   const last = faces[faces.length - 1];
   return { face: last, size: room / lengthOf(text, last) };
+}
+
+/** Draws a text in one line: with its own typeface, with a narrow one, or a little smaller. What does not fit then ends in "…". */
+export function oneLine(pen: Pen, text: string, x: number, y: number, ink: Ink, narrow: Face, room: number) {
+  const { face, size } = fit(text, [ink.face, narrow], ink.size, room);
+  const fitting = { ...ink, face, size: Math.max(size, ink.size * 0.8) };
+  pen.text(wrap(text, fitting, room, 1)[0], x, y, fitting);
 }
 
 /** A name in one line. When it would get much too small for that, in two lines of the size `two`. */
@@ -62,10 +69,20 @@ type Letters = Pick<Ink, "face" | "size" | "track">;
 
 function filled(text: string, ink: Letters, room: number): string[] {
   const lines: string[] = [];
-  for (const word of text.split(" ")) {
-    const line = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+  /** Puts the next piece into the last line, or starts a new one with it. */
+  const add = (piece: string, space: string) => {
+    const line = lines.length ? lines[lines.length - 1] + space + piece : piece;
     if (lines.length && widthOf(line, ink) <= room) lines[lines.length - 1] = line;
-    else lines.push(word);
+    else lines.push(piece);
+  };
+  for (const word of text.trim().split(/\s+/)) {
+    if (widthOf(word, ink) <= room) add(word, " ");
+    // Too long for a line, like "Fade/Omen/Raze/Viper/Vyse" in a narrow column: it breaks after a slash, or anywhere.
+    else
+      word
+        .split(/(?<=[/–-])/)
+        .flatMap((part) => (widthOf(part, ink) <= room ? [part] : [...part]))
+        .forEach((part, i) => add(part, i ? "" : " "));
   }
   return lines;
 }
@@ -119,14 +136,38 @@ export function canvasPen(c: CanvasRenderingContext2D): Pen {
       });
     },
     text(text, x, y, ink) {
-      c.font = `${ink.size}px "${familyOf(ink.face)}"`;
+      c.font = `${ink.size}px ${familyOf(ink.face)}`;
       c.fontKerning = "normal";
       c.textBaseline = "alphabetic";
       c.textAlign = "left";
       c.fillStyle = ink.color;
       if ("letterSpacing" in c) c.letterSpacing = `${(ink.track ?? 0) * ink.size}px`;
       if ("textRendering" in c) c.textRendering = "geometricPrecision";
-      c.fillText(text, x - (ink.align === "right" ? 1 : ink.align === "center" ? 0.5 : 0) * widthOf(text, ink), y);
+      c.fillText(text, startOf(text, x, ink), y);
     },
+  };
+}
+
+/** Where a text starts from the left. */
+export const startOf = (text: string, x: number, ink: Ink) => x - (ink.align === "right" ? 1 : ink.align === "center" ? 0.5 : 0) * widthOf(text, ink);
+
+/* ───────────── as SVG ───────────── */
+
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Text and lines stay text and lines, so a printer draws them as sharp as it can. */
+export function svgPen(svg: SVGSVGElement): Pen {
+  const add = (name: string, attributes: Record<string, string | number>, text?: string) => {
+    const element = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+    if (text !== undefined) element.textContent = text;
+    svg.append(element);
+  };
+  const place = (spot: Spot | undefined): Record<string, string> => (spot ? { transform: `translate(${spot.x} ${spot.y}) scale(${(spot.mirror ? -1 : 1) * (spot.scale ?? 1)} ${spot.scale ?? 1})` } : {});
+  return {
+    rect: (x, y, width, height, fill) => add("rect", { x, y, width, height, fill }),
+    fill: (d, fill, spot) => add("path", { d, fill, "fill-rule": "evenodd", ...place(spot) }),
+    stroke: (d, stroke, width, spot) => add("path", { d, stroke, fill: "none", "stroke-width": width / (spot?.scale ?? 1), ...place(spot) }),
+    text: (text, x, y, ink) => add("text", { x: startOf(text, x, ink), y, fill: ink.color, "font-family": familyOf(ink.face), "font-size": ink.size, "letter-spacing": (ink.track ?? 0) * ink.size, "xml:space": "preserve" }, text),
   };
 }
