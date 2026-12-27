@@ -94,7 +94,9 @@ function Finder({ onPick }: { onPick: () => void }) {
   const us = homeTeams(data?.teams ?? [])[0];
   const played = useApi<S["MatchPage"]>(us ? "/matches" : null, { team: us?.id, limit: 30 });
 
-  const columns = useMemo(() => (typed.trim() ? find(data, typed) : start(data, us, opponentsOf(us?.id, played.data?.items ?? []))), [data, typed, us, played.data]);
+  const met = useMemo(() => opponentsOf(us?.id, played.data?.items ?? []), [us, played.data]);
+
+  const columns = useMemo(() => (typed.trim() ? find(data, typed) : start(data, us, met)), [data, typed, us, met]);
   const entries = columns.flat().flatMap((g) => g.entries);
   // Enter opens the best match, unless the reader moved to another one that is still in the list.
   const best = [...columns.flat()].sort((a, b) => b.score - a.score)[0];
@@ -183,7 +185,11 @@ function Finder({ onPick }: { onPick: () => void }) {
         <span className="flex items-center gap-1.5">
           <Kbd>Ctrl Enter</Kbd> prepare a match
         </span>
-        <span className="flex items-center gap-1.5">Two teams at once: cloud9 vs nrg</span>
+        {us && met[0] && (
+          <span>
+            Two teams at once: {us.name.toLowerCase()} vs {met[0].name.toLowerCase()}
+          </span>
+        )}
       </p>
     </Command>
   );
