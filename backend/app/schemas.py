@@ -1311,6 +1311,11 @@ class AssistantStatus(Model):
     data_notice: str
 
 
+class PauseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    paused: bool
+
+
 class TokenUsage(Model):
     input_tokens: int
     output_tokens: int

@@ -2,19 +2,25 @@
 
 The loop is written by hand (not the SDK tool runner) because every tool call is streamed
 to the browser as a progress event, tool output is recorded for the grounding check, and
-the run stops, also in the middle of a turn, when the browser disconnects.
+the reader can pause and stop a run.
+
+Credit: the service bills what the model reads and writes, also for an answer that nobody waits
+for. So a stop closes the connection in the middle of an answer, a pause starts no new one, and
+the finished steps are kept (`Steps`), so that the same request goes on from them.
 
 Data handling: only the compact aggregates returned by app.assistant.tools are sent, and
 only when the user starts a run. No files, message threads or hosted agents are used.
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, field
 from typing import Any
 
 import anthropic
@@ -29,6 +35,7 @@ MAX_TURNS = 10
 MAX_TOKENS = 32000
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 DRAFT_EVERY_S = 0.2  # so often the reader sees how far the text is
+LISTEN_EVERY_S = 0.1  # so often a run looks whether the reader has paused or stopped it
 
 SYSTEM_PROMPT = """You are the scouting analyst inside Cloud9 Esports Intelligence, a VALORANT analytics tool for professional coaches. You write scouting reports from GRID match data, which you can see only through the tools.
 
@@ -69,16 +76,41 @@ Limits of this data, worth stating when relevant:
 
 
 class AssistantError(Exception):
-    """A run failure with a message fit for the user."""
+    """A run failure with a message fit for the user.
 
-    def __init__(self, message: str, retryable: bool = False):
+    `start_over`: the finished steps can be the reason, so the next run must not go on from them.
+    """
+
+    def __init__(self, message: str, retryable: bool = False, start_over: bool = False):
         super().__init__(message)
         self.retryable = retryable
+        self.start_over = start_over
 
 
-def make_client(api_key: str | None) -> anthropic.Anthropic:
+@dataclass
+class Control:
+    """What the reader can do with a run while it goes on."""
+
+    stop: threading.Event = field(default_factory=threading.Event)
+    pause: threading.Event = field(default_factory=threading.Event)
+
+
+@dataclass
+class Steps:
+    """The finished steps of a run, up to the point where the model is asked again. A run can go on from there."""
+
+    messages: list[dict]
+    ledger: list[Any] = field(default_factory=list)  # what the tools returned, for the check of the figures
+    shown: list[dict] = field(default_factory=list)  # the data requests as the reader sees them
+    turns: int = 0
+    served_by: str | None = None
+    usage: dict[str, int] = field(default_factory=lambda: {
+        "input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
+
+
+def make_client(api_key: str | None) -> anthropic.AsyncAnthropic:
     # Without an explicit key the SDK resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
-    return anthropic.Anthropic(api_key=api_key, max_retries=2) if api_key else anthropic.Anthropic(max_retries=2)
+    return anthropic.AsyncAnthropic(api_key=api_key, max_retries=2) if api_key else anthropic.AsyncAnthropic(max_retries=2)
 
 
 def _api_error(e: anthropic.AnthropicError) -> AssistantError:
@@ -97,7 +129,7 @@ def _api_error(e: anthropic.AnthropicError) -> AssistantError:
     if isinstance(e, anthropic.RateLimitError):
         return AssistantError("The AI service got too many requests. Try again in a minute.", retryable=True)
     if isinstance(e, anthropic.BadRequestError):
-        return AssistantError(f"The AI service rejected the request: {e.message}")
+        return AssistantError(f"The AI service rejected the request: {e.message}", start_over=True)
     # An error in the middle of a stream arrives with status 200, so the type is checked before the status.
     if getattr(e, "type", None) in ("overloaded_error", "api_error"):
         return AssistantError("The AI service is overloaded right now. Try again in a minute.", retryable=True)
@@ -152,99 +184,137 @@ def _draft_teller(emit: Callable[[str, dict], None]) -> Callable[[Any], None]:
     return hear
 
 
-def run_claude(ctx: ToolContext, prompt: str, *, model: str, effort: str, api_key: str | None,
-               emit: Callable[[str, dict], None], cancel: threading.Event, ledger: list[Any]) -> tuple[ScoutingReport, dict]:
-    client = make_client(api_key)
-    tools = api_tool_definitions()
-    messages: list[dict] = [{"role": "user", "content": prompt}]
-    usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
-    meta: dict[str, Any] = {"model": model, "served_by": None, "turns": 0, "tool_calls": 0, "usage": usage}
-    bad_stream_retries = 0
+async def _answer(client: anthropic.AsyncAnthropic, request: dict, hear: Callable[[Any], None]) -> Any:
+    async with client.beta.messages.stream(**request) as stream:
+        async for event in stream:
+            hear(event)
+        return await stream.get_final_message()
+
+
+async def _unless_stopped(answer: Coroutine[Any, Any, Any], stop: threading.Event) -> Any:
+    """Wait for an answer, but not longer than the reader does.
+
+    A stop closes the connection, so the model does not go on. It works at any moment: also while the model thinks,
+    when nothing arrives for a long time, and while the SDK waits before another attempt.
+    """
+    task = asyncio.ensure_future(answer)
+    while not task.done():
+        await asyncio.wait({task}, timeout=LISTEN_EVERY_S)
+        if stop.is_set() and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task  # until the connection is closed
+            raise AssistantError("Run stopped.")
+    return task.result()
+
+
+async def _while_paused(ctx: ToolContext, control: Control, emit: Callable[[str, dict], None]) -> None:
+    if not control.pause.is_set() or control.stop.is_set():
+        return
+    emit("status", {"message": "Paused: the AI waits", "waits": True})
+    ctx.db.rollback()  # a pause can be long, and an open transaction would keep the tables from being filled again
+    while control.pause.is_set() and not control.stop.is_set():
+        await asyncio.sleep(LISTEN_EVERY_S)
+
+
+def run_claude(ctx: ToolContext, steps: Steps, *, model: str, effort: str, api_key: str | None,
+               emit: Callable[[str, dict], None], control: Control) -> tuple[ScoutingReport, dict]:
+    """Ask the model step by step until the report is written. `steps` grows with every finished step."""
+    return asyncio.run(_run(ctx, steps, model, effort, api_key, emit, control))
+
+
+async def _run(ctx: ToolContext, steps: Steps, model: str, effort: str, api_key: str | None,
+               emit: Callable[[str, dict], None], control: Control) -> tuple[ScoutingReport, dict]:
+    request = {
+        "model": model,
+        "max_tokens": MAX_TOKENS,
+        "system": SYSTEM_PROMPT,
+        "tools": api_tool_definitions(),
+        "messages": steps.messages,
+        "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": REPORT_SCHEMA}},
+        "cache_control": {"type": "ephemeral"},
+        "betas": [FALLBACK_BETA],
+        "fallbacks": "default",
+    }
     tell_draft = _draft_teller(emit)
+    unreadable = 0
+    if steps.turns:
+        emit("status", {"message": "Going on from the finished steps"})
+        for call in steps.shown:
+            emit("tool", call)
 
-    for turn in range(1, MAX_TURNS + 1):
-        if cancel.is_set():
-            raise AssistantError("Run cancelled.")
-        meta["turns"] = turn
-        emit("status", {"message": "The AI is reading the data" if turn > 1 else "The AI is planning the report",
-                        "turn": turn})
-        try:
-            with client.beta.messages.stream(
-                model=model,
-                max_tokens=MAX_TOKENS,
-                system=SYSTEM_PROMPT,
-                tools=tools,
-                messages=messages,
-                output_config={"effort": effort, "format": {"type": "json_schema", "schema": REPORT_SCHEMA}},
-                cache_control={"type": "ephemeral"},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
-            ) as stream:
-                for event in stream:
-                    if cancel.is_set():  # leaving the block closes the connection, so the turn ends here
-                        raise AssistantError("Run cancelled.")
-                    tell_draft(event)
-                msg = stream.get_final_message()
-        except anthropic.AnthropicError as e:
-            raise _api_error(e) from e
-        except ValueError as e:
-            # The SDK could not parse an eagerly streamed tool input; there is no block to answer, so re-issue.
-            bad_stream_retries += 1
-            log.warning("unparseable streamed tool input (attempt %s): %s", bad_stream_retries, e)
-            if bad_stream_retries > 2:
-                raise AssistantError("The AI's data request could not be read after several attempts.") from e
-            continue
+    async with make_client(api_key) as client:
+        while steps.turns < MAX_TURNS:
+            await _while_paused(ctx, control, emit)
+            if control.stop.is_set():
+                raise AssistantError("Run stopped.")
+            emit("status", {"message": "The AI is reading the data" if steps.turns else "The AI is planning the report",
+                            "turn": steps.turns + 1})
+            try:
+                msg = await _unless_stopped(_answer(client, request, tell_draft), control.stop)
+            except anthropic.AnthropicError as e:
+                raise _api_error(e) from e
+            except ValueError as e:
+                # The SDK could not parse an eagerly streamed tool input; there is no block to answer, so re-issue.
+                unreadable += 1
+                log.warning("unparseable streamed tool input (attempt %s): %s", unreadable, e)
+                if unreadable > 2:
+                    raise AssistantError("The AI's data request could not be read after several attempts.") from e
+                continue
 
-        for k in usage:
-            usage[k] += getattr(msg.usage, k, 0) or 0
-        if msg.model and msg.model != model:
-            meta["served_by"] = msg.model
+            for k in steps.usage:
+                steps.usage[k] += getattr(msg.usage, k, 0) or 0
+            if msg.model and msg.model != model:
+                steps.served_by = msg.model
 
-        if msg.stop_reason == "refusal":
-            raise AssistantError("The AI declined this request. Try rephrasing the question.")
-        if msg.stop_reason == "max_tokens":
-            raise AssistantError("The response ran past the output limit. Try a narrower question.", retryable=True)
+            if msg.stop_reason == "refusal":
+                raise AssistantError("The AI declined this request. Try rephrasing the question.", start_over=True)
+            if msg.stop_reason == "max_tokens":
+                raise AssistantError("The response ran past the output limit. Try a narrower question.", retryable=True)
 
-        content = _content_to_return(msg.content)
-        messages.append({"role": "assistant", "content": content})
-        if msg.stop_reason == "pause_turn":
-            continue
+            content = _content_to_return(msg.content)
+            tool_uses = [b for b in content if b.type == "tool_use"]
+            if tool_uses or msg.stop_reason == "pause_turn":
+                step = [{"role": "assistant", "content": content}]
+                if msg.stop_reason != "pause_turn":
+                    # All of them, also after a stop: they cost nothing, and only with the answers the step is finished.
+                    step.append({"role": "user", "content": [_use_tool(ctx, steps, tu, emit) for tu in tool_uses]})
+                steps.messages += step
+                steps.turns += 1
+                continue
 
-        tool_uses = [b for b in content if b.type == "tool_use"]
-        if tool_uses:
-            results = []
-            for tu in tool_uses:
-                if cancel.is_set():
-                    raise AssistantError("Run cancelled.")
-                meta["tool_calls"] += 1
-                tool = TOOLS.get(tu.name)
-                label = tu.name
-                if tool:
-                    with contextlib.suppress(ValidationError, TypeError):  # run_tool reports bad input below
-                        label = tool.label(tool.args.model_validate(tu.input))
-                emit("tool", {"id": tu.id, "name": tu.name, "label": label, "input": tu.input, "status": "running"})
-                t0 = time.perf_counter()
-                result, error, _ = run_tool(ctx, tu.name, tu.input)
-                ms = round((time.perf_counter() - t0) * 1000)
-                if error:
-                    emit("tool", {"id": tu.id, "name": tu.name, "label": label, "status": "error", "ms": ms,
-                                  "error": error[:300]})
-                    results.append({"type": "tool_result", "tool_use_id": tu.id, "content": error, "is_error": True})
-                else:
-                    ledger.append(result)
-                    emit("tool", {"id": tu.id, "name": tu.name, "label": label, "status": "ok", "ms": ms})
-                    results.append({"type": "tool_result", "tool_use_id": tu.id,
-                                    "content": json.dumps(result, default=str, separators=(",", ":"))})
-            messages.append({"role": "user", "content": results})
-            continue
+            text = "".join(b.text for b in msg.content if b.type == "text").strip()
+            if not text:
+                raise AssistantError("The AI finished without writing a report.", retryable=True)
+            try:
+                report = ScoutingReport.model_validate_json(text)
+            except ValidationError as e:
+                raise AssistantError("The AI's report did not match the expected format.", retryable=True) from e
+            return report, {"model": model, "served_by": steps.served_by, "turns": steps.turns + 1,
+                            "tool_calls": len(steps.shown), "usage": steps.usage}
 
-        text = "".join(b.text for b in msg.content if b.type == "text").strip()
-        if not text:
-            raise AssistantError("The AI finished without writing a report.", retryable=True)
-        try:
-            report = ScoutingReport.model_validate_json(text)
-        except ValidationError as e:
-            raise AssistantError("The AI's report did not match the expected format.", retryable=True) from e
-        return report, meta
+    raise AssistantError(f"Stopped after {MAX_TURNS} turns without a finished report.", retryable=True, start_over=True)
 
-    raise AssistantError(f"Stopped after {MAX_TURNS} turns without a finished report.", retryable=True)
+
+def _use_tool(ctx: ToolContext, steps: Steps, tu: Any, emit: Callable[[str, dict], None]) -> dict:
+    """Do what the model asks for, show it to the reader, and give the answer as the API wants it back."""
+    tool = TOOLS.get(tu.name)
+    label = tu.name
+    if tool:
+        with contextlib.suppress(ValidationError, TypeError):  # run_tool reports bad input below
+            label = tool.label(tool.args.model_validate(tu.input))
+    call = {"id": tu.id, "name": tu.name, "label": label}
+    emit("tool", {**call, "input": tu.input, "status": "running"})
+    t0 = time.perf_counter()
+    result, error, _ = run_tool(ctx, tu.name, tu.input)
+    ms = round((time.perf_counter() - t0) * 1000)
+    if error:
+        steps.shown.append({**call, "status": "error", "ms": ms, "error": error[:300]})
+        answer = {"type": "tool_result", "tool_use_id": tu.id, "content": error, "is_error": True}
+    else:
+        steps.ledger.append(result)
+        steps.shown.append({**call, "status": "ok", "ms": ms})
+        answer = {"type": "tool_result", "tool_use_id": tu.id,
+                  "content": json.dumps(result, default=str, separators=(",", ":"))}
+    emit("tool", steps.shown[-1])
+    return answer

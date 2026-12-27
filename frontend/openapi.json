@@ -3395,7 +3395,7 @@
      "assistant"
     ],
     "summary": "Post Assistant Run",
-    "description": "Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.",
+    "description": "Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.\n\nClosing the connection stops the run at once. The same request then goes on from the steps that were finished.",
     "operationId": "post_assistant_run_api_v1_assistant_run_post",
     "requestBody": {
      "content": {
@@ -3409,7 +3409,7 @@
     },
     "responses": {
      "200": {
-      "description": "Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, step, kind, text} while the AI writes, `report` (AssistantRunResult), `error` {message, retryable}, then `done`.",
+      "description": "Server-sent events: `run` {id}, `status` {message, mode?, model?, waits?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, step, kind, text} while the AI writes, `report` (AssistantRunResult), `error` {message, retryable}, then `done`.",
       "content": {
        "text/event-stream": {},
        "application/json": {
@@ -3418,6 +3418,52 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/assistant/runs/{run_id}/pause": {
+   "post": {
+    "tags": [
+     "assistant"
+    ],
+    "summary": "Pause Assistant Run",
+    "description": "Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.",
+    "operationId": "pause_assistant_run_api_v1_assistant_runs__run_id__pause_post",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PauseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
      },
      "422": {
       "description": "Validation Error",
@@ -9151,6 +9197,20 @@
      "insights"
     ],
     "title": "OverviewOut"
+   },
+   "PauseIn": {
+    "properties": {
+     "paused": {
+      "type": "boolean",
+      "title": "Paused"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "paused"
+    ],
+    "title": "PauseIn"
    },
    "PlantPoint": {
     "properties": {

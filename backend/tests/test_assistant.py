@@ -1,16 +1,19 @@
-"""Assistant tests. The Claude loop runs against a scripted fake client (no network, no credentials);
-template-mode tests use the local database and are skipped when it is not reachable."""
+"""Assistant tests. The Claude loop runs against a scripted fake client, or the real client against a small server on
+this computer (no internet, no credentials); template-mode tests use the local database and are skipped when it is not
+reachable."""
 import asyncio
 import json
 import re
 import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
 import anthropic
 import pytest
 
-from app.assistant import claude
-from app.assistant.claude import AssistantError, run_claude, run_tool
+from app.assistant import claude, service
+from app.assistant.claude import AssistantError, Control, Steps, run_claude, run_tool
 from app.assistant.report import (
     REPORT_SCHEMA,
     Evidence,
@@ -49,33 +52,48 @@ def _text(t):
     return SimpleNamespace(type="text", text=t)
 
 
+SILENCE = 60.0  # a number among the events: the model thinks for so many seconds, and nothing arrives
+
+
 class _Stream:
     def __init__(self, item):
         self.item = item
+        self.closed = False
 
-    def __enter__(self):
+    async def __aenter__(self):
         if isinstance(self.item, Exception):
             raise self.item
         return self
 
-    def __exit__(self, *exc):
-        return False
+    async def __aexit__(self, *exc):
+        self.closed = True
 
-    def __iter__(self):
-        return iter(getattr(self.item, "events", ()))
+    async def __aiter__(self):
+        for event in getattr(self.item, "events", ()):
+            if isinstance(event, float):
+                await asyncio.sleep(event)
+            else:
+                yield event
 
-    def get_final_message(self):
+    async def get_final_message(self):
         return self.item
 
 
 class FakeClient:
     def __init__(self, script):
-        self.script, self.calls = list(script), []
+        self.script, self.calls, self.streams = list(script), [], []
         self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        pass
 
     def _stream(self, **kw):
         self.calls.append({**kw, "messages": list(kw["messages"])})
-        return _Stream(self.script.pop(0))
+        self.streams.append(_Stream(self.script.pop(0)))
+        return self.streams[-1]
 
 
 @pytest.fixture
@@ -89,13 +107,23 @@ def fake(monkeypatch):
     return install
 
 
-def _run(events=None, cancel=None):
-    ledger = []
-    ctx = ToolContext(db=None, scope=Scope())
-    report, meta = run_claude(ctx, "Scout team X", model="claude-opus-5-5", effort="high", api_key="test",
-                              emit=lambda e, d: (events if events is not None else []).append((e, d)),
-                              cancel=cancel or threading.Event(), ledger=ledger)
-    return report, meta, ledger
+def _run(events=None, control=None, steps=None, emit=None):
+    steps = steps or Steps([{"role": "user", "content": "Scout team X"}])
+    ctx = ToolContext(db=SimpleNamespace(rollback=lambda: None), scope=Scope())
+    report, meta = run_claude(ctx, steps, model="claude-opus-5-5", effort="high", api_key="test",
+                              emit=emit or (lambda e, d: (events if events is not None else []).append((e, d))),
+                              control=control or Control())
+    return report, meta, steps.ledger
+
+
+def _asks(i="t1"):
+    return _msg("tool_use", _tool_use(i, "find_teams", {"query": "cloud"}))
+
+
+def _writes(*events):
+    msg = _msg("end_turn", _text(json.dumps(REPORT)))
+    msg.events = events
+    return msg
 
 
 # ───────────────────────── tests ─────────────────────────
@@ -151,21 +179,174 @@ def test_refusal_and_truncation_stop_without_running_tools(fake):
     assert calls == []
 
 
-def test_cancel_stops_in_the_middle_of_a_turn(fake):
-    cancel = threading.Event()
+def _stop_soon(control, after=0.2):
+    threading.Timer(after, control.stop.set).start()
 
-    def events():
-        yield "first event"
-        cancel.set()  # the coach closes the page while Claude is writing
-        yield "second event"
-        raise AssertionError("the stream was read after the run was cancelled")
 
-    first = _msg("end_turn", _text(json.dumps(REPORT)))
-    first.events = events()
-    client = fake([first])
-    with pytest.raises(AssistantError, match="cancelled"):
-        _run(cancel=cancel)
-    assert len(client.calls) == 1
+def test_a_stop_ends_the_answer_while_the_model_thinks(fake):
+    client, control = fake([_writes("first event", SILENCE)]), Control()
+    _stop_soon(control)
+    t0 = time.monotonic()
+    with pytest.raises(AssistantError, match="stopped"):
+        _run(control=control)
+    assert time.monotonic() - t0 < 2
+    assert len(client.calls) == 1 and client.streams[0].closed
+
+
+@pytest.mark.parametrize("status", [200, 529])
+def test_a_stop_closes_the_real_connection(monkeypatch, status):
+    """The model thinks and sends nothing, or the service is overloaded and the SDK waits before it tries again."""
+    asked, closed = [], threading.Event()
+
+    class Service(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked.append(self.path)
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(status)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("retry-after", "1")
+            self.end_headers()
+            if status == 200:
+                self.wfile.write(b'event: ping\ndata: {"type": "ping"}\n\n')
+                self.connection.settimeout(20)
+                try:
+                    gone = not self.connection.recv(1)
+                except ConnectionError:
+                    gone = True
+                if gone:
+                    closed.set()
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = anthropic.AsyncAnthropic(api_key="test", base_url=f"http://127.0.0.1:{server.server_port}", max_retries=2)
+    monkeypatch.setattr(claude, "make_client", lambda api_key: client)
+    control = Control()
+    _stop_soon(control, 0.7)
+    t0 = time.monotonic()
+    try:
+        with pytest.raises(AssistantError, match="stopped"):
+            _run(control=control)
+        assert time.monotonic() - t0 < 3
+        if status == 200:
+            assert closed.wait(3)
+        else:
+            time.sleep(1.2)  # the time of the next attempt
+        assert len(asked) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_in_a_pause_no_new_step_starts(fake):
+    client, control, events = fake([_asks(), _writes()], tool_result={"rounds": 961}), Control(), []
+
+    def emit(event, data):
+        events.append((event, data))
+        if event == "tool" and data["status"] == "running":
+            control.pause.set()  # the reader pauses in the first step, which is still finished
+        if data.get("waits"):
+            threading.Timer(0.4, resume).start()
+
+    def resume():
+        events.append(("asked in the pause", len(client.calls)))
+        control.pause.clear()
+
+    report, meta, _ = _run(control=control, emit=emit)
+    assert ("asked in the pause", 1) in events
+    assert report.title and meta["turns"] == 2 and len(client.calls) == 2
+
+
+def test_a_stop_ends_a_pause(fake):
+    client, control = fake([_asks(), _writes()], tool_result={"rounds": 961}), Control()
+    control.pause.set()
+    _stop_soon(control)
+    with pytest.raises(AssistantError, match="stopped"):
+        _run(control=control)
+    assert client.calls == []
+
+
+@pytest.fixture
+def ask(monkeypatch):
+    """Runs a request like the web server does, without a database."""
+    monkeypatch.setattr(service, "credential_source", lambda: "api_key")
+    monkeypatch.setattr(service, "_names", lambda db, req: {})
+    monkeypatch.setattr(service, "data_version", lambda db: "1")
+    monkeypatch.setattr(service, "_kept", type(service._kept)())
+
+    def run(question="Who wins?", events=None, control=None):
+        return service.execute(SimpleNamespace(rollback=lambda: None), RunRequest(kind="question", question=question),
+                               lambda e, d: events is None or events.append((e, d)), control or Control())
+    return run
+
+
+def test_a_stopped_run_goes_on_from_its_finished_steps(fake, ask):
+    tool = {"round_win_pct": 52.3, "rounds": 961}
+    client, control = fake([_asks(), _writes(SILENCE)], tool_result=tool), Control()
+    _stop_soon(control)
+    with pytest.raises(AssistantError, match="stopped"):
+        ask(control=control)
+    before = client.calls
+    assert len(before) == 2
+
+    # Another question starts from the beginning, and it does not touch what is kept.
+    client = fake([_writes()])
+    ask("Who loses?")
+    assert len(client.calls[0]["messages"]) == 1
+
+    client, events = fake([_writes()]), []
+    out = ask(events=events)
+    assert [c["messages"] for c in client.calls] == [before[1]["messages"]]  # the same request as the one that was cut
+    assert [d["status"] for e, d in events if e == "tool"] == ["ok"]  # the reader sees the finished step again
+    assert out["turns"] == 2 and out["tool_calls"] == 1 and out["usage"]["input_tokens"] == 200
+    assert out["grounding"]["figures_checked"] == out["grounding"]["figures_matched"] == 7
+
+    client = fake([_writes()])
+    ask()
+    assert len(client.calls[0]["messages"]) == 1  # what is kept is used once
+
+
+def test_an_overloaded_service_does_not_cost_the_finished_steps(fake, ask):
+    fake([_asks(), _status_error(anthropic.InternalServerError, 529)], tool_result={"rounds": 961})
+    with pytest.raises(AssistantError, match="Try again"):
+        ask()
+    client = fake([_writes()])
+    ask()
+    assert len(client.calls[0]["messages"]) == 3
+
+
+def test_a_rejected_request_is_not_sent_again(fake, ask):
+    for reason in (_status_error(anthropic.BadRequestError, 400), _msg("refusal")):
+        fake([_asks(), reason], tool_result={"rounds": 961})
+        with pytest.raises(AssistantError, match="rejected|declined"):
+            ask()
+        client = fake([_writes()])
+        ask()
+        assert len(client.calls[0]["messages"]) == 1
+
+
+def test_a_run_can_be_paused_through_the_api(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    api, seen = TestClient(app), []
+    assert api.post("/api/v1/assistant/runs/unknown/pause", json={"paused": True}).status_code == 404
+
+    def execute(_db, _req, emit, control):
+        run_id = next(iter(service._running))
+        for paused in (True, False):
+            assert api.post(f"/api/v1/assistant/runs/{run_id}/pause", json={"paused": paused}).status_code == 204
+            seen.append((run_id, control.pause.is_set()))
+        raise AssistantError("The end.")
+
+    monkeypatch.setattr(service, "execute", execute)
+    monkeypatch.setattr(service, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
+    body = api.post("/api/v1/assistant/run", json={"kind": "question", "question": "Who wins?"}).text
+    run_id = json.loads(body.split("data: ")[1].split("\n")[0])["id"]
+    assert body.startswith("event: run\n") and seen == [(run_id, True), (run_id, False)]
+    assert "The end." in body and body.endswith("event: done\ndata: {}\n\n") and service._running == {}
 
 
 def test_the_reader_sees_the_report_while_it_is_written(fake, monkeypatch):
@@ -294,19 +475,21 @@ def test_a_misspelled_filter_is_rejected():
     assert RunRequest(kind="team", team_id="79", scope={"map": "Haven"}).scope.map == "haven"
 
 
-def test_closing_the_page_cancels_the_run(monkeypatch):
+def test_closing_the_page_stops_the_run(monkeypatch):
     """Drives the real app like the web server does, and closes the connection after the first event."""
-    from app.assistant import service
     from app.main import app
 
-    seen, cancelled = threading.Event(), threading.Event()
+    seen, stopped, times = threading.Event(), threading.Event(), []
 
-    def execute(_db, _req, emit, cancel):
+    def execute(_db, _req, emit, control):
         emit("status", {"message": "Starting"})
+        time.sleep(0.2)  # the server waits for the next event now
+        times.append(time.monotonic())
         seen.set()
-        if cancel.wait(10):
-            cancelled.set()
-        raise AssistantError("Run cancelled.")
+        if control.stop.wait(10):
+            times.append(time.monotonic())
+            stopped.set()
+        raise AssistantError("Run stopped.")
 
     monkeypatch.setattr(service, "execute", execute)
     monkeypatch.setattr(service, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
@@ -332,7 +515,8 @@ def test_closing_the_page_cancels_the_run(monkeypatch):
                   receive, send)
 
     asyncio.run(asyncio.wait_for(main(), 10))
-    assert cancelled.wait(3)
+    assert stopped.wait(3)
+    assert times[1] - times[0] < 0.5
 
 
 def test_run_request_validation():
@@ -383,7 +567,7 @@ def _reports(db):
 def test_template_reports_are_fully_grounded(db):
     from app.assistant.service import execute
     for req in _reports(db):
-        out = execute(db, req, lambda e, d: None, threading.Event())
+        out = execute(db, req, lambda e, d: None, Control())
         g = out["grounding"]
         assert out["source"] == "template" and g["figures_checked"] > 10
         assert g["figures_matched"] == g["figures_checked"], g["unmatched"]
@@ -407,7 +591,7 @@ def test_nothing_stands_out_is_also_shown_with_evidence(db):
     for req in ([RunRequest(kind="team", team_id=t, mode="template") for t in small]
                 + [RunRequest(kind="player", player_id=p["player_id"], mode="template") for p in snipers[:4]]
                 + [RunRequest(kind="compare", team_id=a, team_b_id=b, mode="template") for a, b in pairs]):
-        out = execute(db, req, lambda e, d: None, threading.Event())
+        out = execute(db, req, lambda e, d: None, Control())
         bare = [f["text"] for s in out["report"]["sections"] for f in s["items"] if f["kind"] == "observation" and not f["evidence"]]
         assert not bare, bare
         assert out["grounding"]["evidence_unconfirmed"] == []
@@ -442,7 +626,7 @@ def test_a_report_without_maps_says_so(db):
     team = _top_teams(db, "vct")[0]
     with pytest.raises(AssistantError, match="no maps in this scope|No maps|no maps"):
         execute(db, RunRequest(kind="team", team_id=team, mode="template", scope=Scope(date_from="2031-01-01")),
-                lambda e, d: None, threading.Event())
+                lambda e, d: None, Control())
 
 
 def test_map_and_league_tools_can_look_at_one_circuit(db):

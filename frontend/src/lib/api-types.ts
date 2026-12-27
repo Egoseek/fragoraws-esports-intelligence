@@ -481,8 +481,30 @@ export interface paths {
         /**
          * Post Assistant Run
          * @description Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.
+         *
+         *     Closing the connection stops the run at once. The same request then goes on from the steps that were finished.
          */
         post: operations["post_assistant_run_api_v1_assistant_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/runs/{run_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Assistant Run
+         * @description Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.
+         */
+        post: operations["pause_assistant_run_api_v1_assistant_runs__run_id__pause_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2193,6 +2215,11 @@ export interface components {
             agent_meta: components["schemas"]["AgentMeta"][];
             /** Insights */
             insights: components["schemas"]["Insight"][];
+        };
+        /** PauseIn */
+        PauseIn: {
+            /** Paused */
+            paused: boolean;
         };
         /** PlantPoint */
         PlantPoint: {
@@ -4797,7 +4824,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, step, kind, text} while the AI writes, `report` (AssistantRunResult), `error` {message, retryable}, then `done`. */
+            /** @description Server-sent events: `run` {id}, `status` {message, mode?, model?, waits?}, `tool` {id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, step, kind, text} while the AI writes, `report` (AssistantRunResult), `error` {message, retryable}, then `done`. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4806,6 +4833,39 @@ export interface operations {
                     "text/event-stream": unknown;
                     "application/json": components["schemas"]["AssistantRunResult"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_assistant_run_api_v1_assistant_runs__run_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

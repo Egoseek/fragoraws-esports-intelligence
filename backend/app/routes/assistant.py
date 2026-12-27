@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Response
@@ -13,6 +12,7 @@ from starlette.background import BackgroundTask
 
 from app import schemas
 from app.assistant import service
+from app.assistant.claude import Control
 from app.assistant.report import to_markdown
 from app.db import get_db
 from app.errors import NotFound
@@ -33,18 +33,28 @@ def get_assistant_status():
     response_class=StreamingResponse,
     responses={200: {"model": schemas.AssistantRunResult,
                      "content": {"text/event-stream": {}},
-                     "description": "Server-sent events: `status` {message, mode?, model?}, `tool` {id, name, label, "
-                                    "status: running|ok|error, ms?, error?}, `draft` {characters, title, sections, "
-                                    "step, kind, text} while the AI writes, `report` (AssistantRunResult), "
-                                    "`error` {message, retryable}, then `done`."}},
+                     "description": "Server-sent events: `run` {id}, `status` {message, mode?, model?, waits?}, `tool` "
+                                    "{id, name, label, status: running|ok|error, ms?, error?}, `draft` {characters, "
+                                    "title, sections, step, kind, text} while the AI writes, `report` "
+                                    "(AssistantRunResult), `error` {message, retryable}, then `done`."}},
 )
 def post_assistant_run(req: service.RunRequest):
-    """Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode."""
-    cancel = threading.Event()
+    """Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.
+
+    Closing the connection stops the run at once. The same request then goes on from the steps that were finished.
+    """
+    control = Control()
     # The background task runs when the response ends, also when the browser closed it.
-    return StreamingResponse(service.stream(req, cancel), media_type="text/event-stream",
+    return StreamingResponse(service.stream(req, control), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                             background=BackgroundTask(cancel.set))
+                             background=BackgroundTask(control.stop.set))
+
+
+@router.post("/assistant/runs/{run_id}/pause", status_code=204, tags=["assistant"])
+def pause_assistant_run(run_id: str, body: schemas.PauseIn):
+    """Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one."""
+    service.pause(run_id, body.paused)
+    return Response(status_code=204)
 
 
 def _summary(r: Report) -> dict:

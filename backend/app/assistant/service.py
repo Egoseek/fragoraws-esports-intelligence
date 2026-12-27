@@ -1,11 +1,14 @@
-"""Assistant runs: mode selection, prompts, and the server-sent event stream."""
+"""Assistant runs: mode selection, prompts, pause and stop, and the server-sent event stream."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import logging
-import queue
 import threading
-from collections.abc import Iterator
+import uuid
+from collections import OrderedDict
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -13,11 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.assistant import template
-from app.assistant.claude import AssistantError, run_claude
+from app.assistant.claude import AssistantError, Control, Steps, run_claude
 from app.assistant.report import ground, to_markdown
 from app.assistant.tools import ToolContext, describe_scope
-from app.config import get_settings
+from app.cache import data_version
+from app.config import Settings, get_settings
 from app.db import SessionLocal
+from app.errors import NotFound
 from app.routes import analytics as api
 from app.scope import Scope
 
@@ -119,7 +124,32 @@ def build_prompt(req: RunRequest, names: dict[str, Any], scope_text: str) -> str
     return f"{body}{focus}\n\nData scope for every tool call: {scope_text}."
 
 
-def execute(db: Session, req: RunRequest, emit, cancel: threading.Event) -> dict:
+# The finished steps of the latest runs that were stopped or cut off. They are paid for, so the same request goes on
+# from them. The data version is a part of the key: after a new import the AI must read everything again.
+KEPT_RUNS = 5
+_kept: OrderedDict[str, Steps] = OrderedDict()
+_lock = threading.Lock()
+
+
+def _key(db: Session, req: RunRequest, s: Settings) -> str:
+    return json.dumps([req.model_dump(mode="json"), s.assistant_model, s.assistant_effort, data_version(db)], sort_keys=True)
+
+
+def _keep(key: str, steps: Steps) -> None:
+    with _lock:
+        _kept[key] = steps
+        _kept.move_to_end(key)
+        while len(_kept) > KEPT_RUNS:
+            _kept.popitem(last=False)
+
+
+def _take(key: str) -> Steps | None:
+    """They belong to one run only, which adds its own steps to them."""
+    with _lock:
+        return _kept.pop(key, None)
+
+
+def execute(db: Session, req: RunRequest, emit, control: Control) -> dict:
     settings = get_settings()
     ctx = ToolContext(db=db, scope=req.scope)
     ledger: list[Any] = []
@@ -137,9 +167,16 @@ def execute(db: Session, req: RunRequest, emit, cancel: threading.Event) -> dict
 
     meta: dict[str, Any] = {"model": None, "served_by": None, "turns": 0, "tool_calls": 0, "usage": None}
     if mode == "claude":
-        report, meta = run_claude(ctx, build_prompt(req, names, scope_text), model=settings.assistant_model,
-                                  effort=settings.assistant_effort, api_key=settings.anthropic_api_key,
-                                  emit=emit, cancel=cancel, ledger=ledger)
+        key = _key(db, req, settings)
+        steps = _take(key) or Steps([{"role": "user", "content": build_prompt(req, names, scope_text)}])
+        try:
+            report, meta = run_claude(ctx, steps, model=settings.assistant_model, effort=settings.assistant_effort,
+                                      api_key=settings.anthropic_api_key, emit=emit, control=control)
+        except AssistantError as e:
+            if steps.turns and not e.start_over:
+                _keep(key, steps)
+            raise
+        ledger = steps.ledger
     elif req.kind == "team":
         report = template.team_report(ctx, req.team_id, emit, ledger, scope_text)
     elif req.kind == "player":
@@ -167,21 +204,38 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str, separators=(',', ':'))}\n\n"
 
 
-def stream(req: RunRequest, cancel: threading.Event) -> Iterator[str]:
+_running: dict[str, Control] = {}
+
+
+def pause(run_id: str, paused: bool) -> None:
+    """The AI finishes the step that it is doing, because that one is paid for, and then it waits."""
+    control = _running.get(run_id)
+    if control is None:
+        raise NotFound("Run", run_id)
+    (control.pause.set if paused else control.pause.clear)()
+
+
+async def stream(req: RunRequest, control: Control) -> AsyncIterator[str]:
     """Run in a worker thread and relay its events as SSE.
 
-    The route sets `cancel` as soon as the browser disconnects; the run then stops before its next
-    step, so no further model turn starts.
+    When the reader stops the run or closes the page, the web server ends this generator at once. That stops the run,
+    also in the middle of an answer of the AI.
     """
-    q: queue.Queue = queue.Queue()
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue()
+    run_id = uuid.uuid4().hex
+
+    def put(item: tuple[str, dict] | None) -> None:
+        with contextlib.suppress(RuntimeError):  # the web server is gone, and its loop with it
+            loop.call_soon_threadsafe(q.put_nowait, item)
 
     def emit(event: str, data: dict) -> None:
-        q.put((event, data))
+        put((event, data))
 
     def worker() -> None:
         db = SessionLocal()
         try:
-            emit("report", execute(db, req, emit, cancel))
+            emit("report", execute(db, req, emit, control))
         except AssistantError as e:
             emit("error", {"message": str(e), "retryable": e.retryable})
         except Exception:
@@ -189,20 +243,22 @@ def stream(req: RunRequest, cancel: threading.Event) -> Iterator[str]:
             emit("error", {"message": "The assistant hit an internal error; see the API log.", "retryable": True})
         finally:
             db.close()
-            q.put(None)
+            put(None)
 
+    _running[run_id] = control
     threading.Thread(target=worker, name="assistant-run", daemon=True).start()
     try:
-        while not cancel.is_set():
+        yield _sse("run", {"id": run_id})
+        while True:
             try:
-                item = q.get(timeout=1)
-            except queue.Empty:
-                # The server can only notice a closed page between two messages, so one is sent every second.
-                yield ": keep-alive\n\n"
+                item = await asyncio.wait_for(q.get(), timeout=1)
+            except TimeoutError:
+                yield ": keep-alive\n\n"  # some servers notice a closed page only when they send something
                 continue
             if item is None:
                 yield _sse("done", {})
                 return
             yield _sse(*item)
     finally:
-        cancel.set()
+        del _running[run_id]
+        control.stop.set()
