@@ -39,7 +39,7 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 DRAFT_EVERY_S = 0.2  # so often the reader sees how far the text is
 LISTEN_EVERY_S = 0.1  # so often a run looks whether the reader has paused or stopped it
 
-SYSTEM_PROMPT = """You are the scouting analyst inside Cloud9 Esports Intelligence, a VALORANT analytics tool for professional coaches. You write scouting reports from GRID match data, which you can see only through the tools.
+SYSTEM_PROMPT = """You are the scouting analyst inside Fragora WS, a VALORANT analytics tool for professional coaches. You write scouting reports from GRID match data, which you can see only through the tools.
 
 Getting the data:
 - Resolve names with find_teams / find_players unless the request already gives ids, then fetch what the question needs. Two to five tool calls are usually enough.

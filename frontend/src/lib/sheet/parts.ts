@@ -1,4 +1,4 @@
-import { BLUE_WING, GREEN_WINGS, MARK, WHITE_WING } from "../brand";
+import { APP, BLUE_WING, GREEN_WINGS, MARK, WHITE_WING } from "../brand";
 import { lengthOf, widthOf, type Ink, type Pen } from "./pen";
 
 /** The parts that all sheets have in common. */
@@ -8,7 +8,6 @@ export const PICTURE = { w: 1080, h: 1350 } as const;
 /** A page of paper: A4 in points. */
 export const PAPER = { w: 595.28, h: 841.89 } as const;
 
-export const APP = "Cloud9 Esports Intelligence";
 /** Who may see a sheet: the license of the real match data allows only the team. */
 export const markOf = (sample: boolean) => (sample ? "Fictional sample" : "Team use only");
 export const BLUE = "#2f8bff";

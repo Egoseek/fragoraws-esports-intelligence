@@ -58,7 +58,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Cloud9 Esports Intelligence API",
+    title="Fragora WS API",
     version="0.1.0",
     description="VALORANT scouting and tactical analytics built on GRID match data. "
     "Every rate carries its sample size; unsupported metrics are reported as unavailable.",

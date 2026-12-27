@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { APP } from "./brand";
 
 /**
  * Puts the loaded subject (a team, player, map or match) into the browser title. Its name comes
@@ -8,6 +9,6 @@ import { useEffect } from "react";
  */
 export function usePageTitle(name: string | null | undefined) {
   useEffect(() => {
-    if (name) document.title = `${name} · Cloud9 Esports Intelligence`;
+    if (name) document.title = `${name} · ${APP}`;
   }, [name]);
 }

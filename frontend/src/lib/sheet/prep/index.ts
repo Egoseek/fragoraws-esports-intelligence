@@ -1,4 +1,4 @@
-import { APP } from "../parts";
+import { APP } from "../../brand";
 import type { Sheets } from "..";
 import { contentOf, type PrepInput } from "./content";
 import { prepPages } from "./paper";

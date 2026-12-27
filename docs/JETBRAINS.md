@@ -1,7 +1,8 @@
 # JetBrains tools used
 
-This is the record of the JetBrains tools used on Cloud9 Esports Intelligence. It lists only work
-that was actually done in each tool, with the evidence next to it.
+This is the record of the JetBrains tools used on Fragora WS. It lists only work that was actually done in
+each tool, with the evidence next to it. The project folder on that PC still has the first name of the
+project, so some pictures show it.
 
 **In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
 the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint.

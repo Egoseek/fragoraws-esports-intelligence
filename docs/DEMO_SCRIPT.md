@@ -1,7 +1,7 @@
 # Demo script (2 min 50 s)
 
 A walkthrough for the submission video or a live demo. The story: *a coach preparing for NRG
-uses Cloud9 Esports Intelligence to scout them, check one player, and leave with a report.*
+uses Fragora WS to scout them, check one player, and leave with a report.*
 Narration is about 380 words, a comfortable pace for under three minutes.
 
 ## Before recording
@@ -26,7 +26,7 @@ Narration is about 380 words, a comfortable pace for under three minutes.
 
 | Time | Screen | Narration |
 |---|---|---|
-| 0:00 – 0:15 | Overview | "Cloud9 Esports Intelligence turns the official GRID VALORANT feed, over 800 series and nearly 2,000 maps, into a scouting tool for coaches. Every number you'll see is computed from that data, with its sample size." |
+| 0:00 – 0:15 | Overview | "Fragora WS turns the official GRID VALORANT feed, over 800 series and nearly 2,000 maps, into a scouting tool for coaches. Every number you'll see is computed from that data, with its sample size." |
 | 0:15 – 0:30 | Overview: change the scope bar to **VCT**, then back | "One scope bar filters everything: circuit, event, map and dates. It lives in the URL, so any view can be shared with the staff." |
 | 0:30 – 0:55 | NRG team profile: strengths and weaknesses panel, then the map pool | "Say we play NRG next. Their profile shows record, map pool, sides, pistols and economy. NRG wins 8.5% of eco and semi-eco rounds across 82 rounds, versus 16.0% for the league. Cloud9 can review those low-buy rounds; this is an observation, not a cause." |
 | 0:55 – 1:15 | Compare Cloud9 vs NRG | "Head to head, the comparison puts both teams against the league on the same rounds, with sample sizes next to every bar, plus a map matrix for veto prep." |

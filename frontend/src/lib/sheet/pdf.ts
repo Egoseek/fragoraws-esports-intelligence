@@ -1,3 +1,4 @@
+import { APP } from "../brand";
 import { FACES, type Face, type FaceFiles } from "./faces";
 import { lengthOf, startOf, type Pen, type Spot } from "./pen";
 
@@ -173,7 +174,7 @@ export function createPdf(files: FaceFiles, w: number, h: number): Pen & { next(
       const now = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
       object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /ViewerPreferences << /DisplayDocTitle true >> >>");
       object(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} /MediaBox [0 0 ${n(w)} ${n(h)}] /Resources << /Font << ${faces.map((face) => `/${face} ${idOf(face)} 0 R`).join(" ")} >> >> >>`);
-      object(3, `<< /Title ${words(title)} /Subject ${words(subject)} /Creator (Cloud9 Esports Intelligence) /CreationDate (D:${now}Z) >>`);
+      object(3, `<< /Title ${words(title)} /Subject ${words(subject)} /Creator ${words(APP)} /CreationDate (D:${now}Z) >>`);
       for (const [i, drawn] of pages.entries()) {
         object(pageId(i), `<< /Type /Page /Parent 2 0 R /Contents ${pageId(i) + 1} 0 R >>`);
         await stream(pageId(i) + 1, code.encode(drawn.join("\n")));

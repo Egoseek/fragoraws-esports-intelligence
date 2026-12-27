@@ -1,6 +1,6 @@
 # Methodology
 
-How every number in Cloud9 Esports Intelligence is computed, what it can and cannot tell a coach,
+How every number in Fragora WS is computed, what it can and cannot tell a coach,
 and where the AI assistant's statements come from. Code references point at the single place each
 definition lives, so a reviewer can check that the document and the implementation agree.
 

@@ -66,6 +66,6 @@ white wing with a small green pair above them) was drawn for this project and is
 This is an independent hackathon entry. It is not affiliated with or endorsed by Riot Games, Cloud9,
 JetBrains or GRID.
 
-Cloud9 Esports Intelligence isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
-Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all
-associated properties are trademarks or registered trademarks of Riot Games, Inc.
+Fragora WS isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties
+are trademarks or registered trademarks of Riot Games, Inc.

@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ScopedLink } from "@/components/domain/links";
-import { BLUE_WING, GREEN_WINGS, MARK, WHITE_WING } from "@/lib/brand";
+import { APP, APP_PURPOSE, BLUE_WING, GREEN_WINGS, MARK, WHITE_WING } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 /** The mark and the name of the app. */
 export function Logo({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
-  const link = { href: "/", className: "brand flex shrink-0 items-center gap-2.5", "aria-label": "Cloud9 Esports Intelligence, home" };
+  const link = { href: "/", className: "brand flex shrink-0 items-center gap-2.5", "aria-label": `${APP}, home` };
   const name = (
     <>
       <span className="brand-mark" aria-hidden>
@@ -17,8 +17,8 @@ export function Logo({ onNavigate, className }: { onNavigate?: () => void; class
         </svg>
       </span>
       <span className={cn("leading-none", className)}>
-        <span className="block text-sm leading-[1.05] font-bold [font-stretch:118%]">Cloud9 Esports</span>
-        <span className="mt-0.5 block text-xs leading-[1.1] text-muted-foreground">Intelligence</span>
+        <span className="block text-sm leading-[1.05] font-bold [font-stretch:118%]">{APP}</span>
+        <span className="mt-0.5 block text-xs leading-[1.1] text-muted-foreground">{APP_PURPOSE}</span>
       </span>
     </>
   );

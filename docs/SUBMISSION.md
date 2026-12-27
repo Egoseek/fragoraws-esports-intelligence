@@ -1,4 +1,4 @@
-# Cloud9 Esports Intelligence: submission text
+# Fragora WS: submission text
 
 - **Category:** VALORANT
 - **Live demo:** [add the address of the demo] (invented teams and matches, see [Running it](#running-it))

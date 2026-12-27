@@ -1,6 +1,6 @@
 # Frontend
 
-The Next.js interface of Cloud9 Esports Intelligence. Setup for the whole project, including the
+The Next.js interface of Fragora WS. Setup for the whole project, including the
 data, database and API, is in the [main README](../README.md#quick-start).
 
 The app expects the API at `http://127.0.0.1:8000/api/v1`. To use another address, set

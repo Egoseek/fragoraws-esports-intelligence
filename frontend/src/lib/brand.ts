@@ -1,3 +1,8 @@
+/** The name of the app. Everything that shows the name takes it from here. */
+export const APP = "Fragora WS";
+/** What it is for, in small letters below the name. */
+export const APP_PURPOSE = "Match preparation";
+
 /**
  * The mark of this app, the team wings: a blue and a white wing are the two teams that face each other, and the small
  * green pair above them is the AI. It was drawn for this project and is not an official logo.

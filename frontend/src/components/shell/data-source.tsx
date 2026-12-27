@@ -1,6 +1,7 @@
 "use client";
 
 import { FlaskConical } from "lucide-react";
+import { APP } from "@/lib/brand";
 import { PUBLIC_DEMO } from "@/lib/demo";
 import { useStatus } from "@/lib/queries";
 
@@ -36,7 +37,7 @@ export function Footer() {
       <p>Map outlines are drawn from logged positions, not game art. Rates count rounds or maps, and the count stands next to every rate.</p>
       {/* The words are given by Riot Games, for every project that uses its games. */}
       <p className="wide:col-span-2">
-        Cloud9 Esports Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated
+        {APP} isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated
         properties are trademarks or registered trademarks of Riot Games, Inc.
       </p>
     </footer>

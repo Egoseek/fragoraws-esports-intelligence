@@ -1,4 +1,4 @@
-# Cloud9 Esports Intelligence
+# Fragora WS
 
 **Find your next VALORANT opponent's weak spots, and see how sure the data is.**
 
@@ -171,7 +171,7 @@ which needs no git.
 
 ```
 projects/
-├── cloud9-esports-intelligence/      ← this repository
+├── fragora-ws/                       ← this repository
 └── stl-hackathon-2026-grid-starter/  ← GRID data (default STL_DATA_DIR)
 ```
 

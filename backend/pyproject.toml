@@ -1,7 +1,7 @@
 [project]
 name = "c9intel"
 version = "0.1.0"
-description = "Cloud9 Esports Intelligence: VALORANT scouting and tactical analytics API and data pipeline"
+description = "Fragora WS: VALORANT scouting and tactical analytics API and data pipeline"
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
