@@ -6,6 +6,7 @@ round and kill counts that agree across endpoints, and scope filters that partit
 No ids are hard-coded: each test discovers its subjects through the list endpoints.
 """
 import json
+import re
 
 import pytest
 
@@ -280,6 +281,25 @@ def test_prep_rejects_bad_teams(client, teams):
     a = teams[0]["team_id"]
     assert client.get(API + "/prep", params={"us": a, "them": a}).status_code == 422
     assert client.get(API + "/prep", params={"us": a, "them": "no-such-team"}).status_code == 404
+
+
+def test_prep_markdown_download(client, teams):
+    us, them = teams[0]["team_id"], teams[1]["team_id"]
+    plan = get(client, "/prep", us=us, them=them)
+    response = client.get(API + "/prep/markdown", params={"us": us, "them": them})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/markdown; charset=utf-8"
+
+    def slug(name):
+        return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "team"
+
+    filename = f"match-plan-{slug(plan['us']['name'])}-vs-{slug(plan['them']['name'])}.md"
+    assert response.headers["content-disposition"] == f'attachment; filename="{filename}"'
+    first_line = re.sub(r"\\([*_`])", r"\1", response.text.splitlines()[0])
+    assert plan["us"]["name"] in first_line and plan["them"]["name"] in first_line
+    assert "None" not in response.text and "nan" not in response.text
+    assert client.get(API + "/prep/markdown", params={"us": us, "them": us}).status_code == 422
+    assert client.get(API + "/prep/markdown", params={"us": us, "them": "no-such-team"}).status_code == 404
 
 
 def test_reliability_is_measured(client):

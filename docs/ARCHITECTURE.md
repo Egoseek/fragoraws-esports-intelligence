@@ -69,8 +69,8 @@ Design principles:
 │   │   ├── cache.py                   response cache keyed on the data version
 │   │   ├── errors.py                  NotFound, JSON-safe validation errors
 │   │   ├── routes/                    analytics.py (read-only), assistant.py (AI + reports)
-│   │   ├── services/                  overview, prep, teams, players, tendencies, clutch, rounds,
-│   │   │                              reliability, matches, maps, outline, utility, operator,
+│   │   ├── services/                  overview, prep, prep_export, teams, players, tendencies, clutch,
+│   │   │                              rounds, reliability, matches, maps, outline, utility, operator,
 │   │   │                              simulation, meta, common
 │   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py,
 │   │                                  gate.py (the AI of the public demo)
@@ -172,6 +172,7 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /filters` | values for filter controls and pickers (events, maps, patches, teams, agents, players) |
 | `GET /overview` | totals, map frequency with the side that each map favors, recent matches, top players, insights |
 | `GET /prep?us=&them=` | Match Prep: ten situations, maps, sites, line-ups, compositions, Operator use, earlier meetings with the line-ups of that day |
+| `GET /prep/markdown?us=&them=` | Match Prep plan as a Markdown download with the same filters |
 | `GET /teams`, `GET /teams/{id}` | team list; profile with record, maps, sides, round metrics vs the circuit average, economy, comps, roster, form |
 | `GET /teams/{id}/rounds?metric=&outcome=` | the rounds behind a team percentage, newest first, paged; the same rate split by side |
 | `GET /teams/{id}/log` | every round of a team, map by map, one letter per round (side, won or lost) |

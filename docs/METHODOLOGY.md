@@ -369,6 +369,8 @@ our habits meet theirs?
   numbers for that team in the current filters. Labels mark the
   highest of the five in first kills, first deaths, damage and Operator rounds.
 
+The Match Prep plan can be downloaded as Markdown with the same numbers and rules as the page.
+
 ## 9. Match simulation
 
 `backend/app/services/simulation.py` answers one question: if two teams played each other 10,000 times, how

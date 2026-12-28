@@ -1,6 +1,6 @@
 "use client";
 
-import { FileDown, FileText, Table2, type LucideIcon } from "lucide-react";
+import { Download, FileDown, FileText, Table2, type LucideIcon } from "lucide-react";
 import { lazy, type ReactNode } from "react";
 import { AnalysisButton } from "@/components/domain/analysis-door";
 import { PlayerLink, ScopedLink } from "@/components/domain/links";
@@ -15,11 +15,12 @@ import { SeriesScore, SplitScore } from "@/components/kit/split-score";
 import { EmptyState } from "@/components/kit/states";
 import { SaveDialog } from "@/components/save/save-dialog";
 import { useAgents } from "@/lib/agents";
-import type { S } from "@/lib/api";
+import { API_BASE, qs, type S } from "@/lib/api";
 import { date, DASH, mapName, num, pct, plural, points, title } from "@/lib/format";
 import { STRENGTH_METHOD } from "@/lib/metrics";
 import { useOutlines } from "@/lib/outlines";
 import { isClear, MAP_REASONS, meetingNote, NO_EDGE, playerPoint, prepNotes, prepPoints, roundsHref, situationsOf, trustNote, verdictOf, type Benefit } from "@/lib/prep";
+import { useScope } from "@/lib/scope";
 import { averageName } from "@/lib/teams";
 import { tip } from "@/lib/tip";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ function averagesOf(d: Prep): string {
 /* ───────────── the short version ───────────── */
 
 export function ShortVersion({ d, filters, reliability }: { d: Prep; filters: string; reliability: S["ReliabilityOut"] | undefined }) {
+  const { params } = useScope();
   const outlines = useOutlines();
   const list = prepPoints(d);
   const star = playerPoint(d);
@@ -78,6 +80,13 @@ export function ShortVersion({ d, filters, reliability }: { d: Prep; filters: st
             >
               <PrepSheets d={d} filters={filters} reliability={reliability} />
             </SaveDialog>
+            <a
+              href={`${API_BASE}/prep/markdown${qs({ ...params, us: d.us.team_id, them: d.them.team_id })}`}
+              download
+              className={ACTION}
+            >
+              <ActionWords icon={Download}>Markdown</ActionWords>
+            </a>
             <Action href={`/teams/compare?a=${encodeURIComponent(d.us.team_id)}&b=${encodeURIComponent(d.them.team_id)}`} icon={Table2}>
               All numbers
             </Action>

@@ -1,9 +1,11 @@
 """Read-only analytics endpoints. Every endpoint accepts the common scope filters."""
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -18,6 +20,7 @@ from app.services import (
     overview,
     players,
     prep,
+    prep_export,
     reliability,
     rounds,
     simulation,
@@ -88,6 +91,21 @@ def get_team_log(db: DB, scope: ScopeDep, team_id: str):
 @cached
 def get_prep(db: DB, scope: ScopeDep, us: Id, them: Id):
     return prep.match_prep(db, scope, us, them)
+
+
+@router.get("/prep/markdown", response_class=PlainTextResponse, tags=["preparation"])
+def get_prep_markdown(db: DB, scope: ScopeDep, us: Id, them: Id):
+    from app.assistant.tools import describe_scope  # late import: the assistant imports the routes
+
+    plan = get_prep(db=db, scope=scope, us=us, them=them)
+    text = prep_export.plan_markdown(plan, describe_scope(scope), sample=meta.holds_sample_data(db))
+
+    def slug(name: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "team"
+
+    filename = f"match-plan-{slug(plan['us']['name'])}-vs-{slug(plan['them']['name'])}.md"
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.get("/simulation", response_model=schemas.SimulationOut, tags=["preparation"])

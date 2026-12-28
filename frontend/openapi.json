@@ -1124,6 +1124,158 @@
     }
    }
   },
+  "/api/v1/prep/markdown": {
+   "get": {
+    "tags": [
+     "preparation"
+    ],
+    "summary": "Get Prep Markdown",
+    "operationId": "get_prep_markdown_api_v1_prep_markdown_get",
+    "parameters": [
+     {
+      "name": "us",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Us"
+      }
+     },
+     {
+      "name": "them",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "title": "Them"
+      }
+     },
+     {
+      "name": "circuit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "vct",
+        "gc"
+       ],
+       "type": "string",
+       "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)",
+       "default": "all",
+       "title": "Circuit"
+      },
+      "description": "all | vct (VCT Americas + Masters) | gc (Game Changers)"
+     },
+     {
+      "name": "date_from",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date From"
+      }
+     },
+     {
+      "name": "date_to",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date To"
+      }
+     },
+     {
+      "name": "event",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 120
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event"
+      }
+     },
+     {
+      "name": "map",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 24
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Map"
+      }
+     },
+     {
+      "name": "include_invalid",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "include games GRID marked invalid",
+       "default": false,
+       "title": "Include Invalid"
+      },
+      "description": "include games GRID marked invalid"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/simulation": {
    "get": {
     "tags": [

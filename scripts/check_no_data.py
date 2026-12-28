@@ -1,4 +1,4 @@
-"""Refuse to commit licensed hackathon data, data extracts, exported reports or secrets.
+"""Refuse to commit licensed hackathon data, data extracts, exported reports, match plans or secrets.
 
 The GRID data is licensed for the hackathon only: pushing it (or anything built from it)
 to a repository is redistribution. Run this before every commit:
@@ -36,6 +36,9 @@ DATA_NAMES = {"series.csv", "games.csv", "teams.csv", "players.csv", "tournament
 FEED_LINE = re.compile(r'^\{.{2000,}"seriesState"')
 # A report exported from the app (Markdown with a filled-in line about the figure check).
 EXPORTED_REPORT = re.compile(r"_(Figure|Grounding) check: \d+ of \d+ figures")
+# A match plan exported from the app (Markdown with a filled-in origin line).
+EXPORTED_PLAN = re.compile(r"_Match plan from Fragora WS\..*(Made from licensed GRID data: do not publish\.|"
+                           r"Fictional sample: all teams, players and results are invented\.)_\s*$")
 TEXT_SNIFF_EXT = {".json", ".txt", ".log", ".csv", ".tsv", ".md", ".ndjson", ".out"}
 
 
@@ -116,6 +119,8 @@ def check(rel: str) -> tuple[str, str] | None:
                         return "FAIL", "contains raw GRID feed lines"
                     if EXPORTED_REPORT.search(line):
                         return "FAIL", "scouting report exported from the app (derived from the data)"
+                    if EXPORTED_PLAN.match(line):
+                        return "FAIL", "match plan exported from the app (derived from the data)"
                     if i > 20000:
                         break
         except OSError:

@@ -37,6 +37,22 @@ def test_exported_reports_and_raw_feeds_are_found_by_their_text(guard, tmp_path)
     assert guard.check("report.md")[0] == guard.check("feed.txt")[0] == "FAIL"
 
 
+@pytest.mark.parametrize("sample", [False, True])
+def test_exported_match_plans_are_blocked(guard, tmp_path, sample):
+    from app.services.prep_export import plan_markdown
+
+    plan = {
+        "us": {"name": "Alpha", "maps": 0, "maps_won": 0, "last_played": None},
+        "them": {"name": "Beta", "maps": 0, "maps_won": 0, "last_played": None, "lineup": []},
+        "matchups": [],
+        "maps": [],
+    }
+    path = tmp_path / "plan.md"
+    path.write_text(plan_markdown(plan, "all circuits", sample=sample), encoding="utf-8")
+    result = guard.check(path.name)
+    assert result == ("FAIL", "match plan exported from the app (derived from the data)")
+
+
 def test_only_the_films_of_the_robot_may_be_large(guard, tmp_path):
     films = "frontend/public/robot/"
     for name, size, level in [
@@ -59,3 +75,24 @@ def test_code_and_documents_pass(guard, tmp_path):
     assert guard.check("backend/pipeline/meta.py") is None
     assert guard.check(".env.example") is None
     assert guard.check("backend/.idea/runConfigurations/API_server.xml") is None
+
+
+def test_descriptions_of_match_plan_origins_pass(guard, tmp_path):
+    from app.services.prep_export import plan_markdown
+
+    plan = {
+        "us": {"name": "Alpha", "maps": 0, "maps_won": 0, "last_played": None},
+        "them": {"name": "Beta", "maps": 0, "maps_won": 0, "last_played": None, "lineup": []},
+        "matchups": [],
+        "maps": [],
+    }
+    licensed = plan_markdown(plan, "all circuits").splitlines()[-1]
+    sample = plan_markdown(plan, "all circuits", sample=True).splitlines()[-1]
+    description = "\n".join([
+        "_Match plan from Fragora WS. Rates are observations, reads are hypotheses to check on video. <origin>_",
+        f"This sentence mentions {licensed} in the middle.",
+        f"This sentence mentions {sample} in the middle.",
+        f"- `{licensed}`",
+    ])
+    (tmp_path / "description.md").write_text(description, encoding="utf-8")
+    assert guard.check("description.md") is None
