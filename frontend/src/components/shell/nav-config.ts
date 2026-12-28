@@ -1,4 +1,4 @@
-import { Bot, ClipboardList, Cpu, Crosshair, FileText, LayoutDashboard, Map, ShieldHalf, Sparkles, Swords, UserRound, type LucideIcon } from "lucide-react";
+import { ClipboardList, Cpu, Crosshair, FileText, LayoutDashboard, Map, NotebookPen, ShieldHalf, Sparkles, Swords, UserRound, type LucideIcon } from "lucide-react";
 
 /** `board` is the big name on the board of this page. `machine`: the entry has the lime mark of the AI match analysis. `also`: the search finds it with these words, too. */
 export type NavItem = { href: string; label: string; icon: LucideIcon; match?: string[]; board?: string; machine?: boolean; also?: string };
@@ -32,7 +32,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Reports",
     items: [
-      { href: "/assistant", label: "AI Scouting Assistant", icon: Bot, board: "Scouting Assistant" },
+      { href: "/assistant", label: "Scouting Desk", icon: NotebookPen, board: "Scouting Desk", also: "AI scouting assistant report question" },
       { href: "/reports", label: "Reports & Settings", icon: FileText, board: "Reports & Settings" },
     ],
   },

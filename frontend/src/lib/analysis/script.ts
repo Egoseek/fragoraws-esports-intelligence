@@ -13,7 +13,7 @@ export const PACE = 1.5;
  */
 export type Timing = "rounds" | "skyline" | "opening" | "situations" | "profile" | "players" | "columns" | "form" | "simulation" | "result" | "report";
 
-/** Where the points are. "emblems" and "hands" (of the robot) are the same in all stages, the others belong to one stage. */
+/** Where the points are. "emblems" and "hands" (of the robot) are the same in all stages, the others belong to one stage. In the calm look there is no robot, and points in "hands" cannot be seen. */
 export type Layout = "emblems" | "hands" | "chart" | "hill" | "piles";
 
 type Step = {
@@ -47,7 +47,7 @@ const INTO_HANDS: readonly Step[] = [{ at: 0, to: "hands", ms: 1050, spread: 0.4
 
 /** The calm look: the points of the last chart go out at once, and new ones appear in their places. */
 const OUT: Step = { at: 0, to: "hands", ms: 1, spread: 0 };
-/** In the first stage, the robot catches the data before that. */
+/** In the first stage, the lines reach the ring before that. */
 const APPEAR: readonly Step[] = [OUT, { at: 1250, to: "chart", ms: 1600, spread: 0.68, rise: 0.75 }];
 
 export const STEPS: Record<LookName, Record<Timing, readonly Step[]>> = {
@@ -131,7 +131,7 @@ export function scanned(stage: Timing, time: number, pass = 0): number {
 /** The charts without points get their data as streaks of light. */
 const RAIN: Partial<Record<Timing, number>> = { situations: 900, profile: 900, players: 800 };
 
-/** In the calm look, one light falls from the hands to the chart before its points appear. While matches are simulated, one follows the other. */
+/** In the calm look, one light falls from the ring to the chart before its points appear. While matches are simulated, one follows the other. */
 const FALL = 700;
 const FALLS_AT: Partial<Record<Timing, number>> = { rounds: 850, skyline: 850, opening: 850, simulation: HILL.at - FALL * 0.7 };
 
@@ -141,12 +141,37 @@ function dropAt(stage: Timing, time: number): number | undefined {
   return since < 0 || since >= falls * FALL ? undefined : (since % FALL) / FALL;
 }
 
-/** `areaOf`: the place of a part of the chart in the picture. */
-export function lightOf(stage: Timing, time: number, areaOf: (area: Area) => Box): Light {
+/** What the ribbon and the ring of the calm look do. The film of the robot has its own streams, so the strong look has nothing of it. */
+type Ribbon = Pick<Light, "flow" | "out" | "work" | "ring">;
+const NO_RIBBON: Ribbon = { flow: 0, out: 0, work: 0, ring: 0 };
+
+/** The first stage of every analysis. */
+const OPENS: readonly Timing[] = ["rounds", "skyline", "opening"];
+
+/** `ms`: how long the stage is. `areaOf`: the place of a part of the chart in the picture. */
+export function lightOf(look: LookName, stage: Timing, time: number, ms: number, areaOf: (area: Area) => Box): Light {
   const pass = SCANS[stage].findIndex((p) => time < p.to && (p.gray || time >= p.from));
   const scan = pass < 0 ? undefined : { ...SCANS[stage][pass], at: scanned(stage, time, pass), box: areaOf(SCANS[stage][pass].area) };
-  return { out: 0, rain: time < (RAIN[stage] ?? 0) ? 1 : 0, drop: dropAt(stage, time), scan };
+  if (look === "strong") return { ...NO_RIBBON, rain: time < (RAIN[stage] ?? 0) ? 1 : 0, scan };
+  return {
+    flow: !OPENS.includes(stage) ? 0.42 : time < 2900 ? 1 : 0.5,
+    // Each stage gives a little to the report when its numbers are read.
+    out: time > ms * 0.6 ? 0.6 : 0.12,
+    work: stage === "simulation" ? 1 : 0.7,
+    ring: Math.min(1, time / ms),
+    rain: 0,
+    drop: dropAt(stage, time),
+    scan,
+  };
 }
+
+/** While nothing is read. "waits": the numbers are on their way. "stuck": it went wrong. "over": the stage is finished. */
+const RESTS = {
+  waits: { flow: 0.3, out: 0, work: 0.25, ring: 0 },
+  stuck: { flow: 0.1, out: 0, work: 0.25, ring: 0 },
+  over: { flow: 0.1, out: 0.1, work: 0.12, ring: 1 },
+} satisfies Record<string, Ribbon>;
+export const restLight = (look: LookName, why: keyof typeof RESTS): Light => ({ ...(look === "calm" ? RESTS[why] : NO_RIBBON), rain: 0 });
 
 /** How far the report is. */
 export type Writing = {
@@ -158,9 +183,11 @@ export type Writing = {
   check: number;
 };
 
-/** The light while the report is written: it runs from the robot into the emblem of the report. */
-export function reportLight({ written, check }: Writing, sheet: Box): Light {
-  return { out: written > 0 && written < 1 ? 1 : 0, rain: 0, scan: check > 0 && check < 1 ? { way: "down", at: check, box: sheet } : undefined };
+/** The light while the report is written: it runs into the emblem of the report. Before the first word, the ring still gets data. */
+export function reportLight(look: LookName, { written, check }: Writing, sheet: Box): Light {
+  const writes = written > 0 && written < 1;
+  const ribbon = look === "calm" ? { flow: written ? 0.25 : 0.8, out: writes ? 1 : 0.35, work: written < 1 ? 1 : 0.35, ring: written } : { ...NO_RIBBON, out: writes ? 1 : 0 };
+  return { ...ribbon, rain: 0, scan: check > 0 && check < 1 ? { way: "down", at: check, box: sheet } : undefined };
 }
 
 /** The part of the simulated matches whose points have arrived at this moment (see `hill` in layouts.ts). */

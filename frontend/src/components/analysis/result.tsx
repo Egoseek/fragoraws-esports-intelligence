@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bot } from "lucide-react";
+import { ArrowRight, NotebookPen } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { ScopedLink } from "@/components/domain/links";
 import { Button } from "@/components/ui/button";
@@ -149,7 +149,7 @@ export function Next({ a, size }: { a: Analysis; size?: "sm" }) {
       <SaveResult a={a} size={size} />
       <Button asChild size={size} variant="outline">
         <ScopedLink href={`/assistant?kind=compare&team=${us}&team_b=${them}`}>
-          <Bot /> Ask for a written AI report
+          <NotebookPen /> Get a written report
         </ScopedLink>
       </Button>
     </>

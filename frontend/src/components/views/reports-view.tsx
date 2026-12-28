@@ -39,7 +39,7 @@ function Workspace() {
   return (
     <Sections>
       <TitleBoard title="Reports & Settings">
-        <p>{PUBLIC_DEMO ? "Example reports" : "Your saved scouting reports"}, which matches the numbers come from, how the app&apos;s own rules were tested, and how the assistant is set up.</p>
+        <p>{PUBLIC_DEMO ? "Example reports" : "Your saved scouting reports"}, which matches the numbers come from, how the app&apos;s own rules were tested, and how the Scouting Desk is set up.</p>
         <div>
           <Button asChild>
             <ScopedLink href="/assistant">New report</ScopedLink>
@@ -68,16 +68,16 @@ function SavedReports() {
     <Section
       id="reports"
       title="Saved reports"
-      aside={<p>{PUBLIC_DEMO ? "Examples, written by the fixed rules from the invented matches. In this public demo, reports cannot be saved or deleted." : "Reports you saved in the AI Scouting Assistant. They stay on this computer."}</p>}
+      aside={<p>{PUBLIC_DEMO ? "Examples, written by the fixed rules from the invented matches. In this public demo, reports cannot be saved or deleted." : "Reports you saved on the Scouting Desk. They stay on this computer."}</p>}
     >
       <QueryView
         query={reports}
         isEmpty={(d) => d.length === 0}
         empty={
           <EmptyState title="No saved reports yet">
-            Make a report in the{" "}
+            Make a report on the{" "}
             <ScopedLink href="/assistant" className="quiet-link">
-              AI Scouting Assistant
+              Scouting Desk
             </ScopedLink>{" "}
             and choose “Save to reports”.
           </EmptyState>
@@ -404,7 +404,7 @@ function SeasonStyle() {
 
 function Settings() {
   return (
-    <Section id="settings" label="Settings" title="Assistant and data rules" aside={<p>Who writes the reports, and how the match data is handled.</p>}>
+    <Section id="settings" label="Settings" title="AI and data rules" aside={<p>Who writes the reports, and how the match data is handled.</p>}>
       <div className="halves items-start gap-y-10">
         <AssistantSettings />
         <DataRules />
@@ -418,13 +418,13 @@ const code = "bg-muted px-1.5 py-0.5 text-[0.9em] text-foreground";
 function AssistantSettings() {
   const st = useAssistantStatus();
   return (
-    <Panel title="AI assistant">
+    <Panel title="AI connection">
       <QueryView query={st} loading={<LoadingBlock rows={4} />}>
         {(a) => {
           const ai = a.mode === "claude";
           const rows: [string, ReactNode][] = [
-            ["Reports written by", writerOf(ai ? "ai" : "template")],
-            ["Connection", a.credential_source === "api_key" ? "API key" : a.credential_source === "profile" ? "Signed in on this computer" : "No AI is connected"],
+            ["Reports written by", a.needs_code ? `${writerOf("template")}, or ${writerOf("ai")}` : writerOf(ai ? "ai" : "template")],
+            ["Connection", a.needs_code ? "Opens with an access code" : a.credential_source === "api_key" ? "API key" : a.credential_source === "profile" ? "Signed in on this computer" : "No AI is connected"],
           ];
           if (!PUBLIC_DEMO) rows.push(["AI effort", a.effort], ["If the AI declines", a.refusal_fallbacks ? "Another model of the same service may answer." : "The run ends with a message."]);
           return (
@@ -438,7 +438,9 @@ function AssistantSettings() {
                 ))}
               </dl>
               <p className="mt-3 text-sm leading-relaxed text-pretty text-muted-foreground">
-                {PUBLIC_DEMO ? (
+                {a.needs_code ? (
+                  "Every AI report costs money, so the AI of this demo needs an access code, and the number of its reports is limited. Judges find the code in the testing instructions."
+                ) : PUBLIC_DEMO ? (
                   "This public demo is not connected to the AI service, because every AI report costs money. The README explains how to run the app with it."
                 ) : (
                   <>

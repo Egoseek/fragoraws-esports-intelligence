@@ -14,7 +14,7 @@ export const LookContext = createContext<LookName>("strong");
 const PLATES: Record<LookName, string> = { strong: "M0 0H104L132 50L104 100H0Z M112 0H124L152 50L124 100H112L140 50Z", calm: "M0 0H120L152 50L120 100H0Z" };
 
 /**
- * An emblem at one end of the band: a plate that points at the robot, with a mark on it (letters or an icon, in a
+ * An emblem at one end of the band: a plate that points at its middle, with a mark on it (letters or an icon, in a
  * <span>), and a name below it. `tone` is the color of a team, "none" for what belongs to nobody, "open" for the empty
  * plate of a team that is not chosen yet, and "report" for the empty plate that a report fills.
  */

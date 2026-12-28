@@ -98,7 +98,7 @@ export function teamActions(id: string, isOurs: boolean): Action[] {
   const q = encodeURIComponent(id);
   return [
     { href: isOurs ? `/prep?us=${q}` : `/prep?them=${q}`, label: isOurs ? "Prepare a match" : "Prepare this match" },
-    { href: `/assistant?team=${q}`, label: "AI scouting report" },
+    { href: `/assistant?team=${q}`, label: "Scouting report" },
     { href: `/utility?team=${q}`, label: "Utility" },
   ];
 }
@@ -198,7 +198,7 @@ export function pairActions(a: string, b: string): Action[] {
   const [us, them] = [encodeURIComponent(a), encodeURIComponent(b)];
   return [
     { href: `/prep?us=${us}&them=${them}`, label: "Prepare this match" },
-    { href: `/assistant?kind=compare&team=${us}&team_b=${them}`, label: "AI matchup report" },
+    { href: `/assistant?kind=compare&team=${us}&team_b=${them}`, label: "Matchup report" },
   ];
 }
 

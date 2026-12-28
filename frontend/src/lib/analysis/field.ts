@@ -1,12 +1,11 @@
 import { heldAt, type Held } from "../robot/film";
 import { chance, cloud, type Cloud } from "./layouts";
-import { clamp, drawSent, drawStreams, handsOf, LINE, Lines, mix, type Hands, type Light, type Look, type Move, type Place } from "./look";
+import { clamp, handsOf, LIGHT, LINE, Lines, mix, type Hands, type Light, type Look, type Moment, type Move, type Place } from "./look";
 
 /**
- * The light of the analysis screen: the points of the charts, the streams between the emblems and the robot, and the
- * line that reads a chart. The graphics card draws it with WebGL. Without one, a flat canvas shows the same points and
- * lines without the glow. It lies above the charts and the robot, and only adds light. What it looks like is up to a
- * look, see look.ts.
+ * The light of the analysis screen: the points of the charts, what runs between the emblems, and the line that reads a
+ * chart. The graphics card draws it with WebGL. Without one, a flat canvas shows the same points and lines without the
+ * glow. It lies above the charts and the robot, and only adds light. What it looks like is up to a look, see look.ts.
  */
 
 /** The points of the chart, and those of the last one on their way out. */
@@ -175,14 +174,21 @@ void main() {
     + (texture(uImage, vAt + uStep * 3.231) + texture(uImage, vAt - uStep * 3.231)) * .0703;
 }`;
 
-const finalFragment = ({ glow: [near, far] }: Look) => `${HEAD}
+const finalFragment = ({ glow: [near, far], halo }: Look) => `${HEAD}
 uniform sampler2D uSharp;
 uniform sampler2D uNear;
 uniform sampler2D uFar;
+uniform vec2 uView;
+// The middle of the ring and its size, and how strong the light around it is.
+uniform vec3 uRing;
+uniform float uHalo;
 in vec2 vAt;
 out vec4 color;
 void main() {
   vec3 c = texture(uSharp, vAt).rgb + texture(uNear, vAt).rgb * ${near} + texture(uFar, vAt).rgb * ${far};
+  ${halo ? `vec2 away = (vec2(vAt.x, 1. - vAt.y) * uView - uRing.xy) / uRing.z;
+  float d = dot(away, away);
+  c += ${LIGHT} * uHalo * (${halo});` : ""}
   // Too much light turns white.
   float most = max(c.r, max(c.g, c.b));
   c = min(c + max(0., most - 1.) * .45, vec3(1.));
@@ -196,7 +202,7 @@ type Painter = {
   size(w: number, h: number, scale: number): void;
   /** New points. */
   load(set: keyof Points, move: Move): void;
-  paint(p: { place: Place; hands: Hands; points: Points; lines: Lines; light: Light }): void;
+  paint(p: { place: Place; hands: Hands; points: Points; lines: Lines; light: Light; /** How strong the light around the ring is. */ halo: number }): void;
   drop(): void;
 };
 
@@ -322,7 +328,7 @@ function graphicsPainter(gl: WebGL2RenderingContext, look: Look): Painter {
       targets = [target(W, H), target(...part(4)), target(...part(4)), target(...part(12)), target(...part(12))];
     },
     load: (set, move) => sets[set].load(move),
-    paint({ place: { w, h }, hands: { at: held, grip }, points: moves, lines: list, light }) {
+    paint({ place: { w, h, ring }, hands: { at: held, grip }, points: moves, lines: list, light, halo }) {
       const [sharp, nearA, nearB, farA, farB] = targets;
       if (!sharp) return;
       into(sharp);
@@ -386,6 +392,11 @@ function graphicsPainter(gl: WebGL2RenderingContext, look: Look): Painter {
       final.image("uSharp", 0, sharp);
       final.image("uNear", 1, nearA);
       final.image("uFar", 2, farA);
+      if (ring) {
+        final.set("uView", w, h);
+        final.set("uRing", ring.x, ring.y, ring.r);
+        final.set("uHalo", halo);
+      }
       into(null);
       full();
     },
@@ -476,9 +487,9 @@ export function createField(canvas: HTMLCanvasElement, look: Look, lost: () => v
   const painter = gl ? graphicsPainter(gl, look) : flatPainter(canvas, look);
   canvas.addEventListener("webglcontextlost", lost);
   const lines = new Lines();
+  const drawLines = look.start();
   // The light does not come and go at once.
-  const eased = { out: 0, rain: 0 };
-  let flow = 0;
+  const eased = { out: 0, rain: 0, flow: 0, work: 0 };
   let place: Place | undefined;
   let held: Held = heldAt("performance", 0);
   let points: Points | undefined;
@@ -517,28 +528,22 @@ export function createField(canvas: HTMLCanvasElement, look: Look, lost: () => v
       points.now.time = part * points.now.ms;
       points.now.spread = 1 / (1 + air);
     },
-    /**
-     * `dt`: milliseconds since the last picture, 0 in a pause. `has`: where the robot holds the data. `still`: no
-     * movement at all.
-     */
-    draw(dt: number, light: Light, has: Held & { /** The comparison falls to the chart, from 0 to 1. */ sent?: number }, still = false) {
+    /** `dt`: milliseconds since the last picture, 0 in a pause. `has`: what the robot holds, when there is one. `still`: no movement at all. */
+    draw(dt: number, light: Light, has: Moment["held"] = held, still = false) {
       if (!place || !points) return;
       held = has;
       const ease = still ? 1 : 1 - Math.exp(-dt / look.ease);
-      for (const key of ["out", "rain"] as const) eased[key] = mix(eased[key], light[key], ease);
+      for (const key of ["out", "rain", "flow", "work"] as const) eased[key] = mix(eased[key], light[key], ease);
       const { now, last } = points;
       if (!still) {
         if (!now.driven) now.time += dt;
         if (last && (last.time += dt) >= last.ms) points.last = undefined;
       }
-      flow += (dt / 1000) * look.speed;
       const shown = { ...light, ...eased };
       const hands = handsOf(place, held);
       lines.n = 0;
-      drawStreams(lines, place, held, shown, flow);
-      look.lines(lines, place, hands, shown, flow);
-      if (has.sent !== undefined) drawSent(lines, place, has.sent);
-      painter.paint({ place, hands, points, lines, light: shown });
+      const halo = drawLines(lines, { place, hands, light: shown, held: has, dt, still });
+      painter.paint({ place, hands, points, lines, light: shown, halo });
     },
     drop() {
       canvas.removeEventListener("webglcontextlost", lost);

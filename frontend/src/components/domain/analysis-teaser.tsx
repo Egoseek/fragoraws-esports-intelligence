@@ -54,7 +54,7 @@ export function AnalysisTeaser() {
   const ref = useRef<HTMLElement>(null);
   useOpening(ref);
   return (
-    <section ref={ref} className="teaser no-print" aria-label="AI match analysis and AI reports">
+    <section ref={ref} className="teaser no-print" aria-label="AI match analysis and reports">
       <ScopedLink href="/analysis" className="teaser-main">
         <span className="teaser-picture" aria-hidden>
           <Side side="us" />
@@ -64,14 +64,14 @@ export function AnalysisTeaser() {
         <span className="min-w-0">
           <span className="type-wide block text-[clamp(1.125rem,1.5vw,1.625rem)] leading-tight">AI match analysis</span>
           <span className="mt-1 block text-sm text-pretty text-muted-foreground">
-            Choose any two teams and watch how they are compared: every round, ten situations, players, maps, form and 10,000 simulated matches. The four AI reports open with a live analysis too.
+            Choose any two teams and watch how they are compared: every round, ten situations, players, maps, form and 10,000 simulated matches. The four reports below open with a live analysis too.
           </span>
         </span>
         <span className="machine-button">
           Choose teams <ArrowRight className="size-4" strokeWidth={2.6} aria-hidden />
         </span>
       </ScopedLink>
-      <ul className="teaser-reports" aria-label="AI reports">
+      <ul className="teaser-reports" aria-label="Reports">
         {REPORT_KINDS.map(({ kind, icon: Icon, name, about }) => (
           <li key={kind}>
             <ScopedLink href={`/assistant?kind=${kind}`}>

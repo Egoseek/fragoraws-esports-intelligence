@@ -10,8 +10,6 @@ export type Saving = { state: "saving" } | { state: "saved"; id: number } | { st
 /** One run of the assistant together with the choice it was started for. */
 export type AssistantRun = {
   id: number;
-  /** Its name at the API, to pause it there. */
-  remote?: string;
   /** The choice as page parameters, to bring it back, and as text, to compare it with the current one. */
   choice: Params;
   key: string;
@@ -47,8 +45,6 @@ export const elapsed = (r: AssistantRun, now = Date.now()) => Math.max(0, (r.fin
 
 export function reduce(r: AssistantRun, e: RunEvent): AssistantRun {
   switch (e.type) {
-    case "run":
-      return { ...r, remote: e.data.id };
     case "status": {
       const step: Step = { key: `s${r.steps.length}`, kind: "status", label: e.data.message, status: "info" };
       return { ...r, engine: e.data.mode ?? r.engine, waits: !!e.data.waits, steps: [...r.steps, step] };

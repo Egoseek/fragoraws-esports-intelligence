@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Tips } from "@/components/kit/tips";
 import { Providers } from "@/components/providers";
 import { SeasonDecor, SeasonEnd } from "@/components/season/season";
+import { AccessLink } from "@/components/shell/access-link";
 import { Ahead } from "@/components/shell/ahead";
 import { Footer, SampleBanner } from "@/components/shell/data-source";
 import { Header } from "@/components/shell/header";
@@ -69,6 +70,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <Tips />
           <Ahead />
+          {PUBLIC_DEMO && (
+            <Suspense>
+              <AccessLink />
+            </Suspense>
+          )}
         </Providers>
       </body>
     </html>

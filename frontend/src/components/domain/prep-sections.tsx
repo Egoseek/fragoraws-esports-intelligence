@@ -82,7 +82,7 @@ export function ShortVersion({ d, filters, reliability }: { d: Prep; filters: st
               All numbers
             </Action>
             <Action href={`/assistant?kind=compare&team=${encodeURIComponent(d.us.team_id)}&team_b=${encodeURIComponent(d.them.team_id)}`} icon={FileText}>
-              AI matchup report
+              Matchup report
             </Action>
           </>
         }

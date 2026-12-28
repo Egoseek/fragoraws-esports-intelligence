@@ -1,5 +1,6 @@
+import { FILM, STREAM, WRITTEN, type Held } from "../robot/film";
 import { chance, LIME } from "./layouts";
-import { between, clamp, LIGHT, mix, smooth, wayOf, type Hands, type Lines, type Look, type Move, type Place, type Scan } from "./look";
+import { between, clamp, LIGHT, mix, onScreen, smooth, wayOf, WHITE, type Hands, type Light, type Lines, type Look, type Move, type Place, type Scan } from "./look";
 
 /**
  * The look for the AI and for the match analysis: the points become hot and fly from the emblems into the hands of the
@@ -112,7 +113,70 @@ void main() {
   show(at, mix(aSizeFrom, aSizeTo, p) * (1. - heat * .2), color, strength, glow);
 }`;
 
-/* ───────────── the lines ───────────── */
+/* ───────────── from the emblems into the film ───────────── */
+
+/** So many thin lines run on each side, as in the film. */
+const THREADS = 24;
+/** The lights on them: a bright head and a tail, in pixels of the film. */
+const TAIL = 46;
+
+/**
+ * The streams of data in the film begin at its sides, where it still has the color of the page. These lines continue them
+ * outwards to the emblems, and they fade out as the ones of the film appear. An emblem that takes the light gets it from
+ * the robot, in the other direction.
+ */
+function drawStreams(l: Lines, { film, tips, tip: half, ends }: Place, { streams }: Held, { out }: Light, flow: number) {
+  if (!film) return;
+  tips.forEach((tip, side) => {
+    const { color, takes } = ends[side];
+    const [power, into] = takes ? [out, WRITTEN] : [streams[side], STREAM];
+    const dir = side ? -1 : 1;
+    const inFilm = (x: number) => film.x + (side ? FILM.w - x : x) * film.scale;
+    const [start, end] = [tip.x + dir * 2, inFilm(into.to)];
+    const long = (end - start) * dir;
+    // On a phone the emblems stand above the robot.
+    if (power < 0.02 || long < 12 || tip.y < film.y || tip.y > film.y + FILM.h * film.scale) return;
+    const fades = clamp((inFilm(into.from) - start) / (end - start));
+    const middle = film.y + STREAM.y * film.scale;
+    const tail = Math.min(0.5, (TAIL * Math.max(0.6, film.scale)) / long);
+    for (let i = 0; i < THREADS; i++) {
+      const id = side * 50 + i;
+      const v = ((i + 0.5) / THREADS - 0.5) * 2;
+      // They leave the emblem along its tip, and in the film they are a narrow band in another order.
+      const [first, last] = [v * half * 0.92, (chance(id + 7) - 0.5) * 2 * STREAM.wide * 0.8 * film.scale];
+      const bend = (chance(id + 30) - 0.5) * half * 0.5;
+      const back = Math.abs(v) * half * 0.5;
+      const part = (flow * (0.32 + 0.2 * chance(id + 60)) + chance(id + 90)) % 1.35;
+      const head = takes ? 1 - part : part;
+      l.curve(
+        Math.min(30, Math.max(10, Math.round(long / 12))),
+        1,
+        () => color,
+        (t) => {
+          const wave = Math.sin(t * 5 - flow * 0.9 + i) * 3 * film.scale;
+          const seen = clamp((t * long) / 18) * (1 - smooth(clamp((t - fades) / (1 - fades))));
+          // The tail follows the head.
+          const behind = takes ? t - head : head - t;
+          const lit = behind < -0.012 || behind > tail ? 0 : behind < 0 ? 1 : (1 - behind / tail) ** 2;
+          return [mix(start - dir * back * (1 - t), end, t), mix(tip.y + first, middle + last, smooth(t)) + bend * Math.sin(Math.PI * t) + wave * t, seen * power * (0.16 + 0.12 * chance(id) + 0.75 * lit)];
+        },
+      );
+    }
+  });
+}
+
+/** At its end, the robot sends the comparison down: one light falls to the chart. */
+function drawSent(l: Lines, { film, chart }: Place, sent: number) {
+  if (!film) return;
+  const from = onScreen(film, [FILM.w / 2, 500]);
+  const to = chart.y + 4;
+  const wide = Math.max(12, (to - from.y) * 0.2);
+  const head = mix(from.y - wide, to + wide * 2, sent);
+  const there = Math.sin(Math.PI * sent);
+  l.curve(20, 2, (t) => between(LIME, WHITE, t * 0.4), (t) => [from.x, mix(from.y, to, t), there * Math.exp(-(((mix(from.y, to, t) - head) / wide) ** 2) / 2)]);
+}
+
+/* ───────────── from the hands into the chart ───────────── */
 
 const STREAKS = 40;
 
@@ -173,9 +237,15 @@ export const STRONG: Look = {
   flies: true,
   ease: 260,
   glow: [0.55, 0.8],
-  speed: 1,
-  lines(l, place, hands, light, flow) {
-    drawRain(l, place, hands, light.rain, flow);
-    if (light.scan) drawScan(l, light.scan);
+  start() {
+    let flow = 0;
+    return (l, { place, hands, light, held, dt }) => {
+      flow += dt / 1000;
+      drawStreams(l, place, held, light, flow);
+      drawRain(l, place, hands, light.rain, flow);
+      if (light.scan) drawScan(l, light.scan);
+      if (held.sent !== undefined) drawSent(l, place, held.sent);
+      return 0;
+    };
   },
 };

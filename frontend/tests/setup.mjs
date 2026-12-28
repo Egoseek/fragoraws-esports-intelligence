@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 
 const SOURCE = new URL("../src/", import.meta.url);
 
+// No test may reach the API of the app: there, the AI costs money.
+process.env.NEXT_PUBLIC_API_URL = "http://api.test/api/v1";
+
 registerHooks({
   resolve(name, context, next) {
     if (context.parentURL?.includes("/node_modules/")) return next(name, context);

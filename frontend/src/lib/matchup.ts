@@ -4,15 +4,15 @@ import { useMemo } from "react";
 import type { S } from "./api";
 import { useApi, useFilters } from "./queries";
 import { useScope } from "./scope";
-import { homeTeams, opponentsOf, whoIsMissing } from "./teams";
+import { homeTeams, known, opponentsOf, whoIsMissing } from "./teams";
 
 /** The two teams that the reader chose for an analysis ("us" and "them" in the address). Nobody is filled in. */
 export function useChosenTeams() {
   const { searchParams, setParams } = useScope();
   const filters = useFilters();
   const { data, isPending } = filters;
-  const us = searchParams.get("us") ?? undefined;
-  const them = searchParams.get("them") ?? undefined;
+  const us = known(searchParams.get("us"), data?.teams);
+  const them = known(searchParams.get("them"), data?.teams);
   const missing = whoIsMissing(us, them);
   return {
     us,

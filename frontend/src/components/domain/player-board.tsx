@@ -62,7 +62,7 @@ export function PlayerChoices({ player, href = profileHref }: { player: Person; 
 export function playerActions(id: string, operatorRounds = 0): Action[] {
   const q = encodeURIComponent(id);
   return [
-    { href: `/assistant?player=${q}`, label: "AI tendency report" },
+    { href: `/assistant?player=${q}`, label: "Tendency report" },
     ...(operatorRounds > 0 ? [{ href: `/operator/${q}`, label: "Operator profile" }] : []),
     // The player only: a team filter would drop the rounds for earlier teams.
     { href: `/utility?player=${q}`, label: "Utility" },

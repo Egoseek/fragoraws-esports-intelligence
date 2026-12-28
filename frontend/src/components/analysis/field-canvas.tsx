@@ -7,7 +7,7 @@ import type { Ends, LookName, Place } from "@/lib/analysis/look";
 import { CALM } from "@/lib/analysis/look-calm";
 import { STRONG } from "@/lib/analysis/look-strong";
 import type { Frame, Run } from "@/lib/analysis/run";
-import { lightOf, PACE, reportLight, STEPS, type Layout } from "@/lib/analysis/script";
+import { lightOf, PACE, reportLight, restLight, STEPS, type Layout } from "@/lib/analysis/script";
 import type { Plan, Room } from "@/lib/analysis/show";
 import type { Writer } from "@/lib/analysis/writer";
 import { FILM } from "@/lib/robot/film";
@@ -39,9 +39,9 @@ type Layouts = ReturnType<typeof layoutsOf>;
 /** More pixels than this are hard work for a small graphics card, and nobody sees the difference. */
 const MOST_PIXELS = 4_200_000;
 
-type Props<D> = { plan: Plan<D>; a: D | undefined; run: Run; robot: Robot; place: Place | undefined; rem: number; look: LookName; writer?: Writer; /** It went wrong: everything goes back into the hands. */ stuck: boolean };
+type Props<D> = { plan: Plan<D>; a: D | undefined; run: Run; robot: Robot | undefined; place: Place | undefined; rem: number; look: LookName; writer?: Writer; /** It went wrong: everything goes back into the hands. */ stuck: boolean };
 
-/** The light above the charts and the robot. It listens to the clock of the run and tells the points where to go. */
+/** The light above the charts and between the emblems. It listens to the clock of the run and tells the points where to go. */
 export function FieldCanvas<D>({ plan, a, run, robot, place, rem, look, writer, stuck }: Props<D>) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<Field>(undefined);
@@ -120,14 +120,18 @@ export function FieldCanvas<D>({ plan, a, run, robot, place, rem, look, writer, 
     const writing = timing === "report" && !stuck ? writer?.get() : undefined;
     if (writing) draw.drive(writing.written, writing.air);
     const areaOf = (area: Area) => inside(place.chart, area, rem);
-    const light = !s.layouts || stuck || running === "hold" ? { out: 0, rain: 0 } : writing ? reportLight(writing, sheetOf(place.chart, rem)) : lightOf(timing, f.time, areaOf);
-    draw.draw(f.dt, light, robot.held(), f.still);
+    const rest = stuck ? "stuck" : !s.layouts ? "waits" : running === "hold" ? "over" : undefined;
+    const light = rest ? restLight(look, rest) : writing ? reportLight(look, writing, sheetOf(place.chart, rem)) : lightOf(look, timing, f.time, run.length(f.stage), areaOf);
+    draw.draw(f.dt, light, robot?.held(), f.still);
   });
 
   return <canvas key={`${look} ${life}`} ref={canvas} className="analysis-light" aria-hidden />;
 }
 
-/** The places of the emblems, the robot and the chart in the picture, and the size of 1rem. They change with the window. */
+/** The ring is so large in its place between the emblems. The rest is for its light. */
+const RING = 0.36;
+
+/** The places of the emblems, the robot or the ring between them, and the chart in the picture, and the size of 1rem. They change with the window. */
 export function usePlace(frame: RefObject<HTMLElement | null>, ends: Ends): { place?: Place; rem: number } {
   const [found, setFound] = useState<{ place?: Place; rem: number }>({ rem: 16 });
   useEffect(() => {
@@ -135,20 +139,21 @@ export function usePlace(frame: RefObject<HTMLElement | null>, ends: Ends): { pl
     if (!root) return;
     // The robot stands behind the whole page, outside of this part of it.
     const part = (name: string) => root.closest(".analysis")!.querySelector<HTMLElement>(`[data-part="${name}"]`)!;
+    const middle = part("robot") ? "robot" : "ring";
     const measure = () => {
       const o = part("light").getBoundingClientRect();
       const box = (name: string) => {
         const b = part(name).getBoundingClientRect();
         return { x: b.x - o.x, y: b.y - o.y, w: b.width, h: b.height };
       };
-      const [film, chart, us, them] = ["robot", "chart", "us", "them"].map(box);
+      const [between, chart, us, them] = [middle, "chart", "us", "them"].map(box);
       if (!o.width || !chart.w) return;
       setFound({
         rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
         place: {
           w: o.width,
           h: o.height,
-          film: { x: film.x, y: film.y, scale: film.w / FILM.w },
+          ...(middle === "robot" ? { film: { x: between.x, y: between.y, scale: between.w / FILM.w } } : { ring: { x: between.x + between.w / 2, y: between.y + between.h / 2, r: between.h * RING } }),
           tips: [
             { x: us.x + us.w, y: us.y + us.h / 2 },
             { x: them.x, y: them.y + them.h / 2 },
@@ -160,7 +165,7 @@ export function usePlace(frame: RefObject<HTMLElement | null>, ends: Ends): { pl
       });
     };
     const watch = new ResizeObserver(measure);
-    for (const name of ["light", "robot", "chart", "us"]) watch.observe(part(name));
+    for (const name of ["light", middle, "chart", "us"]) watch.observe(part(name));
     return () => watch.disconnect();
   }, [frame, ends]);
   return found;

@@ -290,7 +290,7 @@ function find(data: S["FiltersOut"] | undefined, typed: string): Group[][] {
               { href: prepHref(us, them), title: "Match plan", note: "Match Prep" },
               { href: pairHref("analysis", us, them), title: "AI match analysis", note: "AI Matchup" },
               { href: `/teams/compare?a=${encodeURIComponent(us.id)}&b=${encodeURIComponent(them.id)}`, title: "All numbers", note: "Team comparison" },
-              { href: `/assistant?kind=compare&team=${encodeURIComponent(us.id)}&team_b=${encodeURIComponent(them.id)}`, title: "AI matchup report", note: "AI Scouting Assistant" },
+              { href: `/assistant?kind=compare&team=${encodeURIComponent(us.id)}&team_b=${encodeURIComponent(them.id)}`, title: "Matchup report", note: "Scouting Desk" },
             ],
           },
         ],

@@ -110,6 +110,8 @@ export function createRun({ calm = false, lengths: planned, open }: Options) {
       return () => void drawers.delete(draw);
     },
     stages: planned.length,
+    /** How long a stage can be seen, in its own milliseconds. */
+    length: (stage: number) => lengths[stage],
     setLength(stage: number, ms: number) {
       lengths[stage] = ms;
     },

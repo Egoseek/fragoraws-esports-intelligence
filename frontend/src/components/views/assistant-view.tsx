@@ -1,7 +1,7 @@
 "use client";
 
-import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Check, Loader2, Maximize2, Pause, Play, Save, Square, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, LockOpen, Maximize2, Pause, Play, Save, Square, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Subject } from "@/components/analysis/report-run";
 import { ScopedLink } from "@/components/domain/links";
@@ -19,20 +19,22 @@ import { ErrorState } from "@/components/kit/states";
 import { CheckMark, WorkButton } from "@/components/kit/work-button";
 import { Desk, PageBody } from "@/components/shell/desk";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { refuseCode, useGate, type Gate } from "@/lib/access";
 import type { Who } from "@/lib/analysis/data";
-import { api, ApiError, type Params, type S } from "@/lib/api";
-import { pauseRun, runAssistant, useAssistantStatus, type ReportKind, type RunBody } from "@/lib/assistant";
+import { api, ApiError, isRefused, type Params, type S } from "@/lib/api";
+import { startRun, useAssistantStatus, type LiveRun, type ReportKind, type RunBody } from "@/lib/assistant";
 import { doingNow, elapsed, finish, pause, reduce, type AssistantRun, type Engine, type Saving, type Step } from "@/lib/assistant-run";
 import { useCalm } from "@/lib/calm";
 import { PUBLIC_DEMO } from "@/lib/demo";
-import { date, mapName, num } from "@/lib/format";
+import { date, mapName, num, plural } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
 import { useFilters, useOurs } from "@/lib/queries";
 import { writerOf } from "@/lib/report";
 import { useScope, type Scope } from "@/lib/scope";
-import { circuitName, whoIsMissing } from "@/lib/teams";
+import { circuitName, known, whoIsMissing } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 /** The full-screen analysis while a report is made. */
@@ -67,25 +69,29 @@ function whatIsMissing(kind: ReportKind, c: { team?: string; opponent?: string; 
 export function AssistantView() {
   const { scope, params, searchParams, setParams } = useScope();
   const status = useAssistantStatus();
-  const filters = useFilters().data;
+  const lists = useFilters();
+  const filters = lists.data;
   const teams = filters?.teams ?? [];
   const ours = useOurs();
   const qc = useQueryClient();
   const hintId = useId();
 
   // Nobody is filled in: the reader decides who the report is about. Links from the page of a team or a player name them.
-  const team = searchParams.get("team") ?? undefined;
-  const opponent = searchParams.get("team_b") ?? undefined;
-  const player = searchParams.get("player") ?? undefined;
+  const team = known(searchParams.get("team"), filters?.teams);
+  const opponent = known(searchParams.get("team_b"), filters?.teams);
+  const player = known(searchParams.get("player"), filters?.players);
   const kindParam = searchParams.get("kind") as ReportKind;
   const kind: ReportKind = REPORT_KINDS.some((k) => k.kind === kindParam) ? kindParam : player && !team ? "player" : "team";
 
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [focus, setFocus] = useState("");
-  const [preferred, setPreferred] = useState<Engine>("claude");
+  const [preferred, setPreferred] = useState<Engine>();
+  const gate = useGate(!!status.data?.needs_code);
   const claudeAvailable = status.data?.mode === "claude";
+  // The AI comes first, but nobody should meet its lock before they ask for it. After a wrong code they did.
+  const first: Engine = (gate.locked && !gate.problem) || gate.left === 0 ? "template" : "claude";
   // The rules cannot answer a question, so there is nothing to choose: only the AI can.
-  const engine: Engine = !claudeAvailable ? "template" : kind === "question" ? "claude" : preferred;
+  const engine: Engine = !claudeAvailable ? "template" : kind === "question" ? "claude" : (preferred ?? first);
 
   const choice: Params = {
     ...params,
@@ -101,35 +107,35 @@ export function AssistantView() {
   const [screen, setScreen] = useState<{ id: number; open: boolean; subject: Subject; scope: string } | null>(null);
   const calm = useCalm();
   const page = useRef<HTMLDivElement>(null);
-  const abort = useRef<AbortController | null>(null);
+  const live = useRef<LiveRun | null>(null);
   const runCount = useRef(0);
   // A report is only shown next to the choice and the filters it was made for.
   const current = run?.key === key ? run : null;
   const running = current?.phase === "running";
-  const hint = status.data ? whatIsMissing(kind, { team, opponent, player, question }) : null;
-  usePageTitle(current?.result?.report.title ?? "AI Scouting Assistant");
+  /** The form needs an answer of the API that is not there yet. */
+  const waiting = [status, lists].find((q) => !q.data);
+  const shut = engine !== "claude" ? null : gate.locked ? "Enter the access code." : gate.left === 0 ? "No AI reports are left." : null;
+  const hint = waiting ? null : (shut ?? whatIsMissing(kind, { team, opponent, player, question }));
+  usePageTitle(current?.result?.report.title ?? "Scouting Desk");
 
   // Another choice, or leaving the page, ends the run.
-  useEffect(() => () => abort.current?.abort(), [key]);
+  useEffect(() => () => live.current?.stop(), [key]);
+  useEffect(() => {
+    const leave = () => live.current?.stop();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
 
   /** Changes a run only while it is the latest one: a run that was stopped can still report something. */
   const change = (id: number, f: (r: AssistantRun) => AssistantRun) => setRun((r) => (r?.id === id ? f(r) : r));
 
-  const stop = () => abort.current?.abort();
-  const setPaused = (on: boolean) => current && change(current.id, (r) => pause(r, on));
-  const paused = current?.pausedAt !== undefined;
-  /** An AI run that goes on at the API. The rules are ready at once, so with them only the pictures rest. */
-  const remote = running && current.engine === "claude" ? current.remote : undefined;
-  const told = useRef(false);
-  useEffect(() => {
-    if (!remote || told.current === paused) return;
-    told.current = paused;
-    pauseRun(remote, paused).catch(() => {
-      // The page must not say that the AI rests while it goes on, or the other way round.
-      told.current = !paused;
-      setRun((r) => (r?.remote === remote && r.phase === "running" ? pause(r, !paused) : r));
-    });
-  }, [remote, paused]);
+  const stop = () => live.current?.stop();
+  /** The rules are ready at once, so with them only the pictures rest. */
+  function setPaused(on: boolean) {
+    if (!current) return;
+    change(current.id, (r) => pause(r, on));
+    live.current?.pause(on);
+  }
 
   /** The team of a team report is usually the opponent, so it takes that place in a matchup, and back. */
   const toneOf = (teamId: string | null | undefined): Who => (ours.has(teamId ?? "") ? "us" : "them");
@@ -178,20 +184,30 @@ export function AssistantView() {
   }
 
   async function start() {
-    abort.current?.abort();
-    const ctrl = new AbortController();
-    abort.current = ctrl;
+    live.current?.stop();
     const id = ++runCount.current;
     if (!calm) setScreen({ id, open: true, subject: subject(), scope: describeFilters(scope) });
     const end = (phase: "error" | "cancelled", error?: string) => change(id, (r) => (r.phase === "running" ? finish(r, phase, error) : r));
     setRun({ id, choice, key, engine, phase: "running", steps: [], startedAt: Date.now() });
+    if (kind !== "question") setPreferred(engine); // it stays, also when this was the last report of the AI
+    const own = startRun(requestBody(), {
+      code: engine === "claude" ? gate.code : undefined,
+      onEvent: (e) => change(id, (r) => reduce(r, e)),
+      // The page must not say that the AI rests while it goes on, or the other way round.
+      onUntold: (paused) => change(id, (r) => pause(r, paused)),
+    });
+    live.current = own;
     try {
-      await runAssistant(requestBody(), (e) => change(id, (r) => reduce(r, e)), ctrl.signal);
-      // Every run ends with a report or an error, so one that is still open here was cut off.
-      end("error", LOST);
+      await own.over;
     } catch (e) {
       if ((e as Error).name === "AbortError") end("cancelled");
       else end("error", e instanceof ApiError ? e.message : LOST);
+      if (isRefused(e)) refuseCode(e.message);
+    }
+    if (engine === "claude" && gate.needed) {
+      gate.countAgain();
+      // A run that ends before the AI was asked does not count, but the demo needs a moment to see that.
+      setTimeout(gate.countAgain, 3000);
     }
   }
 
@@ -219,14 +235,20 @@ export function AssistantView() {
 
   const go = (
     <div className="flex min-w-0 flex-col gap-4">
-      <Engines query={status} engine={engine} onChange={kind === "question" ? undefined : setPreferred} />
+      {status.data && !waiting ? (
+        <Engines status={status.data} engine={engine} onChange={kind === "question" ? undefined : setPreferred} gate={gate} />
+      ) : waiting?.error ? (
+        <ErrorState error={waiting.error} onRetry={() => void waiting.refetch()} />
+      ) : (
+        <p className="min-h-24 text-sm text-muted-foreground">Checking the AI connection…</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {current && rests(current) ? (
           <Button size="lg" onClick={() => setPaused(false)}>
             <Play /> Go on
           </Button>
         ) : (
-          <StartButton size="lg" onStart={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!status.data || !!hint || running} aria-describedby={hint ? hintId : undefined}>
+          <StartButton size="lg" onStart={start} onPointerEnter={loadScreen} onFocus={loadScreen} disabled={!!waiting || !!hint || running} aria-describedby={hint ? hintId : undefined}>
             {running && <Loader2 className="animate-spin" />}
             {running ? "Generating…" : "Generate report"}
           </StartButton>
@@ -268,7 +290,7 @@ export function AssistantView() {
           />
         </Suspense>
       )}
-      <TitleBoard title="Scouting Assistant" className="no-print">
+      <TitleBoard title="Scouting Desk" className="no-print">
         <p>
           Reports on a team, a player or a matchup, and answers to your own questions, built from the statistics in this app. Every finding is marked as an observation or a hypothesis. Figures are compared with the data, except whole numbers up to
           10, and any that do not match are listed.
@@ -429,13 +451,11 @@ function TextField({ label, value, onChange, rows, placeholder, describedBy }: {
 }
 
 /** Who writes the report, and what leaves this computer when it is the AI. Without `onChange` there is nothing to choose. */
-function Engines({ query, engine, onChange }: { query: UseQueryResult<S["AssistantStatus"], Error>; engine: Engine; onChange: ((engine: Engine) => void) | undefined }) {
-  const status = query.data;
-  if (!status) return query.error ? <ErrorState error={query.error} onRetry={() => query.refetch()} /> : <p className="min-h-24 text-sm text-muted-foreground">Checking the assistant…</p>;
-  const connected = status.mode === "claude";
+function Engines({ status, engine, onChange, gate }: { status: S["AssistantStatus"]; engine: Engine; onChange: ((engine: Engine) => void) | undefined; gate: Gate }) {
+  const ai = engine === "claude";
   return (
     <div className="flex flex-col gap-3">
-      {connected && onChange ? (
+      {status.mode === "claude" && onChange ? (
         <Field label="Written by">
           <Segmented
             label="Written by"
@@ -453,15 +473,69 @@ function Engines({ query, engine, onChange }: { query: UseQueryResult<S["Assista
           Written by: {ENGINE[engine]}
         </Flag>
       )}
-      <p className="max-w-xl text-sm text-pretty text-muted-foreground">
-        {PUBLIC_DEMO
-          ? "This public demo is not connected to the AI service, because every AI report costs money. Fixed rules put the reports together from the same statistics. The project video shows the AI at work."
-          : !connected
-            ? "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI."
-            : engine === "claude"
-              ? status.data_notice
-              : "The rules put the report together from the same statistics. Nothing leaves this computer."}
-      </p>
+      {ai && gate.needed && <AccessCode gate={gate} />}
+      <p className="max-w-xl text-sm text-pretty text-muted-foreground">{aboutEngine(status, ai, gate)}</p>
+    </div>
+  );
+}
+
+function aboutEngine(status: S["AssistantStatus"], ai: boolean, gate: Gate): string {
+  if (gate.needed) {
+    if (!ai) return "Fixed rules put the report together from the same statistics, without AI. The AI of this demo needs an access code, because every AI report costs money.";
+    if (gate.locked) return "Every AI report costs money, so the AI of this demo opens with a code. Judges find it in the testing instructions. The project video shows the AI at work.";
+    if (gate.left === 0) return "All AI reports of this demo are used up. The offline rules still write team, player and matchup reports.";
+    return status.data_notice;
+  }
+  if (PUBLIC_DEMO) return "This public demo is not connected to the AI service, because every AI report costs money. Fixed rules put the reports together from the same statistics. The project video shows the AI at work.";
+  if (status.mode !== "claude") return "No AI is connected, so reports are put together by fixed rules from the same statistics. Nothing leaves this computer. The README explains how to connect an AI.";
+  return ai ? status.data_notice : "The rules put the report together from the same statistics. Nothing leaves this computer.";
+}
+
+/** The lock of the AI in the public demo, or what is left behind it. */
+function AccessCode({ gate }: { gate: Gate }) {
+  const id = useId();
+  const [entered, setEntered] = useState("");
+  const code = entered.trim();
+  const place = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={place} tabIndex={-1} className="outline-none">
+      {gate.locked ? (
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            // The field goes away with the right code, and the focus stays here.
+            if (code && !gate.checking) gate.unlock(code, () => place.current?.focus({ preventScroll: true }));
+          }}
+        >
+          <Label htmlFor={id}>Access code</Label>
+          <div className="flex max-w-sm gap-2">
+            <Input id={id} value={entered} onChange={(e) => setEntered(e.target.value)} maxLength={200} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!gate.problem} aria-describedby={gate.problem ? `${id}-problem` : undefined} />
+            <Button type="submit" variant="outline" disabled={!code || gate.checking}>
+              {gate.checking ? <Loader2 className="animate-spin" /> : <LockOpen />} Unlock
+            </Button>
+          </div>
+          {gate.problem && (
+            <p id={`${id}-problem`} role="alert" className="text-sm">
+              <Flag tone="bad" sign="cross">
+                {gate.problem}
+              </Flag>
+            </p>
+          )}
+        </form>
+      ) : (
+        <p role="status">
+          {gate.left === 0 ? (
+            <Flag tone="warn" sign="caution">
+              No AI reports are left
+            </Flag>
+          ) : (
+            <Flag tone="good" sign="check">
+              The AI is open{gate.left !== undefined && `: ${plural(gate.left, "report")} left`}
+            </Flag>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -581,7 +655,7 @@ function RunText({ run, onPause, onStop, onRetry, onShow }: { run: AssistantRun 
             : !paused
               ? "The AI is reading the data and writing the report. This usually takes one to two minutes. Leaving this page, or changing the choice or the filters, stops the run."
               : run.waits
-                ? "The AI waits. It uses no credit until you go on."
+                ? `The AI waits. It uses no credit until you go on.${PUBLIC_DEMO ? " In this demo, a run ends after about five minutes, pauses included." : ""}`
                 : "The AI finishes the step that it is doing, so that it is not lost. Then it waits."}
         </p>
         <div className="mt-1 flex flex-wrap gap-2 text-foreground">
@@ -610,7 +684,8 @@ function RunText({ run, onPause, onStop, onRetry, onShow }: { run: AssistantRun 
         <p>
           The run was stopped before the report was finished.
           {ai && " The AI was stopped with it, so it uses no more credit."}
-          {ai && run.steps.some((s) => s.kind === "tool") && " Run it again, and it goes on from the finished steps."}
+          {/* The functions of the public demo share no memory, so there the steps can be lost. */}
+          {ai && !PUBLIC_DEMO && run.steps.some((s) => s.kind === "tool") && " Run it again, and it goes on from the finished steps."}
         </p>
       ) : (
         <Flag tone="bad" sign="cross" className="items-start text-base text-foreground">

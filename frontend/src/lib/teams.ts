@@ -28,6 +28,9 @@ export function homeTeams(teams: TeamOption[]): TeamOption[] {
   return [...list].sort((a, b) => Number(b.circuit === "vct") - Number(a.circuit === "vct"));
 }
 
+/** A team or a player in the address that is not in the data, for example in an old link, is no choice. Before the list is there, it counts. */
+export const known = (id: string | null, all: readonly { id: string }[] | undefined): string | undefined => (id && (!all || all.some((x) => x.id === id)) ? id : undefined);
+
 /** What is still to choose before two teams can meet, in words, or null. */
 export function whoIsMissing(us: string | null | undefined, them: string | null | undefined): string | null {
   if (us && them) return us === them ? "Choose two different teams." : null;

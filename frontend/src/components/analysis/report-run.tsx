@@ -6,8 +6,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { StartButton } from "@/components/kit/start-button";
 import { Button } from "@/components/ui/button";
 import { WHO, type Analysis, type Who } from "@/lib/analysis/data";
+import { DEFENSE, PAPER, TONE, type Rgb } from "@/lib/analysis/layouts";
 import type { Ends } from "@/lib/analysis/look";
-import { DEFENSE, PAPER, TONE } from "@/lib/analysis/layouts";
 import { useLeagueNumbers, useMatchNumbers, usePlayerNumbers, useTeamNumbers } from "@/lib/analysis/load";
 import { createRun, type Run } from "@/lib/analysis/run";
 import { WRITES_FROM } from "@/lib/analysis/script";
@@ -60,8 +60,8 @@ type Props = {
 
 /**
  * While a report is made: the analysis of the same team, player, match or league, with the real numbers of the report.
- * Its last stage is the report itself, which fills its page as fast as the AI writes it. The same robot works for the AI
- * and for the fixed rules, but the rules have a calmer light around it.
+ * Its last stage is the report itself, which fills its page as fast as the AI writes it. The robot is the AI, so it only
+ * comes when an AI writes. The fixed rules have a calmer picture: thin lines of light that run through a ring.
  */
 export default function ReportRun(props: Props) {
   const { kind, team, opponent, player } = props.subject;
@@ -89,13 +89,21 @@ const Icon = ({ of: Mark }: { of: LucideIcon }) => (
   </span>
 );
 
-/** On the other side stands the report: the streams flow into it. The robot has blue light on its left side and orange light on its right side, so a team stands where its color is. */
+/** On the other side stands the report: the light flows into it. */
 const REPORT = { color: PAPER, takes: true };
-const ENDS: Record<Who | "none", Ends> = { us: [{ color: TONE.us }, REPORT], them: [REPORT, { color: TONE.them }], none: [{ color: DEFENSE }, REPORT] };
+const onTheLeft = (color: Rgb): Ends => [{ color }, REPORT];
+const LEFT: Record<Who | "none", Ends> = { us: onTheLeft(TONE.us), them: onTheLeft(TONE.them), none: onTheLeft(DEFENSE) };
+const RIGHT: Ends = [REPORT, { color: TONE.them }];
+/**
+ * The robot has blue light on its left side and orange light on its right side, so there a team stands where its color
+ * is. Without the robot it always stands on the left, and the report on the right.
+ */
+const placeOf = (who: Who, engine: AssistantRun["engine"]): { side: Who; ends: Ends } => (engine === "claude" && who === "them" ? { side: "them", ends: RIGHT } : { side: "us", ends: LEFT[who] });
 
 function TeamRun({ team, ...props }: Props & { team: NonNullable<Subject["team"]> }) {
   const { a, failed, empty } = useTeamNumbers(team.id, team.who);
   const plans = props.subject.kind === "question" ? ANSWERS : REPORTS;
+  const { side, ends } = placeOf(team.who, props.run.engine);
   return (
     <Numbers
       {...props}
@@ -103,8 +111,8 @@ function TeamRun({ team, ...props }: Props & { team: NonNullable<Subject["team"]
       only={plans.only}
       a={a}
       missing={failed || empty}
-      ends={ENDS[team.who]}
-      {...{ [team.who]: <Emblem side={team.who} mark={<Monogram name={team.name} />} name={<EmblemName>{team.name}</EmblemName>} note={[team.circuit && circuitName(team.circuit), a && plural(a.log.maps.length, "map")].filter(Boolean).join(", ")} /> }}
+      ends={ends}
+      {...{ [side]: <Emblem side={side} tone={team.who} mark={<Monogram name={team.name} />} name={<EmblemName>{team.name}</EmblemName>} note={[team.circuit && circuitName(team.circuit), a && plural(a.log.maps.length, "map")].filter(Boolean).join(", ")} /> }}
     />
   );
 }
@@ -112,6 +120,7 @@ function TeamRun({ team, ...props }: Props & { team: NonNullable<Subject["team"]
 function PlayerRun({ player, ...props }: Props & { player: NonNullable<Subject["player"]> }) {
   const { a, failed, empty } = usePlayerNumbers(player.id, player.who);
   const plans = props.subject.kind === "question" ? ANSWERS : REPORTS;
+  const { side, ends } = placeOf(player.who, props.run.engine);
   return (
     <Numbers
       {...props}
@@ -119,8 +128,8 @@ function PlayerRun({ player, ...props }: Props & { player: NonNullable<Subject["
       only={plans.only}
       a={a}
       missing={failed || empty}
-      ends={ENDS[player.who]}
-      {...{ [player.who]: <Emblem side={player.who} mark={<Icon of={UserRound} />} name={<EmblemName>{player.name}</EmblemName>} note={[a?.profile.player.latest_team_name ?? player.team, a && plural(a.profile.totals.maps, "map")].filter(Boolean).join(", ")} /> }}
+      ends={ends}
+      {...{ [side]: <Emblem side={side} tone={player.who} mark={<Icon of={UserRound} />} name={<EmblemName>{player.name}</EmblemName>} note={[a?.profile.player.latest_team_name ?? player.team, a && plural(a.profile.totals.maps, "map")].filter(Boolean).join(", ")} /> }}
     />
   );
 }
@@ -134,7 +143,7 @@ function LeagueRun(props: Props) {
       only={ANSWERS.only}
       a={a}
       missing={failed || empty}
-      ends={ENDS.none}
+      ends={LEFT.none}
       us={<Emblem side="us" tone="none" mark={<Icon of={MessageSquareText} />} name={<EmblemName>{props.subject.question ?? "Your question"}</EmblemName>} note={a ? `Read from ${plural(a.kpis.games, "map")}` : ""} />}
     />
   );
@@ -173,9 +182,8 @@ function whatOf({ result, draft, steps }: AssistantRun, word: "report" | "answer
 function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onPause, onStop, onRetry, onRead, plan, a, ends, us, them }: Props & Bands & { plan: Plan<D>; a: D | undefined }) {
   const last = plan.stages.length - 1;
   const [writer] = useState(createWriter);
-  const [robot] = useState(createRobot);
   const ai = run.engine === "claude";
-  const look = ai ? "strong" : "calm";
+  const [robot] = useState(() => (ai ? createRobot() : undefined));
   // Nobody knows how long the AI writes. The rules are ready at once.
   const [clock] = useState(() => createRun({ lengths: plan.stages.map((s, i) => (i < last ? s.ms : ai ? s.ms : 4600)), open: writer.part }));
   const view = useRunView(clock);
@@ -233,15 +241,15 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onPause, on
             onClosed();
           }}
         >
-          <section className="analysis" data-look={look}>
-            <RobotFilm robot={robot} />
+          <section className="analysis" data-look={robot ? "strong" : "calm"}>
+            {robot && <RobotFilm robot={robot} />}
             <header className="analysis-top">
-              <DialogPrimitive.Title className="flex min-w-0 items-center gap-2.5 text-sm font-bold [font-stretch:118%]">
+              <DialogPrimitive.Title className="flex min-w-0 items-center gap-2.5 text-sm font-bold [font-stretch:118%] phone:mr-auto">
                 <i className="analysis-mark" aria-hidden />
                 <span className="truncate">{upper(title)}</span>
               </DialogPrimitive.Title>
               <p className="ml-auto truncate text-sm text-faint phone:hidden">Data: {scope}</p>
-              <SoundSwitch />
+              {robot && <SoundSwitch />}
               <Button variant="ghost" size="sm" onClick={onClose}>
                 <X /> Close
               </Button>
@@ -256,13 +264,13 @@ function Room<D>({ run, subject, scope, by, open, onClose, onClosed, onPause, on
                   robot={robot}
                   doing={doing}
                   ends={ends}
-                  look={look}
                   writer={writer}
                   failed={failed ? (run.error ?? "Something went wrong.") : undefined}
                   onRetry={onRetry}
                   band={
                     <div className="analysis-band">
                       {us ?? <PageEmblem side="us" writer={writer} name={upper(word)} by={by} />}
+                      {!robot && <div data-part="ring" />}
                       {them ?? <PageEmblem side="them" writer={writer} name={upper(word)} by={by} />}
                     </div>
                   }

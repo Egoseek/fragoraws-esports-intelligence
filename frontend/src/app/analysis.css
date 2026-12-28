@@ -3,8 +3,8 @@
  * their rounds stream into the hands of the robot between them, and come out of them as one chart after the other. Lime
  * is only for the machine: its eyes, the lines of light, the progress. Blue and orange stay the colors of the teams.
  *
- * The same room lies over the Scouting Assistant while a report is written (.analysis-over). The light around the robot
- * is calmer when the offline rules write it ([data-look="calm"]).
+ * The same room lies over the Scouting Desk while a report is written (.analysis-over). The robot is the AI: when
+ * the offline rules write the report, thin lines of light run through a ring instead ([data-look="calm"]).
  *
  * src/components/analysis has the parts, src/lib/analysis the clock, the points and the light. The light is one picture
  * above everything, in [data-part="light"].
@@ -266,6 +266,10 @@
   /* On a phone the emblems stand above the robot. The top of its film is empty at the sides, so the last line reaches into it. */
   --teams: 5rem;
   --plate: 3.25rem;
+  /* The middle of the emblems, from the top of their part. */
+  --middle: calc(var(--plate) / 2 + 0.25rem);
+  /* The height of the chart on a phone. */
+  --chart: clamp(22rem, 100dvh - 18.5rem - var(--robot), 36rem);
   /* How the small squares blink that say "at work". */
   --pulse: steps(2, jump-none);
   /* The part of an emblem's plate without its tips. */
@@ -392,7 +396,7 @@
 }
 .emblem-plate {
   position: absolute;
-  top: 0.25rem;
+  top: calc(var(--middle) - var(--plate) / 2);
   left: 0;
   isolation: isolate;
   display: grid;
@@ -477,7 +481,7 @@
 }
 .emblem-name {
   position: absolute;
-  top: calc(var(--plate) + 0.625rem);
+  top: calc(var(--middle) + var(--plate) / 2 + 0.375rem);
   left: 0;
   max-width: 100%;
 }
@@ -621,7 +625,7 @@
 .stage-chart {
   position: relative;
   min-height: 0;
-  height: clamp(22rem, 100dvh - 18.5rem - var(--robot), 36rem);
+  height: var(--chart);
 }
 [data-stage="result"] .stage-chart {
   height: 38rem;
@@ -1028,7 +1032,7 @@ li[data-shown][data-state="done"] .check-mark {
   animation-play-state: paused;
 }
 
-/* ── The room above the Scouting Assistant ── */
+/* ── The room above the Scouting Desk ── */
 .analysis-shade,
 .analysis-over {
   position: fixed;
@@ -1130,9 +1134,6 @@ li[data-shown][data-state="done"] .check-mark {
   }
   .emblem[data-side="them"] {
     grid-column: 3;
-  }
-  .emblem-plate {
-    top: calc(var(--middle) - var(--plate) / 2);
   }
   .emblem-name {
     top: calc(var(--middle) + var(--plate) / 2 + 0.5rem);
@@ -1281,10 +1282,50 @@ li[data-shown][data-state="done"] .check-mark {
   visibility: hidden;
 }
 
-/* The calm look, for reports by the fixed rules: a plate with one tip, thinner lines, and everything comes and goes softly. */
+/*
+ * The calm look, for reports by the fixed rules: no robot, but a ring between the two emblems. A plate has one tip, the
+ * lines are thinner, and everything comes and goes softly.
+ */
 .analysis[data-look="calm"] {
+  /* The height of the ring with its light. It is as wide as it is high. */
+  --band: 8.5rem;
+  --plate: calc(var(--band) * 0.46);
+  --middle: calc(var(--band) / 2);
+  --chart: clamp(24rem, 100dvh - 22.75rem, 36rem);
   --pulse: ease-in-out;
   --flat: 80%;
+  & .analysis-band {
+    /* On a phone the names stand a little lower than the ring, and reach under it. */
+    grid-template: var(--band) 1.75rem / minmax(0, 1fr) var(--band) minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+  }
+  & .emblem-name {
+    max-width: calc(100% + 2rem);
+    & > p:first-child {
+      font-size: 1rem;
+    }
+  }
+}
+@media (min-width: 1000px) {
+  .analysis[data-look="calm"] {
+    --band: clamp(10.5rem, 25dvh, 15rem);
+    & .analysis-band {
+      grid-template-rows: var(--band);
+    }
+    & :is(.emblem-name, .analysis-top > p) {
+      max-width: 100%;
+    }
+    & .emblem-name > p:first-child {
+      font-size: 1.25rem;
+    }
+  }
+}
+@media (min-width: 1000px) and (max-height: 687px), (min-width: 1600px) and (max-height: 733px), (min-width: 1760px) and (max-height: 779px), (min-width: 1920px) and (max-height: 825px) {
+  .analysis[data-look="calm"] {
+    --band: 8.5rem;
+    --middle: calc(var(--band) * 0.33);
+  }
 }
 :where(.analysis[data-look="calm"]) {
   & .stage-part {

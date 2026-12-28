@@ -17,7 +17,8 @@ import { StageChart, StageHead } from "./stage";
 
 /**
  * An analysis between its title and its progress: the emblems, the checklist, the chart of the running stage, what was
- * found, and the light above all of it. It keeps the clock of the run going, and tells the robot what happens.
+ * found, and the light above all of it. It keeps the clock of the run going, and tells the robot what happens. Without a
+ * robot it has the calm look, with a ring between the emblems.
  */
 export function Screen<D>({
   plan,
@@ -27,7 +28,6 @@ export function Screen<D>({
   doing,
   ends,
   band,
-  look = "strong",
   begun = true,
   stuck,
   writer,
@@ -36,13 +36,13 @@ export function Screen<D>({
   /** Missing while the numbers are loading. */
   a: D | undefined;
   run: Run;
-  robot: Robot;
+  /** Only where an AI works, and in the match analysis. */
+  robot?: Robot;
   /** What the robot does in the last stage, when the plan cannot know it. Asked before every picture. */
   doing?: () => Cue;
   ends: Ends;
-  /** The two emblems, with a free place for the robot between them. */
+  /** The two emblems. Between them is a free place for the robot, or the place of the ring: <div data-part="ring" />. */
   band: ReactNode;
-  look?: LookName;
   /** The reader has started it. */
   begun?: boolean;
   /** There is nothing to analyze, or it went wrong: a headline, and what takes the place of the chart. "ready": it waits for the reader. */
@@ -53,6 +53,7 @@ export function Screen<D>({
   const frame = useRef<HTMLDivElement>(null);
   const { place, rem } = usePlace(frame, ends);
   const { stages } = plan;
+  const look: LookName = robot ? "strong" : "calm";
   // Without motion nothing is shown before the result, and that needs the numbers of all stages.
   const a = run.calm && !view.finished ? undefined : numbers;
 
@@ -68,7 +69,7 @@ export function Screen<D>({
       (now) => {
         // Behind the sheets nobody sees it, and the browser can put the files together undisturbed.
         if (document.documentElement.dataset.room !== "sheets") tick(now - last);
-        else robot.halt();
+        else robot?.halt();
         last = now;
       },
       () => (run.get().state === "hold" ? REST : 0),
@@ -85,6 +86,7 @@ export function Screen<D>({
 
   const running = Math.min(view.finished, stages.length - 1);
   useFrame(({ dt }) => {
+    if (!robot) return;
     const cue = doing && running === stages.length - 1 ? doing() : cueFor(stages[running], a);
     robot.show(dt, sceneOf(run, cue, stuck?.why ?? (chart ? undefined : "loading")));
   });
