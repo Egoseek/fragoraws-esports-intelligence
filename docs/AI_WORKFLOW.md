@@ -127,13 +127,33 @@ that with the pictures of the film, looked for clicks and holes, and counted the
 work at 69 different moments. It found a case, a fiftieth of a second long, in which the last note would have been played
 twice.
 
+## 6. Try the expensive part without paying for it
+
+Every real AI report costs money, so nobody likes to try what happens when it goes wrong. For this, a small program on
+the PC plays the AI service. It answers like the real one, or slowly, or with an error in the middle, or with "no credit
+left", and it writes down every request. With it, Claude Code reviewed the AI part of the app once more, and found faults
+in its own work that no look at the page had shown:
+
+- When the credit ran out in the middle of a report, the app threw the finished steps away, although they were paid.
+- After two rare endings of an answer, it asked the service again and again: eight paid requests in one test.
+- It refused a correct report when the AI had written a short note before it.
+- "Stop" did not reach the AI when the server cannot notice that a page was closed, as may happen in the public demo.
+
+Then a second Claude Code agent, which had not written the code, got the same program and tried to break the repaired
+version. It found seven more faults, which the first one had missed. The worst: a tab that was closed in the first second
+after the click let the AI write a whole report for nobody. Another one: when the connection to the database broke, the
+app went on asking the AI, although there was no data to read any more. All seven are repaired, and every fault in this
+section is a test now. We also ran the new tests of the API against the old code, to see them fail.
+
+What such a program cannot show is how good a report is. That still needs a real run, and a person who reads it.
+
 ## The same rule inside the product
 
-The AI Scouting Assistant is checked the same way, and the checks were checked too. A random wrong figure
+The Scouting Desk is checked the same way, and the checks were checked too. A random wrong figure
 with one decimal passes the simple test ("does this number exist in the data?") in 12% of cases, because
 some other number happens to be the same. Next to its sample size, it passes in only 2%. So the evidence
 line with its decimal, not the sentence, is the part to rely on, and the app says so. Details are in
-[METHODOLOGY.md](METHODOLOGY.md#10-ai-scouting-assistant).
+[METHODOLOGY.md](METHODOLOGY.md#10-scouting-desk).
 
 ## What we would tell another team
 
@@ -144,3 +164,4 @@ line with its decimal, not the sentence, is the part to rely on, and the app say
 5. Test a page with the longest name in the data, not with the one in the demo.
 6. Click through the whole demo before you call a page finished. A picture of a button is not a button.
 7. A progress display is a claim, too. Let it count real work, or let it say nothing.
+8. Build a stand-in for every service that costs money, and let it fail in every way you can think of.

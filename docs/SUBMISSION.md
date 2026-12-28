@@ -64,10 +64,11 @@ says where to look, not what will happen.
 - **Utility analytics:** what is used, when and from where, in won and lost rounds, plus a team's
   recurring opening sequences.
 - **Operator profiler:** who uses one, how those rounds go, when the kills come, and from which zones.
-- **AI Scouting Assistant:** opponent, player and matchup reports, and free-form questions. Each
+- **Scouting Desk:** opponent, player and matchup reports, and free-form questions. Each
   finding is labeled as an *observation*, with its evidence and sample size, or as a *hypothesis*
   to check on video. While a report is made, the screen works through its data like the match analysis does:
-  rounds, players, maps, form. Then the sentences appear as they are written.
+  rounds, players, maps, form. Then the sentences appear as they are written. The robot works only for the AI. When
+  the offline rules write, thin lines of light run through a ring instead.
 
 ![AI match analysis, first step: the robot holds the data of Cloud9 and NRG while every round is read](screenshots/match-analysis-rounds.png)
 
@@ -231,9 +232,9 @@ The project settings and run configurations of both IDEs are in the repository (
 ## Running it
 
 **Live demo:** https://fragora-ws.vercel.app (free, no account needed). The GRID data may not be published, so the demo is
-the same app with invented teams, players and matches, and a banner on every page says so. It is not connected to the
-AI, because every AI report costs money: the offline rules write its reports. The video shows the app with the real data
-and with the AI.
+the same app with invented teams, players and matches, and a banner on every page says so. The offline rules write reports
+for everybody. The AI opens with an access code, because every AI report costs money. The code is in our testing
+instructions. The video shows the app with the real data.
 
 Two ways to run the app locally, both in the [quick start](../README.md#quick-start):
 
@@ -242,7 +243,7 @@ Two ways to run the app locally, both in the [quick start](../README.md#quick-st
 - **With the GRID data:** with your own copy of the hackathon data, the full import takes about ten
   minutes.
 
-No API key is needed for the offline assistant.
+No API key is needed for the offline rules.
 
 ## What is next
 

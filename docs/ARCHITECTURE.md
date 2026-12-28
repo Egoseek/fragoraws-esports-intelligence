@@ -56,7 +56,7 @@ Design principles:
 ├── vercel.json, .vercelignore         the public demo (see §9)
 ├── backend/
 │   ├── pyproject.toml, uv.lock        dependencies; the exact versions for the public demo
-│   ├── alembic.ini, migrations/       schema migrations (4 revisions)
+│   ├── alembic.ini, migrations/       schema migrations (5 revisions)
 │   ├── app/
 │   │   ├── main.py                    FastAPI app, CORS, GZip, error handlers, /health
 │   │   ├── demo.py                    the same app as a public demo
@@ -72,7 +72,8 @@ Design principles:
 │   │   ├── services/                  overview, prep, teams, players, tendencies, clutch, rounds,
 │   │   │                              reliability, matches, maps, outline, utility, operator,
 │   │   │                              simulation, meta, common
-│   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py
+│   │   └── assistant/                 tools.py, claude.py, template.py, report.py, service.py,
+│   │                                  gate.py (the AI of the public demo)
 │   ├── pipeline/
 │   │   ├── feed.py                    zstd streaming, session split, rollback filtering
 │   │   ├── extract.py                 series feed + supplement → typed records
@@ -86,7 +87,8 @@ Design principles:
 │   │   └── cli.py                     python -m pipeline ingest|derive|callouts|sample|demo|status
 │   └── tests/                         extractor on a synthetic feed, reference/k-means, clutch,
 │                                      statistics, prep and tendency rules, map outlines, simulation,
-│                                      assistant loop and checks, template (DB), API contract (DB), sample data (DB)
+│                                      assistant loop and checks (scripted_ai.py plays the AI service), template (DB),
+│                                      API contract (DB), sample data (DB), public demo (DB)
 ├── frontend/
 │   ├── src/app/                       one folder per route, and the style files (see §7)
 │   ├── src/components/                ui/ (shadcn), kit/ (board and comparison charts), shell/ (menu,
@@ -94,13 +96,15 @@ Design principles:
 │   │                                  that saves or prints), season/, views/ (one per page)
 │   ├── src/lib/                       api client + generated api-types.ts, queries, scope,
 │   │                                  metrics copy, map outlines, playback, assistant SSE client,
+│   │                                  access.ts (the access code of the demo),
 │   │                                  analysis/ (points and clock), robot/ (the analyst), sheet/ (picture
 │   │                                  and PDF), season/
 │   ├── public/fonts/                  typefaces of the saved sheets (SIL Open Font License)
 │   ├── public/robot/                  films of the analyst, with the places of its eyes and its display,
 │   │                                  and its sound in four parts
-│   ├── tests/                         whole analyses with a clock of their own, the robot, its sound, and an
-│   │                                  API that goes away and comes back (`npm test`)
+│   ├── tests/                         whole analyses with a clock of their own, the robot, its sound, stopping
+│   │                                  the AI, the access code, and an API that goes away and comes back
+│   │                                  (`npm test`)
 │   └── scripts/export-openapi.mjs     dumps FastAPI's OpenAPI for `npm run gen:api`
 ├── docs/                              schema, architecture, methodology, roadmap, demo, tools,
 │                                      AI workflow, submission text
@@ -130,6 +134,7 @@ IDs are GRID string IDs. Timestamps are `timestamptz` (UTC). Positions are GRID 
 | `map_geometry` | `map` | display_name, minimap transform (multipliers and offsets) |
 | `ingest_run` | `id` | started/finished, series_ok/failed, status (running/ok/partial/derived/meta/aborted), notes |
 | `report` | `id` | title, kind, params jsonb, content_md, content jsonb, grounding jsonb, source (ai/template), model, created_at |
+| `demo_run` | `id` | started_at, paused, stopped, seen_at (the last sign that its page is open): one row for each AI report in the public demo, empty everywhere else (§9) |
 
 Row counts after a full ingest of the 857 series: 2,081 games, 42,547 rounds, 425,470
 round-player rows, 297,506 kills and 1,517,162 ability rows (1,403,495 of them casts that GRID's feed
@@ -181,9 +186,11 @@ Common query filters (`app/scope.py`): `circuit` (`all|vct|gc`), `date_from`, `d
 | `GET /maps/outlines` | the outline of every map as an SVG path, drawn from logged positions |
 | `GET /utility`, `GET /utility/positions` | ability usage, timing, won/lost rates, opening sequences; cast points |
 | `GET /operator`, `GET /operator/players/{id}`, `GET /operator/kills` | Operator leaderboard, player profile, kill positions |
-| `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice |
+| `GET /assistant/status` | engine (`claude`, or `template` for the offline rules), credential source, model, effort, data notice, whether an access code is needed |
 | `POST /assistant/run` | scouting report run, streamed as Server-Sent Events (`run`, `status`, `tool`, `draft`, `report`, `error`, `done`) |
-| `POST /assistant/runs/{id}/pause` | pause a run, or let it go on |
+| `POST /assistant/runs/{id}/pause` | pause a run, or let it go on; in the public demo also the sign that the page of the run is open (§9) |
+| `POST /assistant/runs/{id}/stop` | stop a run, for servers that do not notice a closed connection |
+| `POST /assistant/access` | public demo only: checks an access code and tells how many AI reports are left |
 | `GET /reports`, `POST /reports` | saved reports list; save a generated report |
 | `GET /reports/{id}`, `GET /reports/{id}/markdown`, `DELETE /reports/{id}` | detail, Markdown download, delete |
 
@@ -191,9 +198,9 @@ Read-only analytics handlers are wrapped in `app/cache.py`. Each key includes th
 run, so a re-ingest invalidates every entry without a manual flush. Server-sent events are
 excluded from GZip so they stream without buffering.
 
-## 6. AI Scouting Assistant
+## 6. Scouting Desk
 
-Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
+Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-scouting-desk).
 
 - **Tool use, not data dumps.** The model gets ten read-only tools that call the same cached
   service functions the UI uses: `find_teams`, `find_players`, `get_team_report`,
@@ -216,9 +223,13 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
   (`draft`). The checks run on the finished report only.
 - **Stop and pause use no more credit.** The AI service bills what the model reads and writes, also when
   nobody waits for the answer. So a stop, or a closed page, closes the connection to the model within about
-  0.1 s, also while it thinks. A pause lets the model finish the step it is doing and starts no new one. The
-  finished steps of the latest five runs that did not reach their report stay in memory, and the same request
-  goes on from them.
+  0.1 s, also while it thinks (in the public demo within about a second, §9). A pause lets the model finish
+  the step it is doing. Before every step, the run looks whether the reader still wants it, so none begins
+  after a pause or a stop has arrived. The finished steps of the latest five runs that did not reach their
+  report stay in memory, also after an error, and the same request goes on from them.
+- **When the database is lost** in the middle of a run, the data is asked for once more. If it stays away, the
+  run ends before the next step, because the model would read an error for money. What went wrong inside
+  stands in the log only: neither the model nor the reader sees it.
 
 ## 7. Frontend
 
@@ -246,12 +257,12 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
 - Map plots are SVG in GRID world coordinates with public callout labels. The map outlines are drawn from the
   positions in the data themselves, so no game art is bundled.
 - **Analysis screens** (`components/analysis/`). The match analysis (`/analysis`) and the screen that opens over the
-  assistant while a report is made are one screen with different plans (`plans/`): two teams, one team, a player, or
+  Scouting Desk while a report is made are one screen with different plans (`plans/`): two teams, one team, a player, or
   all matches. A plan lists the steps, each with its chart, the places of its points and the numbers that it reads.
   `layouts.ts` says where each point stands in a step, and `field.ts` moves up to 10,000 of them there with WebGL, or on
-  a flat canvas without a graphics card. The charts below the robot are HTML and SVG, and a slow computer gets fewer
-  pixels. Nothing is chosen for the reader, and nothing starts by itself: the match analysis and the assistant are empty
-  at first, and the robot waits for its button. Another team or another filter is another choice, and waits again. The
+  a flat canvas without a graphics card. The charts below are HTML and SVG, and a slow computer gets fewer pixels.
+  Nothing is chosen for the reader, and nothing starts by itself: the match analysis and the Scouting Desk are empty at
+  first, and wait for a click on their button. Another team or another filter is another choice, and waits again. The
   second click of a double click on a list does not count (`components/kit/start-button.tsx`).
 - **One run for everything on that screen** (`lib/analysis/run.ts`). It takes the numbers of a step out of the API's
   answers piece by piece, at a speed that people can follow, and waits for numbers that are not there yet. The list of
@@ -275,12 +286,13 @@ Full detail in [METHODOLOGY.md §10](METHODOLOGY.md#10-ai-scouting-assistant).
   events: a word in the eyes, a turn of the head, another eighth of a step that is read, new text of the AI. The two
   last notes are played once, when every step is finished: never after a stop, an error or a second look. In a pause the
   clock of the sound stands still. A browser allows sound only after the first click, so without one the screen is silent.
-- **Two looks for one screen** (`lib/analysis/look.ts`). When the AI writes, and in the match analysis, the points fly
-  from the emblems into the hands of the robot, and from there into the chart (`look-strong.ts`). When the offline
-  rules write, they appear quietly in their places (`look-calm.ts`). A look brings its light, its paths and its speed;
-  the robot, the steps and the charts are the same.
+- **Two looks for one screen** (`lib/analysis/look.ts`). When the AI writes, and in the match analysis, the robot stands
+  between the emblems: the points fly from them into its hands, and from there into the chart (`look-strong.ts`). When
+  the offline rules write, there is no robot and no sound, so nobody takes the rules for the AI. A ribbon of thin lines
+  runs from the team through a ring to the report, the ring closes once in every step, and the points appear quietly in
+  their places (`look-calm.ts`). The steps and the charts are the same in both.
 - **What is AI on these screens.** The match analysis calls no language model: a written report is a link to the
-  assistant. During a report, the charts come from the API, like on every page. Only the last step waits for the AI
+  Scouting Desk. During a report, the charts come from the API, like on every page. Only the last step waits for the AI
   and shows its `draft` events. The reader can hide the screen, and the run goes on.
 - **Saving and printing** (`lib/sheet/`, `components/save/`). A match analysis, a report and a match prep open the same
   window: a picture (PNG) to save or to copy, and white pages (A4) to save as a PDF or to print. Each of the three has a
@@ -320,7 +332,9 @@ Backend variables live in the git-ignored `.env` (template: `.env.example`).
 | `CORS_ORIGINS` | `http://localhost:3000`, `http://127.0.0.1:3000` | backend |
 | `PREWARM_CACHE` | `true` | backend (computes the heaviest default views at startup) |
 | `MIN_ROUNDS_LEADERBOARD` | `200` | backend (minimum rounds for the overview's top players) |
-| `PUBLIC_DEMO` | `false` | backend (no AI, no saving, no deleting); `app/demo.py` turns it on |
+| `PUBLIC_DEMO` | `false` | backend (no saving, no deleting, the AI only as in §9); `app/demo.py` turns it on |
+| `DEMO_AI_CODE` | unset: the public demo has no AI | public demo (the access code for its AI, 8 characters or more) |
+| `DEMO_AI_REPORTS` | `0`: the public demo has no AI | public demo (how many AI reports there may be in all) |
 | `NEXT_PUBLIC_API_URL` (`frontend/.env.local`) | `http://127.0.0.1:8000/api/v1`, in the demo `/api/v1` | frontend |
 | `NEXT_PUBLIC_DEMO` | unset; `1` builds the website of the public demo | frontend |
 
@@ -333,8 +347,8 @@ app with the matches of `pipeline/sample.py`, which are invented. One project on
 | Part | Made by | What is different |
 |---|---|---|
 | Database | `python -m pipeline demo`, in every build | The command creates the tables, the matches and three example reports. If it finds a match that is not invented, it stops before it changes anything. The second time, nothing is left to do. |
-| API | `app.demo:app` instead of `app.main:app` | It never runs the AI, even if somebody sets a key. Saving or deleting a report is refused (403). The network in front of it may keep an answer for a day, because the matches never change. |
-| Website | `NEXT_PUBLIC_DEMO=1 npm run build` | The banner is there before the first answer of the API, the texts speak about the demo, and the buttons for saving to the database and for deleting are gone. Search engines are asked not to list it. |
+| API | `app.demo:app` instead of `app.main:app` | Saving or deleting a report is refused (403). The AI is off until its owner sets three things (see below). The network in front of it may keep an answer for a day, because the matches never change. |
+| Website | `NEXT_PUBLIC_DEMO=1 npm run build` | The Scouting Desk asks for the access code when the AI is on. The banner is there before the first answer of the API, the texts speak about the demo, and the buttons for saving to the database and for deleting are gone. Search engines are asked not to list it. |
 
 - **Same versions as in the tests:** the hosting service installs `backend/uv.lock`, and a test compares it with
   `constraints.txt`.
@@ -343,3 +357,27 @@ app with the matches of `pipeline/sample.py`, which are invented. One project on
 - **On a PC:** point `DATABASE_URL` to an empty database, run `python -m pipeline demo`, and start
   `uvicorn app.demo:app --port 8000`. Build the website with `NEXT_PUBLIC_DEMO=1` and
   `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`.
+
+### The AI in the demo
+
+Everybody can open the demo, and every AI report costs its owner money. So the AI stays off until
+the settings of the hosting service hold a key (`ANTHROPIC_API_KEY`), an access code (`DEMO_AI_CODE`) and a number of
+reports (`DEMO_AI_REPORTS`). The log of every build says in one line whether the AI is on, what is missing, how many
+reports are left, and whether the AI service accepts the key. The code for it is `assistant/gate.py`.
+
+- **The code** goes with every request for an AI report, and the API checks it there. A visitor enters it once, and the
+  browser keeps it. A link that ends with `?access=` and the code enters it too, and the code leaves the address.
+- **The number** counts the rows of `demo_run`, so a new version of the demo goes on counting. A report counts as soon as
+  the AI service has taken its first request, also when it is stopped later, because it has cost something. One that
+  ends earlier, or that the service refuses, does not count. When all are used up, the offline rules still write reports.
+- **Pause and stop.** The functions of the hosting service share no memory, and they may not learn that a page was
+  closed. So the website tells the API which run to pause or to stop, also when its tab closes, and tells it again when
+  that did not arrive. The API writes this into the row of the run, and the function that works on the run looks there
+  once a second and right before every step. For the same reason, the demo does not promise that a stopped report goes
+  on from its finished steps.
+- **A page that is gone** may not be able to tell anything: its browser has crashed, or its network is lost. So the page
+  of a run says every ten seconds that it is open. The AI is not asked before the first of these signs. The run ends when
+  that one does not come within 30 seconds, or when the next one takes longer than 75: a browser can slow a page in the
+  background down to one sign in a minute.
+- **Time.** The hosting service cuts a function off after 300 seconds, without a word. So a run ends itself after 280,
+  pauses included, and says why.

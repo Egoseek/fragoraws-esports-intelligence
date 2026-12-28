@@ -1,7 +1,7 @@
 # Methodology
 
 How every number in Fragora WS is computed, what it can and cannot tell a coach,
-and where the AI assistant's statements come from. Code references point at the single place each
+and where the statements in the reports come from. Code references point at the single place each
 definition lives, so a reviewer can check that the document and the implementation agree.
 
 ## 1. Source data and scope
@@ -130,7 +130,7 @@ Defined in `backend/app/services/rounds.py` from one row per (round, team).
 | Post-plant win rate | attack rounds won after planting / attack rounds with a plant |
 | Retake win rate | defense rounds won after a plant / defense rounds with a plant |
 
-Every metric is returned as `{rate, successes, n}`, so the UI and the assistant always show the
+Every metric is returned as `{rate, successes, n}`, so the UI and the reports always show the
 sample size behind a percentage. The page **Rounds behind a number** lists exactly the rounds that a
 metric counts, with a link to each one, so a coach can check a figure or build a video list from it.
 Metrics that count rounds of both sides are also split into attack and defense there. Each half is
@@ -443,7 +443,7 @@ In the saved picture and PDF, each line of light is one map, and each light on i
 the middle holds the 10,000 simulated matches and is cut where the chance is. Both files are made in the browser
 and are not uploaded.
 
-## 10. AI Scouting Assistant
+## 10. Scouting Desk
 
 Code: `backend/app/assistant/`.
 
@@ -451,7 +451,7 @@ Code: `backend/app/assistant/`.
 
 | | AI | Offline rules (no AI) |
 |---|---|---|
-| When | Anthropic credentials are configured (`ant auth login` or `ANTHROPIC_API_KEY`) | always available, offline |
+| When | Anthropic credentials are configured (`ant auth login` or `ANTHROPIC_API_KEY`); in the public demo, also with an access code | always available, offline |
 | How it works | Claude (`claude-opus-5-5`) chooses which tools to call and writes the report | fixed rules over the same tool outputs (`template.py`) |
 | Report kinds | team, player, matchup, free-form question | team, player, matchup |
 

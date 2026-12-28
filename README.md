@@ -7,8 +7,8 @@ JetBrains hackathon *Sky's The Limit 2026*. Pick the next opponent. The app show
 and worse than other teams, on which maps, how many rounds each claim rests on, and which rounds to
 watch before the match.
 
-**Try it in your browser: https://fragora-ws.vercel.app** (a public demo with invented teams and without the AI,
-[here is why](#public-demo)).
+**Try it in your browser: https://fragora-ws.vercel.app** (a public demo with invented teams. Its AI opens with
+an access code, [here is why](#public-demo)).
 
 It holds all 857 VALORANT series of the hackathon data (160 teams, 2,081 maps, 42,547 rounds), among
 them both Cloud9 teams: **Cloud9** (VCT Americas, January to August 2025) and **Cloud9 GC** (Game
@@ -48,7 +48,7 @@ of 14, too few rounds to judge.
 | **Map analytics** | Side balance, how rounds end, plant sites and how often the attack wins after a plant, team rankings, agents, and fight zones drawn on the shape of the map. |
 | **Utility analytics** | Ability use per round, before and after the plant, in won and lost rounds, recurring opening sequences, and where players stand when they use it. |
 | **Operator profiler** | Who uses an Operator, on which maps and sides, how those rounds go, when the kills come and from which zones. |
-| **AI Scouting Assistant** | Opponent, player and matchup reports, and answers to your own questions. Each finding is an *observation* with evidence and sample size, or a *hypothesis* to check on video. While a report is made, the screen works through its data like the match analysis does, and then shows the sentences as they are written. It always says who writes: the AI, or the offline rules without AI. |
+| **Scouting Desk** | Opponent, player and matchup reports, and answers to your own questions. Each finding is an *observation* with evidence and sample size, or a *hypothesis* to check on video. While a report is made, the screen works through its data like the match analysis does, and then shows the sentences as they are written. It always says who writes: the AI, with the robot, or the offline rules, where thin lines of light run through a ring instead. |
 | **Reports & Settings** | Your saved reports: open them again, save or copy them as a picture, save them as a PDF, print them, or take the text. Data coverage per event, and the test of our own flags (see below). |
 
 The filters for circuit, event, map and dates apply to every analysis page and are kept in the
@@ -126,8 +126,8 @@ The result: each square on the board is one of 10,000 simulated matches between 
 | ![Player profile](docs/screenshots/player-profile.png) Player profile: mada next to the other Duelists | ![Clutch rates from 1v1 to 1v5](docs/screenshots/player-clutches.png) Clutch rates by situation, a feature written by Junie, here in the app's new look |
 | ![Match analysis](docs/screenshots/game.png) One map, round by round | ![Map analytics](docs/screenshots/map-detail.png) Map analytics: where fights happen on Haven |
 | ![Utility analytics](docs/screenshots/utility.png) Utility analytics | ![Operator profiler](docs/screenshots/operator.png) Operator profiler |
-| ![AI Scouting Assistant](docs/screenshots/assistant.png) Matchup report written by the AI, with its figure check | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
-| ![Player report in progress: the robot compares, and the weapons of mada are counted](docs/screenshots/report-analysis.png) While a report is made, the screen works through its data. Here: the weapons of mada, with the last number still counting up | ![The page of the assistant with snow, lights and a village](docs/screenshots/season.png) The season style, off until you turn it on |
+| ![A report of the Scouting Desk](docs/screenshots/assistant.png) Matchup report written by the AI, with its figure check | ![Reports and settings](docs/screenshots/reports.png) Reports & Settings |
+| ![Player report in progress: the robot compares, and the weapons of mada are counted](docs/screenshots/report-analysis.png) While a report is made, the screen works through its data. Here: the weapons of mada, with the last number still counting up | ![The Scouting Desk with snow, lights and a village](docs/screenshots/season.png) The season style, off until you turn it on |
 
 ## Quick start
 
@@ -203,9 +203,9 @@ npm run start                                          # http://127.0.0.1:3000
 
 For development, use `npm run dev` instead of the last two commands.
 
-### 5. AI assistant (optional)
+### 5. The AI of the Scouting Desk (optional)
 
-Without credentials, the assistant runs offline with fixed rules. They write team, player and matchup reports; your
+Without credentials, the Scouting Desk uses fixed rules, offline. They write team, player and matchup reports; your
 own questions need the AI. The app calls the other engine just "AI". Behind it is Claude (`claude-opus-5-5`) from
 Anthropic. To connect it, sign in and restart the API:
 
@@ -222,7 +222,11 @@ training or retention, you enable it. Check your account settings before the fir
 
 The real match data may not be put on an open website. So the [public demo](https://fragora-ws.vercel.app) is the same app
 with invented teams, players and matches, the ones that `python -m pipeline sample` writes, and a banner on every page
-says so. It is not connected to the AI: the offline rules write its reports. Nobody can save or delete anything there.
+says so. Nobody can save or delete anything there.
+
+The offline rules write reports for everybody. Every AI report costs the owner of the demo money, so the AI has two
+locks: an access code, and a fixed number of AI reports for all visitors together. Judges find the code in the testing
+instructions of our submission.
 
 [vercel.json](vercel.json) describes it for Vercel: the website and the API in one project, next to an empty PostgreSQL
 database (`DATABASE_URL`). Every build runs `python -m pipeline demo`. This creates the tables, the matches and three
@@ -232,10 +236,10 @@ example reports, and it stops if the database holds a real match. The details ar
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 237 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 283 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
-cd frontend; npm test                     # 79 tests: the start, analyses, robot, sound, lost connection (Node.js 22.18+)
+cd frontend; npm test                     # 98 tests: analyses, robot, sound, stopping the AI, lost connection (Node.js 22.18+)
 python scripts/check_no_data.py           # run before every commit (see below)
 ```
 
@@ -272,7 +276,7 @@ record, with screenshots and the other tools used, is in [docs/JETBRAINS.md](doc
 | Document | Contents |
 |---|---|
 | [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference, simulation and check, with their limits |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, database, pipeline, API, assistant, configuration |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, database, pipeline, API, Scouting Desk, configuration, public demo |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | What the GRID feed contains and which features it can support |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Three-minute demo walkthrough |
 | [docs/JETBRAINS.md](docs/JETBRAINS.md) | JetBrains tools used, with evidence, and the other tools used |
