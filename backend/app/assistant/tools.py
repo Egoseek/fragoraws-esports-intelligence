@@ -1,4 +1,4 @@
-"""Read-only data tools for the scouting assistant.
+"""Read-only data tools for the Scouting Desk.
 
 Each tool wraps an analytics endpoint (through its cached route handler) and returns a
 compact, JSON-ready dict written to be quoted:

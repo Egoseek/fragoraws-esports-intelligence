@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     # Licensed hackathon data: must live outside this repository.
     stl_data_dir: Path = Field(default=PROJECT_ROOT.parent / "stl-hackathon-2026-grid-starter")
 
-    # AI Scouting Assistant. Credentials: ANTHROPIC_API_KEY here or in the environment, or an
+    # The AI of the Scouting Desk. Credentials: ANTHROPIC_API_KEY here or in the environment, or an
     # `ant auth login` profile (picked up by the SDK). Without any, the assistant runs in template mode.
     anthropic_api_key: str | None = None
     assistant_model: str = "claude-opus-5-5"
@@ -34,12 +34,34 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     # Compute the heaviest default-scope views in the background at startup.
     prewarm_cache: bool = True
-    # A copy that everybody can open, see app/demo.py: no AI, and nothing can be saved or deleted.
+    # A copy that everybody can open, see app/demo.py: nothing can be saved or deleted there, and it has no AI until its
+    # owner sets the key above, an access code for the visitors, and how many AI reports there may be in all.
     public_demo: bool = False
+    demo_ai_code: str | None = None
+    demo_ai_reports: int = 0
 
     # Analytics defaults (documented in docs/METHODOLOGY.md)
     trade_window_ms: int = 5000
     min_rounds_leaderboard: int = 200
+
+    @field_validator("anthropic_api_key", mode="before")
+    @classmethod
+    def _in_one_piece(cls, value: str | None) -> str | None:
+        """A copied key can bring spaces with it, or a line break in its middle. A key never holds any."""
+        return "".join((value or "").split()) or None
+
+    @field_validator("demo_ai_code", mode="before")
+    @classmethod
+    def _without_spaces(cls, value: str | None) -> str | None:
+        """A copied code often brings a space or the end of the line with it."""
+        return (value or "").strip() or None
+
+    @field_validator("demo_ai_reports", mode="before")
+    @classmethod
+    def _none_if_unclear(cls, value: int | str) -> int:
+        """A slip in this number turns the AI of the demo off, and not the whole demo."""
+        text = str(value).strip()
+        return int(text) if text.isdecimal() else 0
 
     @field_validator("database_url")
     @classmethod

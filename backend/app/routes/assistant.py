@@ -1,17 +1,17 @@
-"""AI Scouting Assistant runs and saved reports."""
+"""Scouting Desk: runs of the assistant, and saved reports."""
 from __future__ import annotations
 
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
 from app import schemas
-from app.assistant import service
+from app.assistant import gate, service
 from app.assistant.claude import Control
 from app.assistant.report import to_markdown
 from app.config import get_settings
@@ -22,6 +22,7 @@ from app.models import Report
 router = APIRouter()
 DB = Annotated[Session, Depends(get_db)]
 ReportId = Annotated[int, Path(ge=1)]
+AccessCode = Annotated[str | None, Header(description="Public demo only: the code that opens its AI.")]
 
 
 def not_in_the_demo() -> None:
@@ -35,6 +36,13 @@ def get_assistant_status():
     return service.assistant_status()
 
 
+@router.post("/assistant/access", response_model=schemas.AccessOut, tags=["assistant"])
+def check_access(db: DB, access_code: AccessCode = None):
+    """The public demo: is this access code right, and how many AI reports are left?"""
+    gate.check(access_code)
+    return {"reports_left": gate.reports_left(db)}
+
+
 @router.post(
     "/assistant/run", tags=["assistant"],
     response_class=StreamingResponse,
@@ -45,22 +53,35 @@ def get_assistant_status():
                                     "title, sections, step, kind, text} while the AI writes, `report` "
                                     "(AssistantRunResult), `error` {message, retryable}, then `done`."}},
 )
-def post_assistant_run(req: service.RunRequest):
+def post_assistant_run(req: service.RunRequest, access_code: AccessCode = None):
     """Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.
 
     Closing the connection stops the run at once. The same request then goes on from the steps that were finished.
+    In the public demo, Claude mode needs the access code (403), and the number of its reports is limited (429). There
+    it begins with the first call of `/assistant/runs/{id}/pause`, and it ends when these calls stop coming.
     """
     control = Control()
+    service.admit(req, control, access_code)
     # The background task runs when the response ends, also when the browser closed it.
     return StreamingResponse(service.stream(req, control), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                             background=BackgroundTask(control.stop.set))
+                             background=BackgroundTask(service.left, control))
 
 
 @router.post("/assistant/runs/{run_id}/pause", status_code=204, tags=["assistant"])
 def pause_assistant_run(run_id: str, body: schemas.PauseIn):
-    """Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one."""
+    """Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.
+
+    In the public demo, this is also the sign that the page of the run is open. So the page repeats it every few seconds.
+    """
     service.pause(run_id, body.paused)
+    return Response(status_code=204)
+
+
+@router.post("/assistant/runs/{run_id}/stop", status_code=204, tags=["assistant"])
+def stop_assistant_run(run_id: str):
+    """Stop a run at once, also where the server cannot see that its reader has gone. It may be over already."""
+    service.stop(run_id)
     return Response(status_code=204)
 
 

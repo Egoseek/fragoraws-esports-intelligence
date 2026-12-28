@@ -3389,23 +3389,95 @@
     }
    }
   },
+  "/api/v1/assistant/access": {
+   "post": {
+    "tags": [
+     "assistant"
+    ],
+    "summary": "Check Access",
+    "description": "The public demo: is this access code right, and how many AI reports are left?",
+    "operationId": "check_access_api_v1_assistant_access_post",
+    "parameters": [
+     {
+      "name": "access-code",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Public demo only: the code that opens its AI.",
+       "title": "Access-Code"
+      },
+      "description": "Public demo only: the code that opens its AI."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/assistant/run": {
    "post": {
     "tags": [
      "assistant"
     ],
     "summary": "Post Assistant Run",
-    "description": "Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.\n\nClosing the connection stops the run at once. The same request then goes on from the steps that were finished.",
+    "description": "Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.\n\nClosing the connection stops the run at once. The same request then goes on from the steps that were finished.\nIn the public demo, Claude mode needs the access code (403), and the number of its reports is limited (429). There\nit begins with the first call of `/assistant/runs/{id}/pause`, and it ends when these calls stop coming.",
     "operationId": "post_assistant_run_api_v1_assistant_run_post",
+    "parameters": [
+     {
+      "name": "access-code",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Public demo only: the code that opens its AI.",
+       "title": "Access-Code"
+      },
+      "description": "Public demo only: the code that opens its AI."
+     }
+    ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RunRequest"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "200": {
@@ -3438,7 +3510,7 @@
      "assistant"
     ],
     "summary": "Pause Assistant Run",
-    "description": "Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.",
+    "description": "Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.\n\nIn the public demo, this is also the sign that the page of the run is open. So the page repeats it every few seconds.",
     "operationId": "pause_assistant_run_api_v1_assistant_runs__run_id__pause_post",
     "parameters": [
      {
@@ -3461,6 +3533,42 @@
       }
      }
     },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/assistant/runs/{run_id}/stop": {
+   "post": {
+    "tags": [
+     "assistant"
+    ],
+    "summary": "Stop Assistant Run",
+    "description": "Stop a run at once, also where the server cannot see that its reader has gone. It may be over already.",
+    "operationId": "stop_assistant_run_api_v1_assistant_runs__run_id__stop_post",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
     "responses": {
      "204": {
       "description": "Successful Response"
@@ -3882,6 +3990,19 @@
      "per_round"
     ],
     "title": "AbilityUse"
+   },
+   "AccessOut": {
+    "properties": {
+     "reports_left": {
+      "type": "integer",
+      "title": "Reports Left"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reports_left"
+    ],
+    "title": "AccessOut"
    },
    "AgentMeta": {
     "properties": {
@@ -4387,6 +4508,10 @@
      "data_notice": {
       "type": "string",
       "title": "Data Notice"
+     },
+     "needs_code": {
+      "type": "boolean",
+      "title": "Needs Code"
      }
     },
     "type": "object",
@@ -4396,7 +4521,8 @@
      "model",
      "effort",
      "refusal_fallbacks",
-     "data_notice"
+     "data_notice",
+     "needs_code"
     ],
     "title": "AssistantStatus"
    },

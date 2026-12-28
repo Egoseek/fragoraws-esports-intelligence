@@ -15,6 +15,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -308,6 +309,17 @@ class IngestRun(Base):
     series_failed: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(16), default="running")
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class DemoRun(Base):
+    """An AI report that a visitor of the public demo has started, and what the visitor wants (app/assistant/gate.py)."""
+
+    __tablename__ = "demo_run"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    paused: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    stopped: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the last sign that the page is open
 
 
 class Report(Base):

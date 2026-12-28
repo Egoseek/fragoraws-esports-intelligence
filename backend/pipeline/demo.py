@@ -11,7 +11,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import func, select
 
-from app.assistant.claude import Control
+from app.assistant import gate
+from app.assistant.claude import Control, ask_for_the_model
 from app.assistant.service import RunRequest, execute
 from app.config import BACKEND_DIR, get_settings
 from app.db import SessionLocal
@@ -42,6 +43,7 @@ def prepare() -> int:
     else:
         print("matches:", write_sample(settings.database_url, SEED, settings.trade_window_ms))
     print("example reports:", _write_examples() or "there already")
+    print("AI:", _about_the_ai())
     return 0
 
 
@@ -51,6 +53,17 @@ def _stored(dsn: str) -> set[str]:
             return stored_kinds(conn)
         except psycopg.errors.UndefinedTable:
             return set()  # a new database
+
+
+def _about_the_ai() -> str:
+    """For the owner, who reads it in the log of the build. A wrong key must not stop the demo."""
+    if missing := gate.missing():
+        return f"off. Still to set: {', '.join(missing)}"
+    with SessionLocal() as db:
+        left = gate.reports_left(db)
+    problem = ask_for_the_model()
+    return f"on, {left} of {get_settings().demo_ai_reports} reports left. " + (
+        f"But it does not work yet: {problem}" if problem else "The AI service accepts the key.")
 
 
 def _write_examples() -> int:

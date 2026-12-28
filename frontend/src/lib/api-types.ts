@@ -469,6 +469,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Access
+         * @description The public demo: is this access code right, and how many AI reports are left?
+         */
+        post: operations["check_access_api_v1_assistant_access_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assistant/run": {
         parameters: {
             query?: never;
@@ -483,6 +503,8 @@ export interface paths {
          * @description Generate a scouting report. Claude mode when Anthropic credentials are available, else template mode.
          *
          *     Closing the connection stops the run at once. The same request then goes on from the steps that were finished.
+         *     In the public demo, Claude mode needs the access code (403), and the number of its reports is limited (429). There
+         *     it begins with the first call of `/assistant/runs/{id}/pause`, and it ends when these calls stop coming.
          */
         post: operations["post_assistant_run_api_v1_assistant_run_post"];
         delete?: never;
@@ -503,8 +525,30 @@ export interface paths {
         /**
          * Pause Assistant Run
          * @description Pause a run, or let it go on. The AI finishes the step that it is doing and starts no new one.
+         *
+         *     In the public demo, this is also the sign that the page of the run is open. So the page repeats it every few seconds.
          */
         post: operations["pause_assistant_run_api_v1_assistant_runs__run_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Assistant Run
+         * @description Stop a run at once, also where the server cannot see that its reader has gone. It may be over already.
+         */
+        post: operations["stop_assistant_run_api_v1_assistant_runs__run_id__stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -639,6 +683,11 @@ export interface components {
             buy_casts: number;
             /** Per Round */
             per_round: number | null;
+        };
+        /** AccessOut */
+        AccessOut: {
+            /** Reports Left */
+            reports_left: number;
         };
         /** AgentMeta */
         AgentMeta: {
@@ -786,6 +835,8 @@ export interface components {
             refusal_fallbacks: boolean;
             /** Data Notice */
             data_notice: string;
+            /** Needs Code */
+            needs_code: boolean;
         };
         /** Backtest */
         Backtest: {
@@ -4811,10 +4862,45 @@ export interface operations {
             };
         };
     };
+    check_access_api_v1_assistant_access_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Public demo only: the code that opens its AI. */
+                "access-code"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_assistant_run_api_v1_assistant_run_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Public demo only: the code that opens its AI. */
+                "access-code"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4859,6 +4945,35 @@ export interface operations {
                 "application/json": components["schemas"]["PauseIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_assistant_run_api_v1_assistant_runs__run_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

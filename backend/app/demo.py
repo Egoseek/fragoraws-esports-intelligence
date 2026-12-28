@@ -1,7 +1,8 @@
 """The app as a public demo on the internet: `app.demo:app` instead of `app.main:app`.
 
-Everybody can open it. So it holds only the fictional sample (the GRID data must not be published), it has no AI (every
-report would cost its owner money), and nobody can save or delete anything. `python -m pipeline demo` fills its database.
+Everybody can open it. So it holds only the fictional sample (the GRID data must not be published), and nobody can save
+or delete anything. Its AI is off until the owner sets a key, an access code and a number of reports, because every AI
+report costs money (app/assistant/gate.py). `python -m pipeline demo` fills its database.
 """
 import os
 
@@ -30,10 +31,13 @@ class KeepAnswers:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # The next version of the demo can have the AI on or off, and a browser should see it at once.
+        in_browser = 0 if scope.get("path", "").endswith("/assistant/status") else 300
+
         async def with_age(message: Message) -> None:
             if message["type"] == "http.response.start" and message["status"] == 200:
                 MutableHeaders(scope=message).setdefault(
-                    "Cache-Control", f"public, max-age=300, s-maxage={DAY}, stale-while-revalidate={30 * DAY}")
+                    "Cache-Control", f"public, max-age={in_browser}, s-maxage={DAY}, stale-while-revalidate={30 * DAY}")
             await send(message)
 
         question = scope["type"] == "http" and scope["method"] == "GET" and scope["path"].startswith("/api/")

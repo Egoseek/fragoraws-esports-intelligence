@@ -1,4 +1,4 @@
-"""AI Scouting Assistant: grounded scouting reports from the analytics services.
+"""Scouting Desk: grounded scouting reports from the analytics services.
 
 Two modes share the same data tools and report format:
   * claude   - Claude calls the tools, then writes the report (needs Anthropic credentials).

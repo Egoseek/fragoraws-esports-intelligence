@@ -1309,6 +1309,11 @@ class AssistantStatus(Model):
     effort: str
     refusal_fallbacks: bool
     data_notice: str
+    needs_code: bool  # the public demo: the AI works only with an access code
+
+
+class AccessOut(Model):
+    reports_left: int
 
 
 class PauseIn(BaseModel):

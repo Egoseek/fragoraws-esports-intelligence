@@ -6,11 +6,12 @@ import json
 import re
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from dataclasses import replace
 from types import SimpleNamespace
 
 import anthropic
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from app.assistant import claude, service
 from app.assistant.claude import AssistantError, Control, Steps, run_claude, run_tool
@@ -24,87 +25,10 @@ from app.assistant.report import (
     ground,
 )
 from app.assistant.service import RunRequest
-from app.assistant.tools import ToolContext, api_tool_definitions
+from app.assistant.tools import TOOLS, ToolContext, api_tool_definitions
+from app.errors import NotFound
 from app.scope import Scope
-
-REPORT = {
-    "title": "Scouting report: Test", "summary": "Won 52.3% of 961 rounds.",
-    "sections": [{"heading": "Overall", "items": [
-        {"kind": "observation", "text": "Round win rate 52.3% over 961 rounds.",
-         "evidence": [{"label": "Round win rate", "value": "52.3%", "sample": "961 rounds"}]},
-        {"kind": "hypothesis", "text": "Likely comfortable on attack.", "evidence": []}]}],
-    "review_areas": [{"focus": "Attack", "why": "52% of rounds won."}],
-    "data_gaps": ["No comms."],
-}
-
-
-# ───────────────────────── fake Messages API ─────────────────────────
-def _msg(stop, *blocks, model="claude-opus-5-5"):
-    usage = SimpleNamespace(input_tokens=100, output_tokens=20, cache_read_input_tokens=0, cache_creation_input_tokens=0)
-    return SimpleNamespace(stop_reason=stop, content=list(blocks), model=model, usage=usage)
-
-
-def _tool_use(i, name, inp):
-    return SimpleNamespace(type="tool_use", id=i, name=name, input=inp)
-
-
-def _text(t):
-    return SimpleNamespace(type="text", text=t)
-
-
-SILENCE = 60.0  # a number among the events: the model thinks for so many seconds, and nothing arrives
-
-
-class _Stream:
-    def __init__(self, item):
-        self.item = item
-        self.closed = False
-
-    async def __aenter__(self):
-        if isinstance(self.item, Exception):
-            raise self.item
-        return self
-
-    async def __aexit__(self, *exc):
-        self.closed = True
-
-    async def __aiter__(self):
-        for event in getattr(self.item, "events", ()):
-            if isinstance(event, float):
-                await asyncio.sleep(event)
-            else:
-                yield event
-
-    async def get_final_message(self):
-        return self.item
-
-
-class FakeClient:
-    def __init__(self, script):
-        self.script, self.calls, self.streams = list(script), [], []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        pass
-
-    def _stream(self, **kw):
-        self.calls.append({**kw, "messages": list(kw["messages"])})
-        self.streams.append(_Stream(self.script.pop(0)))
-        return self.streams[-1]
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    def install(script, tool_result=None):
-        client = FakeClient(script)
-        monkeypatch.setattr(claude, "make_client", lambda api_key: client)
-        if tool_result is not None:
-            monkeypatch.setattr(claude, "run_tool", lambda ctx, name, inp: (tool_result, None, None))
-        return client
-    return install
+from tests.scripted_ai import REPORT, SILENCE, asks, reply, says, service_error, small_service, tool_use, writes
 
 
 def _run(events=None, control=None, steps=None, emit=None):
@@ -116,20 +40,10 @@ def _run(events=None, control=None, steps=None, emit=None):
     return report, meta, steps.ledger
 
 
-def _asks(i="t1"):
-    return _msg("tool_use", _tool_use(i, "find_teams", {"query": "cloud"}))
-
-
-def _writes(*events):
-    msg = _msg("end_turn", _text(json.dumps(REPORT)))
-    msg.events = events
-    return msg
-
-
 # ───────────────────────── tests ─────────────────────────
 def test_loop_runs_tools_then_returns_report(fake):
-    client = fake([_msg("tool_use", _tool_use("t1", "find_teams", {"query": "cloud"})),
-                   _msg("end_turn", _text(json.dumps(REPORT)))], tool_result={"round_win_pct": 52.3, "rounds": 961})
+    client = fake([reply("tool_use", tool_use("t1", "find_teams", {"query": "cloud"})),
+                   reply("end_turn", says(json.dumps(REPORT)))], tool_result={"round_win_pct": 52.3, "rounds": 961})
     events = []
     report, meta, ledger = _run(events)
     assert report.title == "Scouting report: Test"
@@ -154,9 +68,9 @@ def test_loop_runs_tools_then_returns_report(fake):
 def test_fallback_in_the_middle_of_a_turn(fake):
     """Tool calls of the model that was stopped are neither sent back nor answered."""
     other = SimpleNamespace(type="fallback")
-    client = fake([_msg("tool_use", _tool_use("t1", "find_teams", {"query": "a"}), _text("Looking"), other,
-                        _tool_use("t2", "find_teams", {"query": "b"})),
-                   _msg("end_turn", _text(json.dumps(REPORT)))], tool_result={"round_win_pct": 52.3, "rounds": 961})
+    client = fake([reply("tool_use", tool_use("t1", "find_teams", {"query": "a"}), says("Looking"), other,
+                        tool_use("t2", "find_teams", {"query": "b"})),
+                   reply("end_turn", says(json.dumps(REPORT)))], tool_result={"round_win_pct": 52.3, "rounds": 961})
     _run()
     assistant, results = client.calls[1]["messages"][-2:]
     assert [b.type for b in assistant["content"]] == ["text", "fallback", "tool_use"]
@@ -164,11 +78,11 @@ def test_fallback_in_the_middle_of_a_turn(fake):
 
 
 def test_refusal_and_truncation_stop_without_running_tools(fake):
-    fake([_msg("refusal")])
+    fake([reply("refusal")])
     with pytest.raises(AssistantError, match="declined"):
         _run()
     calls = []
-    fake([_msg("max_tokens", _tool_use("t1", "find_teams", {"query": "clo"}))])
+    fake([reply("max_tokens", tool_use("t1", "find_teams", {"query": "clo"}))])
     claude_run_tool = claude.run_tool
     claude.run_tool = lambda *a: calls.append(a)
     try:
@@ -179,12 +93,28 @@ def test_refusal_and_truncation_stop_without_running_tools(fake):
     assert calls == []
 
 
+@pytest.mark.parametrize("ending", ["model_context_window_exceeded", "schema_enforcement_failed", None])
+def test_only_a_complete_data_request_is_carried_out(fake, ending):
+    """After every other end the request can be cut off. Asking again would go round in a circle, and each round costs."""
+    client, events = fake([reply(ending, tool_use("t1", "find_teams", {"query": "clo"}))], tool_result={"rounds": 961}), []
+    with pytest.raises(AssistantError):
+        _run(events)
+    assert len(client.calls) == 1 and not [e for e, _ in events if e == "tool"]
+
+
+def test_a_note_before_the_report_is_not_a_part_of_it(fake):
+    text = json.dumps(REPORT)
+    for blocks in ([says("I have all the numbers now."), says(text)], [says(text[:80]), says(text[80:])]):
+        fake([reply("end_turn", *blocks)])
+        assert _run()[0].title == REPORT["title"]
+
+
 def _stop_soon(control, after=0.2):
     threading.Timer(after, control.stop.set).start()
 
 
 def test_a_stop_ends_the_answer_while_the_model_thinks(fake):
-    client, control = fake([_writes("first event", SILENCE)]), Control()
+    client, control = fake([writes("first event", SILENCE)]), Control()
     _stop_soon(control)
     t0 = time.monotonic()
     with pytest.raises(AssistantError, match="stopped"):
@@ -193,55 +123,85 @@ def test_a_stop_ends_the_answer_while_the_model_thinks(fake):
     assert len(client.calls) == 1 and client.streams[0].closed
 
 
+def _real_client(monkeypatch, address):
+    client = anthropic.AsyncAnthropic(api_key="test", base_url=address, max_retries=2)
+    monkeypatch.setattr(claude, "make_client", lambda api_key: client)
+
+
 @pytest.mark.parametrize("status", [200, 529])
 def test_a_stop_closes_the_real_connection(monkeypatch, status):
     """The model thinks and sends nothing, or the service is overloaded and the SDK waits before it tries again."""
     asked, closed = [], threading.Event()
 
-    class Service(BaseHTTPRequestHandler):
-        def do_POST(self):
-            asked.append(self.path)
-            self.rfile.read(int(self.headers["content-length"]))
-            self.send_response(status)
-            self.send_header("content-type", "text/event-stream")
-            self.send_header("retry-after", "1")
-            self.end_headers()
-            if status == 200:
-                self.wfile.write(b'event: ping\ndata: {"type": "ping"}\n\n')
-                self.connection.settimeout(20)
-                try:
-                    gone = not self.connection.recv(1)
-                except ConnectionError:
-                    gone = True
-                if gone:
-                    closed.set()
+    def answer(server):
+        asked.append(server.path)
+        server.send_response(status)
+        server.send_header("content-type", "text/event-stream")
+        server.send_header("retry-after", "1")
+        server.end_headers()
+        if status == 200:
+            server.wfile.write(b'event: ping\ndata: {"type": "ping"}\n\n')
+            server.connection.settimeout(20)
+            try:
+                gone = not server.connection.recv(1)
+            except ConnectionError:
+                gone = True
+            if gone:
+                closed.set()
 
-        def log_message(self, *_):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Service)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    client = anthropic.AsyncAnthropic(api_key="test", base_url=f"http://127.0.0.1:{server.server_port}", max_retries=2)
-    monkeypatch.setattr(claude, "make_client", lambda api_key: client)
-    control = Control()
-    _stop_soon(control, 0.7)
-    t0 = time.monotonic()
-    try:
+    with small_service(answer) as address:
+        _real_client(monkeypatch, address)
+        control = Control()
+        _stop_soon(control, 0.7)
+        t0 = time.monotonic()
         with pytest.raises(AssistantError, match="stopped"):
             _run(control=control)
-        assert time.monotonic() - t0 < 3
+        assert time.monotonic() - t0 < 3 and control.costs
         if status == 200:
             assert closed.wait(3)
         else:
             time.sleep(1.2)  # the time of the next attempt
         assert len(asked) == 1
-    finally:
-        server.shutdown()
-        server.server_close()
+
+
+BEGIN = {"type": "message_start", "message": {
+    "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [],
+    "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}}
+
+
+def _breaks(kind, **details):
+    return {"type": "error", "error": {"type": kind, "message": "Words of the service.", "details": details}}
+
+
+@pytest.mark.parametrize(("events", "text", "retryable", "owner"), [
+    ([BEGIN, _breaks("overloaded_error")], "overloaded", True, False),
+    ([BEGIN, _breaks("billing_error")], "no credit left", False, True),
+    ([BEGIN, _breaks("rate_limit_error", error_code="enforced_spend_limit_reached")], "spend limit", False, True),
+    ([BEGIN, _breaks("a_new_kind_of_error")], "broke off its answer", True, False),
+    ([BEGIN, "the connection breaks"], "connection broke", True, False),
+    ([], "empty answer", True, False),
+])
+def test_an_answer_that_breaks_off_is_explained(monkeypatch, events, text, retryable, owner):
+    """The service has said "200, here is the answer" by then, so its status tells nothing about the error."""
+    sent = b"".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode() for e in events if isinstance(e, dict))
+
+    def answer(server):
+        server.send_response(200)
+        server.send_header("content-type", "text/event-stream")
+        server.send_header("content-length", str(len(sent) + 100 * ("the connection breaks" in events)))
+        server.end_headers()
+        server.wfile.write(sent)
+
+    with small_service(answer) as address:
+        _real_client(monkeypatch, address)
+        with pytest.raises(AssistantError, match=text) as error:
+            _run()
+    assert (error.value.retryable, error.value.owner) == (retryable, owner)
+    assert "200" not in str(error.value) and not error.value.start_over
 
 
 def test_in_a_pause_no_new_step_starts(fake):
-    client, control, events = fake([_asks(), _writes()], tool_result={"rounds": 961}), Control(), []
+    client, control, events = fake([asks(), writes()], tool_result={"rounds": 961}), Control(), []
 
     def emit(event, data):
         events.append((event, data))
@@ -260,7 +220,7 @@ def test_in_a_pause_no_new_step_starts(fake):
 
 
 def test_a_stop_ends_a_pause(fake):
-    client, control = fake([_asks(), _writes()], tool_result={"rounds": 961}), Control()
+    client, control = fake([asks(), writes()], tool_result={"rounds": 961}), Control()
     control.pause.set()
     _stop_soon(control)
     with pytest.raises(AssistantError, match="stopped"):
@@ -284,7 +244,7 @@ def ask(monkeypatch):
 
 def test_a_stopped_run_goes_on_from_its_finished_steps(fake, ask):
     tool = {"round_win_pct": 52.3, "rounds": 961}
-    client, control = fake([_asks(), _writes(SILENCE)], tool_result=tool), Control()
+    client, control = fake([asks(), writes(SILENCE)], tool_result=tool), Control()
     _stop_soon(control)
     with pytest.raises(AssistantError, match="stopped"):
         ask(control=control)
@@ -292,37 +252,110 @@ def test_a_stopped_run_goes_on_from_its_finished_steps(fake, ask):
     assert len(before) == 2
 
     # Another question starts from the beginning, and it does not touch what is kept.
-    client = fake([_writes()])
+    client = fake([writes()])
     ask("Who loses?")
     assert len(client.calls[0]["messages"]) == 1
 
-    client, events = fake([_writes()]), []
+    client, events = fake([writes()]), []
     out = ask(events=events)
     assert [c["messages"] for c in client.calls] == [before[1]["messages"]]  # the same request as the one that was cut
     assert [d["status"] for e, d in events if e == "tool"] == ["ok"]  # the reader sees the finished step again
     assert out["turns"] == 2 and out["tool_calls"] == 1 and out["usage"]["input_tokens"] == 200
     assert out["grounding"]["figures_checked"] == out["grounding"]["figures_matched"] == 7
 
-    client = fake([_writes()])
+    client = fake([writes()])
     ask()
     assert len(client.calls[0]["messages"]) == 1  # what is kept is used once
 
 
 def test_an_overloaded_service_does_not_cost_the_finished_steps(fake, ask):
-    fake([_asks(), _status_error(anthropic.InternalServerError, 529)], tool_result={"rounds": 961})
+    fake([asks(), service_error(anthropic.InternalServerError, 529)], tool_result={"rounds": 961})
     with pytest.raises(AssistantError, match="Try again"):
         ask()
-    client = fake([_writes()])
+    client = fake([writes()])
+    ask()
+    assert len(client.calls[0]["messages"]) == 3
+
+
+def test_an_error_that_nobody_has_foreseen_does_not_cost_the_finished_steps(fake, ask):
+    broken = RuntimeError("a fault in the app")
+    fake([asks(), broken], tool_result={"rounds": 961})
+    with pytest.raises(RuntimeError):
+        ask()
+    client = fake([broken])
+    with pytest.raises(RuntimeError):
+        ask()
+    assert len(client.calls[0]["messages"]) == 3
+    # It did not get one step further, so perhaps the steps are the reason. The next run does without them.
+    client = fake([writes()])
+    ask()
+    assert len(client.calls[0]["messages"]) == 1
+
+
+def test_a_new_click_waits_for_the_steps_of_the_run_that_was_just_stopped(fake, ask, monkeypatch):
+    """The stopped run still reads data. If the new one did not wait for it, the reader would pay for its steps twice."""
+    client, stopped, reads = fake([asks(), writes()]), Control(), threading.Event()
+
+    def slow_tool(*_):
+        reads.set()
+        time.sleep(0.4)
+        return {"rounds": 961}, None, None
+
+    def first():
+        with pytest.raises(AssistantError, match="stopped"):
+            ask(control=stopped)
+        stopped.over.set()
+
+    monkeypatch.setattr(claude, "run_tool", slow_tool)
+    thread = threading.Thread(target=first)
+    thread.start()
+    assert reads.wait(5)
+    stopped.stop.set()
+    ask()
+    thread.join()
+    assert [len(c["messages"]) for c in client.calls] == [1, 3] and service._latest == {}
+
+
+def test_a_step_counts_as_a_whole_or_not_at_all(fake, monkeypatch):
+    """The model asks for two things, and the database goes away in between."""
+    answers = [({"rounds": 961}, None, None), AssistantError(claude.NO_DATA, retryable=True)]
+
+    def run_tool(*_):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    fake([asks("t1", "t2")])
+    monkeypatch.setattr(claude, "run_tool", run_tool)
+    steps = Steps([{"role": "user", "content": "Scout team X"}])
+    with pytest.raises(AssistantError, match="database"):
+        _run(steps=steps)
+    assert (len(steps.messages), steps.turns, steps.shown, steps.ledger) == (1, 0, [], [])
+
+
+@pytest.mark.parametrize(("words", "text"), [
+    ("You have reached your specified API usage limits. You will regain access on 2027-01-01.", "spend limit"),
+    ("Your credit balance is too low to access the API.", "no credit left"),
+])
+def test_an_empty_account_does_not_cost_the_finished_steps(fake, ask, words, text):
+    """The service calls it a bad request, but the finished steps are fine, and they are paid for."""
+    refused = service_error(anthropic.BadRequestError, 400, {"type": "error", "error": {"message": words}})
+    fake([asks(), refused], tool_result={"rounds": 961})
+    with pytest.raises(AssistantError, match=text) as error:
+        ask()
+    assert error.value.owner
+    client = fake([writes()])
     ask()
     assert len(client.calls[0]["messages"]) == 3
 
 
 def test_a_rejected_request_is_not_sent_again(fake, ask):
-    for reason in (_status_error(anthropic.BadRequestError, 400), _msg("refusal")):
-        fake([_asks(), reason], tool_result={"rounds": 961})
+    for reason in (service_error(anthropic.BadRequestError, 400), reply("refusal")):
+        fake([asks(), reason], tool_result={"rounds": 961})
         with pytest.raises(AssistantError, match="rejected|declined"):
             ask()
-        client = fake([_writes()])
+        client = fake([writes()])
         ask()
         assert len(client.calls[0]["messages"]) == 1
 
@@ -349,10 +382,42 @@ def test_a_run_can_be_paused_through_the_api(monkeypatch):
     assert "The end." in body and body.endswith("event: done\ndata: {}\n\n") and service._running == {}
 
 
+def test_a_run_can_be_stopped_through_the_api(monkeypatch):
+    """Where the server cannot see that the browser has closed the connection, this ends the run."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    api = TestClient(app)
+    assert api.post("/api/v1/assistant/runs/unknown/stop").status_code == 204  # it is over, as the reader wants
+
+    def execute(_db, _req, _emit, control):
+        assert api.post(f"/api/v1/assistant/runs/{control.id}/stop").status_code == 204
+        raise AssistantError("It has stopped." if control.stop.is_set() else "It goes on.")
+
+    monkeypatch.setattr(service, "execute", execute)
+    monkeypatch.setattr(service, "SessionLocal", lambda: SimpleNamespace(close=lambda: None))
+    assert "It has stopped." in api.post("/api/v1/assistant/run", json={"kind": "question", "question": "Who wins?"}).text
+
+
+def test_a_lost_database_does_not_keep_a_run_from_its_end(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    def lost(*_):
+        raise OperationalError("SELECT secret", {}, Exception("the connection is closed"))
+
+    monkeypatch.setattr(service, "execute", lost)
+    monkeypatch.setattr(service, "SessionLocal", lambda: SimpleNamespace(close=lost))
+    body = TestClient(app).post("/api/v1/assistant/run", json={"kind": "question", "question": "Who wins?"}).text
+    assert claude.NO_DATA in body and "secret" not in body
+    assert body.endswith("event: done\ndata: {}\n\n") and service._running == {}
+
+
 def test_the_reader_sees_the_report_while_it_is_written(fake, monkeypatch):
     monkeypatch.setattr(claude, "DRAFT_EVERY_S", 0)
     text = json.dumps(REPORT)
-    msg = _msg("end_turn", _text(text))
+    msg = reply("end_turn", says(text))
     msg.events = [SimpleNamespace(type="thinking", thinking="Hm"),
                   *(SimpleNamespace(type="text", text="", snapshot=text[:n]) for n in range(1, len(text) + 1))]
     fake([msg])
@@ -374,17 +439,11 @@ def test_words_that_are_no_report_are_not_shown_as_one():
         assert draft_of(text) is None
 
 
-def _status_error(cls, status, body=None):
-    import httpx
-    request = httpx.Request("POST", "https://example.invalid")
-    return cls("message", response=httpx.Response(status, request=request), body=body)
-
-
 @pytest.mark.parametrize(("make", "text", "retryable"), [
-    (lambda: _status_error(anthropic.AuthenticationError, 401), "rejected the credentials", False),
-    (lambda: _status_error(anthropic.PaymentRequiredError, 402), "no credit left", False),
-    (lambda: _status_error(anthropic.RateLimitError, 429), "Try again in a minute", True),
-    (lambda: _status_error(anthropic.InternalServerError, 500), "Try again", True),
+    (lambda: service_error(anthropic.AuthenticationError, 401), "rejected the credentials", False),
+    (lambda: service_error(anthropic.PaymentRequiredError, 402), "no credit left", False),
+    (lambda: service_error(anthropic.RateLimitError, 429), "Try again in a minute", True),
+    (lambda: service_error(anthropic.InternalServerError, 500), "Try again", True),
     (lambda: anthropic.AnthropicError("profile expired"), "Sign in again", False),
 ])
 def test_api_errors_tell_the_user_what_to_do(make, text, retryable):
@@ -394,14 +453,14 @@ def test_api_errors_tell_the_user_what_to_do(make, text, retryable):
 
 
 def test_unparseable_stream_is_retried(fake):
-    client = fake([ValueError("bad partial json"), _msg("end_turn", _text(json.dumps(REPORT)))])
+    client = fake([ValueError("bad partial json"), reply("end_turn", says(json.dumps(REPORT)))])
     report, meta, _ = _run()
     assert report.summary and len(client.calls) == 2
 
 
 def test_invalid_tool_input_returns_error_result(fake):
-    client = fake([_msg("tool_use", _tool_use("t1", "find_teams", {"query": ""})),
-                   _msg("end_turn", _text(json.dumps(REPORT)))])
+    client = fake([reply("tool_use", tool_use("t1", "find_teams", {"query": ""})),
+                   reply("end_turn", says(json.dumps(REPORT)))])
     _run()
     result = client.calls[1]["messages"][-1]["content"][0]
     assert result["is_error"] is True and "INVALID_JSON" in result["content"]
@@ -411,8 +470,39 @@ def test_unknown_tool_and_bad_report():
     assert run_tool(None, "drop_tables", {})[1] == "Unknown tool 'drop_tables'."
 
 
+def _tool_that(monkeypatch, *ends):
+    """The data request ends one way after the other: with an error, or with data."""
+    script = list(ends)
+
+    def run(_ctx, _args):
+        end = script.pop(0)
+        if isinstance(end, Exception):
+            raise end
+        return end
+
+    monkeypatch.setitem(TOOLS, "find_teams", replace(TOOLS["find_teams"], run=run))
+    released = []
+    ctx = ToolContext(db=SimpleNamespace(rollback=lambda: released.append(True)), scope=Scope())
+    return lambda: (run_tool(ctx, "find_teams", {"query": "a"})[:2], len(released))
+
+
+def test_a_data_request_that_fails_tells_no_secrets(monkeypatch):
+    request = _tool_that(monkeypatch, KeyError("SELECT secret"), NotFound("Team", "7"))
+    assert request() == ((None, "Tool failed: This data could not be read."), 1)
+    assert request() == ((None, "Tool failed: Team '7' not found"), 1)  # the model can react to this one
+
+
+def test_a_lost_connection_to_the_database_gets_a_second_try(monkeypatch):
+    lost = OperationalError("SELECT secret", {}, Exception("the connection is closed"))
+    request = _tool_that(monkeypatch, lost, {"teams": []}, lost, lost)
+    assert request() == (({"teams": []}, None), 1)
+    with pytest.raises(AssistantError, match="database does not answer") as error:  # no step of the AI without data
+        request()
+    assert error.value.retryable
+
+
 def test_bad_final_json_is_an_error(fake):
-    fake([_msg("end_turn", _text('{"title": "x"}'))])
+    fake([reply("end_turn", says('{"title": "x"}'))])
     with pytest.raises(AssistantError, match="format"):
         _run()
 
@@ -562,6 +652,27 @@ def _reports(db):
             RunRequest(kind="player", player_id=player, mode="template"),
             RunRequest(kind="compare", team_id=a, team_b_id=b, mode="template"),
             RunRequest(kind="compare", team_id=a, team_b_id=d, mode="template")]
+
+
+def test_a_run_survives_the_end_of_its_connection_to_the_database(db, fake):
+    """The database ends it while the AI thinks, before every step. So the first try of every data request fails."""
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+
+    client, events = fake([asks("t1"), asks("t2"), writes()]), []
+    with SessionLocal() as own:
+        def emit(event, data):
+            events.append((event, data))
+            if event == "status":
+                pid = own.scalar(text("SELECT pg_backend_pid()"))
+                assert db.scalar(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+
+        run_claude(ToolContext(db=own, scope=Scope()), Steps([{"role": "user", "content": "Scout team X"}]),
+                   model="claude-opus-5-5", effort="high", api_key="test", emit=emit, control=Control())
+        claude._let_go(own)
+    assert len(client.calls) == 3
+    assert [d["status"] for e, d in events if e == "tool"] == ["running", "ok"] * 2
 
 
 def test_template_reports_are_fully_grounded(db):
