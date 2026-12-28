@@ -9,7 +9,7 @@ separate check confirms it.**
 | Who | Job |
 |---|---|
 | The developer | Set the goals and the rules, worked in PyCharm and WebStorm, ran Junie, and decided what goes in |
-| **Junie** in WebStorm | Wrote the clutch-rate feature from a written prompt |
+| **Junie** in WebStorm | Wrote the clutch rates and the match plan as Markdown, each from a written task |
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
 | Claude Code in Visual Studio Code | Pipeline, API, website, documents, the waiting movement of the robot, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |
@@ -30,8 +30,8 @@ test:
 - **Predictions:** the match simulation had to call 629 past matches, each from earlier results only. On average
   it gave the favorite 73%, and the favorite won 74%. The same test showed that it does not pick winners better
   than a simple rule, so [the method](METHODOLOGY.md#9-match-simulation) says that, too.
-- **License:** a script that we run before every commit fails when it finds data files, database extracts
-  or exported reports. The public demo runs on invented matches, and its setup stops when it finds a real one.
+- **License:** a script that we run before every commit fails when it finds data files, database extracts,
+  exported reports or match plans. The public demo runs on invented matches, and its setup stops when it finds a real one.
 
 ## 2. Give a definition, not a wish
 
@@ -45,6 +45,14 @@ had at least one clutch situation, and every count matched. The comparison is no
 (`test_every_player_matches_a_second_calculation`), so it runs again after every change. The reviews
 described below did change three rules of the feature, and with the new rules both calculations still
 agree.
+
+The second task, [the match plan as a Markdown file](prompts/junie-match-plan-export.md), began with a plan. Junie had to
+[write it down](../.junie/plans/prep-markdown-export.md) and wait, and the developer confirmed it only after a check against
+the task and the code. Then the same method again: a second version, written before Junie started, made 138 plans from the
+real data, with different teams and filters. Every number and name was the same. The layout was not: a table said "us
+stronger" where the name of the team belongs, and two lines stuck to the list above them. All of Junie's tests had passed,
+because none of them looked at the whole text. So [the corrections](prompts/junie-match-plan-fixes.md) asked for a test that
+does, and Junie wrote it together with the repair. Now both versions agree in every letter.
 
 ## 3. Ask reviewers to disprove, not to approve
 

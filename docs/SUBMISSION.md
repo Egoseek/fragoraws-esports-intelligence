@@ -21,7 +21,7 @@ that nobody can trace.
 Pick the next opponent, and **Match Prep** puts both teams on one page: where their habits meet, which
 maps differ, who to plan for, and which rounds to watch. Every claim shows how many rounds it rests
 on. Where the data cannot tell the teams apart, the page says "no clear edge". It can be printed for
-the team meeting, or sent to the team chat as a picture.
+the team meeting, sent to the team chat as a picture, or downloaded as Markdown text.
 
 It covers both Cloud9 teams in the GRID data: Cloud9 (VCT Americas, January to August 2025) and
 Cloud9 GC (Game Changers, July to September 2026).
@@ -203,10 +203,15 @@ added the calm movement in which the robot waits for work.
 - **PyCharm:** ran the backend test suite and the API server, paused a live request in the debugger to
   inspect its filters, and checked the loaded row counts with SQL in the Database tool.
 - **WebStorm:** ran the frontend development server, the TypeScript check and ESLint.
-- **Junie, in WebStorm:** wrote the clutch-rate feature from a [written prompt](prompts/junie-clutch-rate.md):
-  the calculation, the API field, the player-page panel, the tests and the method notes. The result was
-  compared with a separate calculation for all 811 players who had at least one clutch situation, and
-  every count matched. That comparison is now part of the test suite.
+- **Junie, in WebStorm:** wrote two features, each from a written task.
+  - The clutch rates ([task](prompts/junie-clutch-rate.md)): the calculation, the API field, the player-page panel,
+    the tests and the method notes. The result was compared with a separate calculation for all 811 players who had
+    at least one clutch situation, and every count matched. That comparison is now part of the test suite.
+  - The match plan as a Markdown download ([task](prompts/junie-match-plan-export.md),
+    [Junie's plan](../.junie/plans/prep-markdown-export.md)): the text, the API route, the button, the tests, and a rule
+    that keeps exported plans out of the repository. A second version made 138 plans from the real data for comparison:
+    every number was right. The review found three mistakes in the layout, and
+    [Junie corrected them](prompts/junie-match-plan-fixes.md).
 
 ![Clutch rates of Cloud9's mitch, from 1v1 to 1v5](screenshots/player-clutches.png)
 

@@ -96,7 +96,8 @@ you scroll, the board closes to a thin bar, and the names stay in view.
 - **The maps are drawn from the data.** Their outlines come from logged positions, so no game art is used.
 - **It fits the way coaches work:** on a laptop, on a phone, and on paper. In Match Prep, in every report and in the
   match analysis, one button opens a window with two sheets: a dark picture for the team chat, and white pages for a
-  PDF or the printer. Both are drawn in the browser, nothing is uploaded.
+  PDF or the printer. Both are drawn in the browser, nothing is uploaded. A match plan can also be downloaded as
+  Markdown text, to paste into a document.
 - **Movement explains.** A clicked name flies to the board of the next page, and each section opens when you scroll
   to it. In the analyses, the points of light are real rounds, kills and deaths, or simulated matches. Readers who ask
   their system for less motion get none.
@@ -236,7 +237,7 @@ example reports, and it stops if the database holds a real match. The details ar
 ## Tests and checks
 
 ```powershell
-cd backend;  pytest                       # 283 tests; those that need a database are skipped without one
+cd backend;  pytest                       # 303 tests; those that need a database are skipped without one
 cd backend;  ruff check .
 cd frontend; npm run typecheck; npm run lint
 cd frontend; npm test                     # 98 tests: analyses, robot, sound, stopping the AI, lost connection (Node.js 22.18+)
@@ -254,7 +255,7 @@ The same checks run on GitHub for every push, on the sample data
 
   ```powershell
   git diff --cached --name-only
-  python scripts/check_no_data.py      # blocks data files, extracts, exported reports, .env files
+  python scripts/check_no_data.py      # blocks data files, extracts, exported reports and plans, .env files
   ```
 
 - Code, charts, screenshots and aggregate results may be committed (GRID starter README).
@@ -268,8 +269,9 @@ The same checks run on GitHub for every push, on the sample data
 
 PyCharm was used to run the API and the backend tests, debug a live request, and check the database
 with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
-WebStorm, wrote the clutch-rate feature. The run configurations are in the `.idea` folders. The full
-record, with screenshots and the other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
+WebStorm, wrote two features: the clutch rates, and the download of a match plan as Markdown. The run
+configurations are in the `.idea` folders, and Junie's plan is in `.junie`. The full record, with screenshots and the
+other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 
 ## Documentation
 

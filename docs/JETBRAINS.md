@@ -6,11 +6,11 @@ project, so some pictures show it.
 
 **In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
 the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint.
-Junie, inside WebStorm, wrote the clutch-rate feature. The [project settings and run
-configurations](#project-settings-in-the-repository) of both IDEs are in the repository. The other tools
-used, including for implementation, are listed [at the end](#other-tools-used).
+Junie, inside WebStorm, wrote two features: the clutch rates, and the match plan as a Markdown download.
+The [project settings and run configurations](#project-settings-in-the-repository) of both IDEs are in
+the repository. The other tools used, including for implementation, are listed [at the end](#other-tools-used).
 
-> Status: current as of 27 December 2026. New rows are added only after the work is done.
+> Status: current as of 28 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -24,14 +24,21 @@ used, including for implementation, are listed [at the end](#other-tools-used).
 | **WebStorm** | 2026.3.2 | Ran ESLint with the `lint` script from `package.json` (exit code 0) | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png), [run configuration](../frontend/.idea/runConfigurations/lint.xml) |
 | **WebStorm** | 2026.3.2 | Ran the TypeScript check with the `typecheck` script from `package.json` (exit code 0) | [Run configuration](../frontend/.idea/runConfigurations/typecheck.xml), no screenshot; repeat with `npm run typecheck` |
 | **Junie** (Lite) in WebStorm | 2026.3.2 (WebStorm) | Wrote the clutch-rate feature from a written prompt: the calculation, the API field, the Clutches panel on the player page, the tests and the method notes. After a review, it changed the rates to one decimal | [Prompt](prompts/junie-clutch-rate.md), [clutch.py](../backend/app/services/clutch.py), [test_clutch.py](../backend/tests/test_clutch.py), [webstorm-junie.png](screenshots/jetbrains/webstorm-junie.png) (the one-decimal change), [player-clutches.png](screenshots/player-clutches.png) (the finished panel) |
+| **Junie** (JetBrains AI Ultimate) in WebStorm | 2026.3.2 (WebStorm) | Wrote the download of a match plan as Markdown from a written task: first a plan, which the developer confirmed, then the text, the API route, the button on Match Prep, a rule for the data check, the tests and the method note. After a review, it corrected three mistakes in the layout and added a test for the whole text | [Task](prompts/junie-match-plan-export.md), [Junie's plan](../.junie/plans/prep-markdown-export.md), [corrections](prompts/junie-match-plan-fixes.md), [prep_export.py](../backend/app/services/prep_export.py), [test_prep_export.py](../backend/tests/test_prep_export.py), [webstorm-junie-match-plan.png](screenshots/jetbrains/webstorm-junie-match-plan.png) (its report), [webstorm-junie-corrections.png](screenshots/jetbrains/webstorm-junie-corrections.png) (after the review) |
 
-Junie's code came in with commit `bd08dcd`. It was reviewed, compared with a second calculation and
+Junie's code for the clutch rates came in with commit `bd08dcd`. It was reviewed, compared with a second calculation and
 committed with Claude Code, which is why that commit names both. Later, Claude Code changed three rules
 in it: deaths after the round was already decided no longer start a clutch, players are compared with
 the average of their own circuit, and 1v4s and 1v5s get no verdict, because almost nobody wins them. On 26
 December 2026, when the whole interface got a new look, Claude Code also drew the Clutches panel in that look.
 The calculation and the API field stayed as they were. The picture of the finished panel shows the feature with
 these changes.
+
+The match plan came in with commit `cefc23d`. Junie ran with Claude Fable 5.2 and its saving mode (Eco): Claude Fable 5.2
+made the plan, a cheaper model that Junie chose (GPT-6 Luna) wrote the first version, and both worked on the corrections. Junie had a separate copy
+of the repository, without the data and without a login for the database. Claude Code wrote the task and the list of
+corrections, checked the plan before the developer confirmed it, ran the tests that need a database, and compared the text
+with a version of its own.
 
 ## Project settings in the repository
 
