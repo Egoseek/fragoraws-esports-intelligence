@@ -270,8 +270,8 @@ The same checks run on GitHub for every push, on the sample data
 ## JetBrains tools
 
 PyCharm was used to run the API and the backend tests, debug a live request, and check the database
-with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
-WebStorm, wrote two features: the clutch rates, and the download of a match plan as Markdown. The run
+with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, in
+JetBrains Air inside WebStorm, wrote two features: the clutch rates, and the download of a match plan as Markdown. The run
 configurations are in the `.idea` folders, and Junie's plan is in `.junie`. The full record, with screenshots and the
 other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md). How Junie's two features came about, from the task to the
 corrections, is a story of its own: [AI_SHOWCASE.md](AI_SHOWCASE.md).

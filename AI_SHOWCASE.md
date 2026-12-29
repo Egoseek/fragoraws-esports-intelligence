@@ -7,7 +7,8 @@ Fragora WS tells a coach how sure each number is. So a wrong number is the worst
 an AI agent can make without anybody noticing: the code runs, the page looks right, and the count is wrong.
 
 This is the story of how JetBrains Junie wrote two features of this app in WebStorm, how a second calculation checked each of
-them, and which mistake was ours. It ends with what we did in PyCharm and WebStorm besides, and with six pieces of advice.
+them, and which mistake was ours. Junie ran in JetBrains Air, the place for coding agents inside the IDE. The story ends with
+what we did in PyCharm and WebStorm besides, and with six pieces of advice.
 
 ![Junie in WebStorm: its report about the second feature, with twelve changed files and a list of what it could not check](docs/screenshots/jetbrains/webstorm-junie-match-plan.png)
 
@@ -16,7 +17,7 @@ them, and which mistake was ours. It ends with what we did in PyCharm and WebSto
 | | Clutch rates | Match plan as Markdown |
 |---|---|---|
 | **What a coach gets** | How often a player wins the round as the last one alive, from 1v1 to 1v5 | The plan for the next opponent as text, to paste into a chat or a document |
-| **Written by** | Junie (Lite) in WebStorm | Junie (JetBrains AI Ultimate) in WebStorm |
+| **Written by** | Junie (Lite), in Air inside WebStorm | Junie (JetBrains AI Ultimate), in Air inside WebStorm |
 | **Written from** | [A task](docs/prompts/junie-clutch-rate.md) with eleven test cases | [A task](docs/prompts/junie-match-plan-export.md) with eleven test cases, and [Junie's own plan](.junie/plans/prep-markdown-export.md) |
 | **Checked with** | A second calculation in SQL, for all 811 players who had a clutch | A second version of the text, for 138 plans |
 | **Result** | Every count was the same | Every number and name was the same, but the layout had three mistakes |
@@ -36,7 +37,8 @@ stand in both:
 
 > If a test fails, fix the code. Do not change an expected result, skip a test or loosen a check.
 
-Junie ran the tests, the linters and the TypeScript check by itself. When it wanted to run a command that was not on its
+In JetBrains Air, each feature was one session with its own tab in the editor. There Junie got its task, asked its questions, and
+reported which files it had changed. It ran the tests, the linters and the TypeScript check by itself. When it wanted to run a command that was not on its
 list of safe ones, it asked, and the developer decided. It was not allowed to commit.
 
 ## 2. The first feature: what is a clutch?

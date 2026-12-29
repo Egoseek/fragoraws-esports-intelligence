@@ -6,12 +6,13 @@ project, so some pictures show it.
 
 **In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
 the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint.
-Junie, inside WebStorm, wrote two features: the clutch rates, and the match plan as a Markdown download.
+Junie wrote two features: the clutch rates, and the match plan as a Markdown download. It ran in JetBrains Air, the
+place for coding agents inside WebStorm.
 How that went, from the task to the corrections, is a story of its own: [AI_SHOWCASE.md](../AI_SHOWCASE.md).
 The [project settings and run configurations](#project-settings-in-the-repository) of both IDEs are in
 the repository. The other tools used, including for implementation, are listed [at the end](#other-tools-used).
 
-> Status: current as of 28 December 2026. New rows are added only after the work is done.
+> Status: current as of 29 December 2026. New rows are added only after the work is done.
 
 ## Record
 
@@ -24,6 +25,7 @@ the repository. The other tools used, including for implementation, are listed [
 | **WebStorm** | 2026.3.2 | Ran the Next.js development server against the API running in PyCharm | [webstorm-dev-server.png](screenshots/jetbrains/webstorm-dev-server.png), [run configuration](../frontend/.idea/runConfigurations/Next_js__server_side.xml) |
 | **WebStorm** | 2026.3.2 | Ran ESLint with the `lint` script from `package.json` (exit code 0) | [webstorm-lint.png](screenshots/jetbrains/webstorm-lint.png), [run configuration](../frontend/.idea/runConfigurations/lint.xml) |
 | **WebStorm** | 2026.3.2 | Ran the TypeScript check with the `typecheck` script from `package.json` (exit code 0) | [Run configuration](../frontend/.idea/runConfigurations/typecheck.xml), no screenshot; repeat with `npm run typecheck` |
+| **JetBrains Air** (plugin in WebStorm) | 263.9005.139 | Both Junie sessions below ran in it, each in its own tab. There the developer gave Junie its tasks, confirmed its plan, decided about its commands, and got its reports with the changed files | [webstorm-junie-match-plan.png](screenshots/jetbrains/webstorm-junie-match-plan.png) (the tabs at the top show both sessions) |
 | **Junie** (Lite) in WebStorm | 2026.3.2 (WebStorm) | Wrote the clutch-rate feature from a written prompt: the calculation, the API field, the Clutches panel on the player page, the tests and the method notes. After a review, it changed the rates to one decimal | [Prompt](prompts/junie-clutch-rate.md), [clutch.py](../backend/app/services/clutch.py), [test_clutch.py](../backend/tests/test_clutch.py), [webstorm-junie.png](screenshots/jetbrains/webstorm-junie.png) (the one-decimal change), [player-clutches.png](screenshots/player-clutches.png) (the finished panel) |
 | **Junie** (JetBrains AI Ultimate) in WebStorm | 2026.3.2 (WebStorm) | Wrote the download of a match plan as Markdown from a written task: first a plan, which the developer confirmed, then the text, the API route, the button on Match Prep, a rule for the data check, the tests and the method note. After a review, it corrected three mistakes in the layout and added a test for the whole text | [Task](prompts/junie-match-plan-export.md), [Junie's plan](../.junie/plans/prep-markdown-export.md), [corrections](prompts/junie-match-plan-fixes.md), [prep_export.py](../backend/app/services/prep_export.py), [test_prep_export.py](../backend/tests/test_prep_export.py), [webstorm-junie-match-plan.png](screenshots/jetbrains/webstorm-junie-match-plan.png) (its report), [webstorm-junie-corrections.png](screenshots/jetbrains/webstorm-junie-corrections.png) (after the review) |
 

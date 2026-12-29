@@ -9,7 +9,7 @@ separate check confirms it.**
 | Who | Job |
 |---|---|
 | The developer | Set the goals and the rules, worked in PyCharm and WebStorm, ran Junie, and decided what goes in |
-| **Junie** in WebStorm | Wrote the clutch rates and the match plan as Markdown, each from a written task |
+| **Junie** in WebStorm (JetBrains Air) | Wrote the clutch rates and the match plan as Markdown, each from a written task |
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
 | Claude Code in Visual Studio Code | Pipeline, API, website, documents, the waiting movement of the robot, the recording and the cut of the demo video, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |

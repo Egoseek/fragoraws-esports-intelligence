@@ -206,7 +206,7 @@ Claude Code also recorded the demo video from the running app and cut it. The sp
 - **PyCharm:** ran the backend test suite and the API server, paused a live request in the debugger to
   inspect its filters, and checked the loaded row counts with SQL in the Database tool.
 - **WebStorm:** ran the frontend development server, the TypeScript check and ESLint.
-- **Junie, in WebStorm:** wrote two features, each from a written task.
+- **Junie, in JetBrains Air inside WebStorm:** wrote two features, each from a written task.
   - The clutch rates ([task](prompts/junie-clutch-rate.md)): the calculation, the API field, the player-page panel,
     the tests and the method notes. The result was compared with a separate calculation for all 811 players who had
     at least one clutch situation, and every count matched. That comparison is now part of the test suite.
@@ -262,4 +262,4 @@ also show how the players move in between.
 ## Built with
 
 Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pandas, NumPy, TypeScript, Next.js, React,
-Tailwind CSS, shadcn/ui, Recharts, TanStack Query, Claude (Anthropic API), PyCharm, WebStorm, Junie
+Tailwind CSS, shadcn/ui, Recharts, TanStack Query, Claude (Anthropic API), PyCharm, WebStorm, JetBrains Air, Junie
