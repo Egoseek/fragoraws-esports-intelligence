@@ -10,6 +10,8 @@ watch before the match.
 **Try it in your browser: https://fragora-ws.vercel.app** (a public demo with invented teams. Its AI opens with
 an access code, [here is why](#public-demo)).
 
+**Watch the demo video (2:54): https://youtu.be/m-bPhU0Gkac** (the app with the official GRID data).
+
 It holds all 857 VALORANT series of the hackathon data (160 teams, 2,081 maps, 42,547 rounds), among
 them both Cloud9 teams: **Cloud9** (VCT Americas, January to August 2025) and **Cloud9 GC** (Game
 Changers, July to September 2026). The 98 maps that GRID marks invalid are left out unless you switch
@@ -271,7 +273,8 @@ PyCharm was used to run the API and the backend tests, debug a live request, and
 with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint. Junie, inside
 WebStorm, wrote two features: the clutch rates, and the download of a match plan as Markdown. The run
 configurations are in the `.idea` folders, and Junie's plan is in `.junie`. The full record, with screenshots and the
-other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
+other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md). How Junie's two features came about, from the task to the
+corrections, is a story of its own: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## Documentation
 
@@ -280,7 +283,8 @@ other tools used, is in [docs/JETBRAINS.md](docs/JETBRAINS.md).
 | [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | Every metric, statistical rule, inference, simulation and check, with their limits |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, database, pipeline, API, Scouting Desk, configuration, public demo |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | What the GRID feed contains and which features it can support |
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Three-minute demo walkthrough |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The script of the demo video, and a walkthrough for showing the app live |
+| [AI_SHOWCASE.md](AI_SHOWCASE.md) | The story of the two features that Junie wrote: task, plan, check, corrections, and what we learned |
 | [docs/JETBRAINS.md](docs/JETBRAINS.md) | JetBrains tools used, with evidence, and the other tools used |
 | [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | How AI tools were used, how their work was checked, and what that caught |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Scope, phases, risks |

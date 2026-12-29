@@ -11,11 +11,13 @@ separate check confirms it.**
 | The developer | Set the goals and the rules, worked in PyCharm and WebStorm, ran Junie, and decided what goes in |
 | **Junie** in WebStorm | Wrote the clutch rates and the match plan as Markdown, each from a written task |
 | **PyCharm** and **WebStorm** | Tests, server, debugger, database checks, TypeScript check, ESLint |
-| Claude Code in Visual Studio Code | Pipeline, API, website, documents, the waiting movement of the robot, and the reviews and drafts described below |
+| Claude Code in Visual Studio Code | Pipeline, API, website, documents, the waiting movement of the robot, the recording and the cut of the demo video, and the reviews and drafts described below |
 | ChatGPT (Skydive) | Project checks, documentation, demo editing |
 | ChatGPT (GPT-6.3 Astra, Extra High) | The robot analyst: its films and its sound |
+| ElevenLabs | The voice of the demo video |
 
-The evidence for the JetBrains part is in [JETBRAINS.md](JETBRAINS.md).
+The evidence for the JetBrains part is in [JETBRAINS.md](JETBRAINS.md), and the story of Junie's two features is in
+[AI_SHOWCASE.md](../AI_SHOWCASE.md).
 
 ## 1. Turn every rule into a check
 

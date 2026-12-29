@@ -7,6 +7,7 @@ project, so some pictures show it.
 **In short:** PyCharm was used to run the API and the backend tests, debug a live request, and check
 the database with SQL. WebStorm was used to run the frontend, the TypeScript check and ESLint.
 Junie, inside WebStorm, wrote two features: the clutch rates, and the match plan as a Markdown download.
+How that went, from the task to the corrections, is a story of its own: [AI_SHOWCASE.md](../AI_SHOWCASE.md).
 The [project settings and run configurations](#project-settings-in-the-repository) of both IDEs are in
 the repository. The other tools used, including for implementation, are listed [at the end](#other-tools-used).
 
@@ -79,7 +80,9 @@ was done.
 For completeness, the project was also developed with:
 
 - Visual Studio Code
-- Claude Code (Anthropic), for implementation, documentation, and the movement in which the robot analyst waits for work
+- Claude Code (Anthropic), for implementation, documentation, the movement in which the robot analyst waits for work, and
+  the recording and the cut of the demo video
 - the Anthropic API, for the optional Claude mode of the Scouting Desk
 - ChatGPT (Skydive), for project checks, documentation and demo editing
 - ChatGPT (GPT-6.3 Astra, Extra High), for the robot analyst: its films and its sound
+- ElevenLabs, for the voice of the demo video

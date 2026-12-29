@@ -3,7 +3,8 @@
 - **Category:** VALORANT
 - **Live demo:** https://fragora-ws.vercel.app (invented teams and matches, see [Running it](#running-it))
 - **Repository:** https://github.com/Egoseek/fragoraws-esports-intelligence
-- **Demo video:** [add the public YouTube URL]
+- **Demo video:** https://youtu.be/m-bPhU0Gkac
+- **Story for the bonus prize:** [How Junie wrote two features that a coach can trust](../AI_SHOWCASE.md)
 
 ## Tagline
 
@@ -198,6 +199,8 @@ and what it caught, is a short story of its own: [AI_WORKFLOW.md](AI_WORKFLOW.md
 The robot analyst and its sound were made with ChatGPT. The app ties both to the real run of an analysis. Claude Code
 added the calm movement in which the robot waits for work.
 
+Claude Code also recorded the demo video from the running app and cut it. The speaker is an AI voice from ElevenLabs.
+
 ## JetBrains tools
 
 - **PyCharm:** ran the backend test suite and the API server, paused a live request in the debugger to
@@ -221,7 +224,8 @@ got the app's new look later. The calculation is Junie's, with the changes liste
 
 The project settings and run configurations of both IDEs are in the repository (`.idea`, `backend/.idea`,
 `frontend/.idea`). The record with the evidence, and the other tools used, including for implementation, are in
-[JETBRAINS.md](JETBRAINS.md).
+[JETBRAINS.md](JETBRAINS.md). The story of both features, with what went wrong and what we learned, is in
+[AI_SHOWCASE.md](../AI_SHOWCASE.md).
 
 ## Known limits
 
